@@ -79,8 +79,18 @@ class KontrollBryter(TtsSonerEntitet, SwitchEntity, RestoreEntity):
         self._attr_name = navn
         self._attr_icon = ikon
 
+    def _automatisk(self) -> bool:
+        """Styres feltet av sensorer eller en annen entitet?"""
+        m = self.manager
+        return (self._felt == "baby_sover" and bool(m.baby_sensorer)) or (
+            self._felt == "gjester" and bool(m.gjester_entitet)
+        )
+
     async def async_added_to_hass(self) -> None:
         await super().async_added_to_hass()
+        self.async_on_remove(self.manager.lytt(self.async_write_ha_state))
+        if self._automatisk():
+            return  # Sensorene bestemmer, ikke forrige tilstand.
         if (siste := await self.async_get_last_state()) and siste.state in (
             STATE_ON,
             STATE_OFF,
@@ -92,13 +102,32 @@ class KontrollBryter(TtsSonerEntitet, SwitchEntity, RestoreEntity):
     def is_on(self) -> bool:
         return bool(getattr(self.manager.tilstand, self._felt))
 
+    @property
+    def extra_state_attributes(self) -> dict[str, Any] | None:
+        m = self.manager
+        if self._felt == "baby_sover" and m.baby_sensorer:
+            return {
+                "styres_av": m.baby_sensorer,
+                "detektert": m.baby_detektert(),
+                "endres": m.baby_venter,
+            }
+        if self._felt == "gjester" and m.gjester_entitet:
+            return {"styres_av": [m.gjester_entitet]}
+        return None
+
     async def async_turn_on(self, **kwargs: Any) -> None:
-        self._sett(True)
+        await self._sett(True)
 
     async def async_turn_off(self, **kwargs: Any) -> None:
-        self._sett(False)
+        await self._sett(False)
 
-    def _sett(self, verdi: bool) -> None:
+    async def _sett(self, verdi: bool) -> None:
+        if self._felt == "gjester":
+            await self.manager.async_sett_gjester(verdi)
+            return
+        if self._felt == "baby_sover":
+            self.manager.manuell_baby(verdi)
+            return
         setattr(self.manager.tilstand, self._felt, verdi)
         self.async_write_ha_state()
         self.manager.oppdatert()

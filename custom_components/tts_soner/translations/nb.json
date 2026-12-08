@@ -19,7 +19,8 @@
           "push": "Push-mottakere",
           "lyd": "Lyd og stemme",
           "alarm": "Alarm og kvittering",
-          "logg": "Varsellogg"
+          "logg": "Varsellogg",
+          "automatikk": "Automatikk (Baby sover, Gjester)"
         }
       },
       "hoyttalere": {
@@ -98,6 +99,21 @@
         },
         "data_description": {
           "logg_dager": "Loggen vises i kalenderne «Varsler info/advarsel/alarm»."
+        }
+      },
+      "automatikk": {
+        "title": "TTS-soner – automatikk",
+        "data": {
+          "baby_sensorer": "Baby sover når en av disse er på",
+          "baby_pa_min": "Vent før Baby sover slås på",
+          "baby_av_min": "Vent før Baby sover slås av",
+          "gjester_entitet": "Gjester følger"
+        },
+        "data_description": {
+          "baby_sensorer": "F.eks. trykksensor i senga eller Frigate-telling på krybbekameraet. Tall over 0 regnes som på. Tomt = bryteren styres bare for hånd.",
+          "baby_pa_min": "Hindrer at et kort besøk i senga slår den på.",
+          "baby_av_min": "Hindrer at den slås av når babyen snur seg.",
+          "gjester_entitet": "F.eks. input_boolean.gjeste_modus. Bryteren i TTS-soner styrer da den. Tomt = egen bryter."
         }
       }
     },

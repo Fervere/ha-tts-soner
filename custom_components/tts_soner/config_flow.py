@@ -30,6 +30,12 @@ from .const import (
     ALARM_SPILL_MED_TTS,
     CONF_ALARM_GJENTA,
     CONF_ALARM_LISTE,
+    CONF_BABY_AV_MIN,
+    CONF_BABY_PA_MIN,
+    CONF_BABY_SENSORER,
+    CONF_GJESTER_ENTITET,
+    STANDARD_BABY_AV_MIN,
+    STANDARD_BABY_PA_MIN,
     CONF_ALARM_MODUS,
     CONF_ALARM_PAUSE,
     CONF_ALARM_SPILL,
@@ -130,6 +136,26 @@ ALARM_SKJEMA = vol.Schema(
         ),
         vol.Required(CONF_STILLE_MIN, default=STANDARD_STILLE_MIN): _tall(
             1, 240, 1, "min"
+        ),
+    }
+)
+
+AUTOMATIKK_SKJEMA = vol.Schema(
+    {
+        vol.Optional(CONF_BABY_SENSORER, default=[]): EntitySelector(
+            EntitySelectorConfig(
+                domain=["binary_sensor", "input_boolean", "switch", "sensor"],
+                multiple=True,
+            )
+        ),
+        vol.Required(CONF_BABY_PA_MIN, default=STANDARD_BABY_PA_MIN): _tall(
+            0, 60, 1, "min"
+        ),
+        vol.Required(CONF_BABY_AV_MIN, default=STANDARD_BABY_AV_MIN): _tall(
+            0, 120, 1, "min"
+        ),
+        vol.Optional(CONF_GJESTER_ENTITET): EntitySelector(
+            EntitySelectorConfig(domain=["input_boolean", "switch", "binary_sensor"])
         ),
     }
 )
@@ -251,7 +277,7 @@ class TtsSonerOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["hoyttalere", "push", "lyd", "alarm", "logg"],
+            menu_options=["hoyttalere", "push", "automatikk", "lyd", "alarm", "logg"],
         )
 
     def _lagre(self, skjema: vol.Schema, svar: dict[str, Any]) -> ConfigFlowResult:
@@ -323,5 +349,17 @@ class TtsSonerOptionsFlow(OptionsFlow):
             step_id="logg",
             data_schema=self.add_suggested_values_to_schema(
                 LOGG_SKJEMA, dict(self.config_entry.options)
+            ),
+        )
+
+    async def async_step_automatikk(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._lagre(AUTOMATIKK_SKJEMA, user_input)
+        return self.async_show_form(
+            step_id="automatikk",
+            data_schema=self.add_suggested_values_to_schema(
+                AUTOMATIKK_SKJEMA, dict(self.config_entry.options)
             ),
         )

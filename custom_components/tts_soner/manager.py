@@ -16,6 +16,7 @@ from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import (
+    async_call_later,
     async_track_state_change_event,
     async_track_time_change,
 )
@@ -30,6 +31,9 @@ from .const import (
     CONF_ALARM_MODUS,
     CONF_ALARM_PAUSE,
     CONF_ALARM_SPILL,
+    CONF_BABY_AV_MIN,
+    CONF_BABY_PA_MIN,
+    CONF_BABY_SENSORER,
     CONF_BABYROM,
     CONF_CHIME_ADVARSEL,
     CONF_CHIME_ALARM,
@@ -37,6 +41,7 @@ from .const import (
     CONF_CHIME_INFO,
     CONF_EKSTRA,
     CONF_FELLES,
+    CONF_GJESTER_ENTITET,
     CONF_GJESTEROM,
     CONF_KVITTER_GJENTA,
     CONF_KVITTER_MAKS,
@@ -58,6 +63,8 @@ from .const import (
     SOVN_NOEN,
     STANDARD_ALARM_GJENTA,
     STANDARD_ALARM_PAUSE,
+    STANDARD_BABY_AV_MIN,
+    STANDARD_BABY_PA_MIN,
     STANDARD_CHIME_ADVARSEL,
     STANDARD_CHIME_ALARM,
     STANDARD_CHIME_ALARM_SLUTT,
@@ -100,6 +107,21 @@ def mottaker_navn(mottaker: str) -> str:
     """`mobile_app_kjell_vegar_mobil` → `Kjell vegar mobil`."""
     navn = mottaker.removeprefix("mobile_app_").replace("_", " ").strip()
     return navn[:1].upper() + navn[1:] if navn else mottaker
+
+
+AKTIVE_TILSTANDER = {"on", "home", "detected", "occupied", "true", "open", "playing"}
+
+
+def er_aktiv(tilstand: Any) -> bool:
+    """Er en sensor «på»? Av/på-sensorer, eller tall over 0 (f.eks. Frigate-telling)."""
+    if tilstand is None or tilstand.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+        return False
+    if tilstand.state.lower() in AKTIVE_TILSTANDER:
+        return True
+    try:
+        return float(tilstand.state) > 0
+    except ValueError:
+        return False
 
 
 def _minutter(verdi: Any, standard: float) -> float:
@@ -151,6 +173,14 @@ class TtsSonerManager:
         self.alarm_modus: str = modus if modus in ALARM_MODUSER else ALARM_ALLE
         self.alarm_liste: list[str] = list(opt.get(CONF_ALARM_LISTE, []))
 
+        self.baby_sensorer: list[str] = list(opt.get(CONF_BABY_SENSORER, []))
+        self.baby_pa_min = _minutter(opt.get(CONF_BABY_PA_MIN), STANDARD_BABY_PA_MIN)
+        self.baby_av_min = _minutter(opt.get(CONF_BABY_AV_MIN), STANDARD_BABY_AV_MIN)
+        self.gjester_entitet: str | None = opt.get(CONF_GJESTER_ENTITET) or None
+        self.baby_venter: dict[str, Any] | None = None  # {"til": bool, "tid": iso}
+        self._baby_maal: bool | None = None
+        self._baby_timer: Callable[[], None] | None = None
+
         self.tilstand = Tilstand()
         self.nattko = NattKo(hass, entry.entry_id)
         self.logg = VarselLogg(
@@ -193,7 +223,110 @@ class TtsSonerManager:
                 "mobile_app_notification_action", self._knapp_trykket
             )
         )
+        if self.baby_sensorer:
+            self.entry.async_on_unload(
+                async_track_state_change_event(
+                    self.hass, self.baby_sensorer, self._baby_sensor_endret
+                )
+            )
+            self.entry.async_on_unload(self._avbryt_baby_timer)
+        if self.gjester_entitet:
+            self.entry.async_on_unload(
+                async_track_state_change_event(
+                    self.hass, [self.gjester_entitet], self._gjester_endret
+                )
+            )
+        self._les_automatikk()
         self.entry.async_on_unload(async_at_started(self.hass, self._ved_oppstart))
+
+    # --- Automatikk: Baby sover og Gjester ------------------------------------
+
+    def baby_detektert(self) -> bool:
+        return any(er_aktiv(self.hass.states.get(e)) for e in self.baby_sensorer)
+
+    @callback
+    def _les_automatikk(self) -> None:
+        """Sett Baby sover og Gjester rett fra sensorene (ved oppstart)."""
+        if self.baby_sensorer:
+            self._baby_maal = self.baby_detektert()
+            self.tilstand.baby_sover = self._baby_maal
+        if self.gjester_entitet:
+            self.tilstand.gjester = er_aktiv(self.hass.states.get(self.gjester_entitet))
+
+    @callback
+    def _avbryt_baby_timer(self) -> None:
+        if self._baby_timer:
+            self._baby_timer()
+            self._baby_timer = None
+        self.baby_venter = None
+
+    @callback
+    def _baby_sensor_endret(self, event: Event) -> None:
+        ny = event.data.get("new_state")
+        if ny is None or ny.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return  # En sensor som mister kontakt, endrer ingenting.
+        maal = self.baby_detektert()
+        if maal == self._baby_maal:
+            return
+        self._baby_maal = maal
+        self._avbryt_baby_timer()
+        if maal == self.tilstand.baby_sover:
+            self.oppdatert()
+            return
+        minutter = self.baby_pa_min if maal else self.baby_av_min
+        if minutter <= 0:
+            self._sett_baby(maal)
+            return
+        self.baby_venter = {
+            "til": maal,
+            "tid": (dt_util.now() + timedelta(minutes=minutter)).isoformat(timespec="seconds"),
+        }
+
+        @callback
+        def _ferdig(_na: datetime) -> None:
+            self._baby_timer = None
+            self.baby_venter = None
+            self._sett_baby(maal)
+
+        self._baby_timer = async_call_later(self.hass, minutter * 60, _ferdig)
+        self.oppdatert()
+
+    @callback
+    def _sett_baby(self, verdi: bool) -> None:
+        self.tilstand.baby_sover = verdi
+        _LOGGER.debug("Baby sover: %s (fra sensor)", verdi)
+        self.oppdatert()
+
+    @callback
+    def manuell_baby(self, verdi: bool) -> None:
+        """Noen trykket på bryteren: det gjelder til sensoren endrer seg igjen."""
+        self._avbryt_baby_timer()
+        self.tilstand.baby_sover = verdi
+        self.oppdatert()
+
+    @callback
+    def _gjester_endret(self, event: Event) -> None:
+        ny = event.data.get("new_state")
+        if ny is None or ny.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            return
+        self.tilstand.gjester = er_aktiv(ny)
+        self.oppdatert()
+
+    async def async_sett_gjester(self, verdi: bool) -> None:
+        """Gjester-bryteren: styrer den valgte entiteten hvis det er valgt en."""
+        if not self.gjester_entitet:
+            self.tilstand.gjester = verdi
+            self.oppdatert()
+            return
+        domene = self.gjester_entitet.split(".", 1)[0]
+        if domene not in ("input_boolean", "switch"):
+            raise HomeAssistantError(
+                f"Gjester følger {self.gjester_entitet}, som ikke kan slås av og på herfra"
+            )
+        await self.hass.services.async_call(
+            domene, "turn_on" if verdi else "turn_off",
+            target={"entity_id": self.gjester_entitet}, blocking=True,
+        )
 
     @callback
     def _avbryt_ventende(self) -> None:
@@ -204,6 +337,7 @@ class TtsSonerManager:
 
     @callback
     def _ved_oppstart(self, _hass: HomeAssistant) -> None:
+        self._les_automatikk()
         self._sov_sist = self.sover()
         # Ble Home Assistant startet på nytt etter at alle sto opp?
         if self.nattko.elementer and not self._sov_sist:

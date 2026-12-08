@@ -381,6 +381,7 @@ def _mobiler(hass: HomeAssistant) -> None:
 
 
 async def _gaa_frem(hass, freezer, minutter: int) -> None:
+    await hass.async_block_till_done()  # Behandle endringer før klokka hopper.
     freezer.tick(timedelta(minutes=minutter))
     async_fire_time_changed(hass, dt_util.utcnow())
     await hass.async_block_till_done()
@@ -573,7 +574,7 @@ async def test_side_info_logg_og_lagre(hass, freezer, chime_kall, push_kall, has
     info = (await klient.receive_json())["result"]["entry"]
     assert info["entities"]["baby_sover"] == "switch.tts_soner_baby_sover"
     assert info["values"]["felles"] == OPPSETT["felles"]
-    assert {s["name"] for s in info["sections"]} == {"sovn", "alarm", "lyd", "logg"}
+    assert {s["name"] for s in info["sections"]} == {"sovn", "automatikk", "alarm", "lyd", "logg"}
     alarm = next(s for s in info["sections"] if s["name"] == "alarm")
     modus = next(f for f in alarm["fields"] if f["key"] == "alarm_modus")
     assert modus["type"] == "select" and modus["labels"]["regler"].startswith("Etter")
@@ -621,3 +622,64 @@ async def test_siden_registreres_i_menyen(hass, freezer, chime_kall):
         assert kwargs["module_url"].startswith("/tts_soner_static/tts-soner-panel.js?v=")
         assert await hass.config_entries.async_unload(entry.entry_id)
         fjern.assert_called_once()
+
+
+# --- v0.6: Baby sover fra sensorer, Gjester følger egen bryter -------------------
+
+
+async def test_baby_sover_styres_av_sensor_med_forsinkelse(hass, freezer, chime_kall):
+    hass.states.async_set("binary_sensor.seng_trykk", "off")
+    hass.states.async_set("sensor.krybbe_baby_count", "0")
+    await _sett_opp(hass, freezer, "10:00:00",
+                    baby_sensorer=["binary_sensor.seng_trykk", "sensor.krybbe_baby_count"],
+                    baby_pa_min=5, baby_av_min=15)
+    bryter = "switch.tts_soner_baby_sover"
+    assert hass.states.get(bryter).state == "off"
+
+    hass.states.async_set("sensor.krybbe_baby_count", "1")  # Frigate ser babyen
+    await hass.async_block_till_done()
+    assert hass.states.get(bryter).state == "off"
+    assert hass.states.get(bryter).attributes["endres"]["til"] is True
+    await _gaa_frem(hass, freezer, 5)
+    assert hass.states.get(bryter).state == "on"
+
+    # Kort tomt i senga: ikke av før det har gått 15 minutter.
+    hass.states.async_set("sensor.krybbe_baby_count", "0")
+    await _gaa_frem(hass, freezer, 3)
+    hass.states.async_set("binary_sensor.seng_trykk", "on")
+    await _gaa_frem(hass, freezer, 20)
+    assert hass.states.get(bryter).state == "on"
+
+    # Sensor som mister kontakt endrer ingenting.
+    hass.states.async_set("binary_sensor.seng_trykk", "unavailable")
+    await _gaa_frem(hass, freezer, 20)
+    assert hass.states.get(bryter).state == "on"
+
+    hass.states.async_set("binary_sensor.seng_trykk", "off")
+    await _gaa_frem(hass, freezer, 15)
+    assert hass.states.get(bryter).state == "off"
+
+    # Manuelt på gjelder til sensoren endrer seg.
+    await hass.services.async_call("switch", "turn_on", {"entity_id": bryter}, blocking=True)
+    await _gaa_frem(hass, freezer, 30)
+    assert hass.states.get(bryter).state == "on"
+
+
+async def test_gjester_folger_input_boolean_begge_veier(hass, freezer, chime_kall):
+    hass.states.async_set("input_boolean.gjeste_modus", "on")
+    slatt: list[ServiceCall] = []
+
+    async def _av(call: ServiceCall) -> None:
+        slatt.append(call)
+        hass.states.async_set("input_boolean.gjeste_modus", "off")
+
+    hass.services.async_register("input_boolean", "turn_off", _av)
+    await _sett_opp(hass, freezer, "10:00:00", gjester_entitet="input_boolean.gjeste_modus")
+    bryter = "switch.tts_soner_gjester"
+    assert hass.states.get(bryter).state == "on"
+    assert "media_player.gjesterom" not in (await _si(hass))["hoyttalere"]
+
+    await hass.services.async_call("switch", "turn_off", {"entity_id": bryter}, blocking=True)
+    await hass.async_block_till_done()
+    assert slatt and hass.states.get(bryter).state == "off"
+    assert "media_player.gjesterom" in (await _si(hass))["hoyttalere"]

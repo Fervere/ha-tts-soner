@@ -59,6 +59,7 @@ const TIDER = [
 
 const SEKSJON_NAVN = {
   sovn: ["Søvn og nattkø", "mdi:sleep"],
+  automatikk: ["Automatikk: Baby sover og Gjester", "mdi:robot-outline"],
   alarm: ["Alarm og kvittering", "mdi:alarm-light-outline"],
   lyd: ["Lyd og stemme", "mdi:account-voice"],
   logg: ["Varsellogg", "mdi:history"],
@@ -659,8 +660,13 @@ class TtsSonerPanel extends HTMLElement {
     if (sovende.length) linjer.push(`<div><ha-icon icon="mdi:sleep"></ha-icon>Sover: ${esc(sovende.join(", "))}</div>`);
     if (a.grunn) linjer.push(`<div class="dempet">${esc(a.grunn)}</div>`);
     const brytere = BRYTERE.map(([key, navn, ikon]) => {
-      const pa = this._state(key)?.state === "on";
-      return `<button class="bryter ${pa ? "pa" : ""}" data-action="bryter" data-key="${key}"><ha-icon icon="${ikon}"></ha-icon><span>${navn}</span><b>${pa ? "På" : "Av"}</b></button>`;
+      const st = this._state(key);
+      const pa = st?.state === "on";
+      const at = st?.attributes || {};
+      let under = "";
+      if (at.endres) under = `${at.endres.til ? "På" : "Av"} kl. ${klokke(at.endres.tid)}`;
+      else if (at.styres_av) under = key === "baby_sover" ? `Automatisk${at.detektert ? " · i senga" : ""}` : "Følger gjestemodus";
+      return `<button class="bryter ${pa ? "pa" : ""}" data-action="bryter" data-key="${key}"><ha-icon icon="${ikon}"></ha-icon><span>${navn}${under ? `<small>${esc(under)}</small>` : ""}</span><b>${pa ? "På" : "Av"}</b></button>`;
     }).join("");
     return `<section class="kort">
       <header><ha-icon icon="mdi:account-voice"></ha-icon><h2>Nå</h2><span class="mellom"></span>
@@ -1084,7 +1090,8 @@ p { margin: 4px 0 8px; }
   display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 10px; cursor: pointer;
   border: 1px solid var(--ts-linje); background: none; color: inherit; font: inherit; text-align: left; --mdc-icon-size: 22px;
 }
-.bryter span { flex: 1; }
+.bryter span { flex: 1; display: flex; flex-direction: column; }
+.bryter small { font-size: 11px; color: var(--ts-dempet); }
 .bryter b { font-size: 12px; color: var(--ts-dempet); font-weight: 500; }
 .bryter.pa { background: color-mix(in srgb, var(--primary-color) 13%, transparent); border-color: var(--primary-color); }
 .bryter.pa ha-icon, .bryter.pa b { color: var(--primary-color); }

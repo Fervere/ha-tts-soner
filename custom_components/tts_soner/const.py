@@ -53,6 +53,14 @@ STANDARD_KVITTER_GJENTA = 2
 STANDARD_KVITTER_MAKS = 60
 STANDARD_STILLE_MIN = 15
 
+# Oppsett: automatikk
+CONF_BABY_SENSORER = "baby_sensorer"
+CONF_BABY_PA_MIN = "baby_pa_min"
+CONF_BABY_AV_MIN = "baby_av_min"
+CONF_GJESTER_ENTITET = "gjester_entitet"
+STANDARD_BABY_PA_MIN = 5
+STANDARD_BABY_AV_MIN = 15
+
 # Oppsett: logg
 CONF_LOGG_DAGER = "logg_dager"
 STANDARD_LOGG_DAGER = 90

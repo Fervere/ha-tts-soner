@@ -19,7 +19,8 @@
           "push": "Push recipients",
           "lyd": "Sound and voice",
           "alarm": "Alarm and acknowledgement",
-          "logg": "Log"
+          "logg": "Log",
+          "automatikk": "Automation (baby, guests)"
         }
       },
       "hoyttalere": {
@@ -98,6 +99,21 @@
         },
         "data_description": {
           "logg_dager": "Shown in the 'Varsler' calendars."
+        }
+      },
+      "automatikk": {
+        "title": "TTS-soner – automation",
+        "data": {
+          "baby_sensorer": "Baby asleep when any of these is on",
+          "baby_pa_min": "Wait before turning on",
+          "baby_av_min": "Wait before turning off",
+          "gjester_entitet": "Guests follow"
+        },
+        "data_description": {
+          "baby_sensorer": "E.g. a bed pressure sensor or a Frigate count. Numbers above 0 count as on. Empty = manual switch only.",
+          "baby_pa_min": "Avoids short visits turning it on.",
+          "baby_av_min": "Avoids turning off when the baby moves.",
+          "gjester_entitet": "E.g. input_boolean.guest_mode. Empty = own switch."
         }
       }
     },
