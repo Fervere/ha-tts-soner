@@ -58,7 +58,7 @@ CONF_BABY_SENSORER = "baby_sensorer"
 CONF_BABY_PA_MIN = "baby_pa_min"
 CONF_BABY_AV_MIN = "baby_av_min"
 CONF_GJESTER_ENTITET = "gjester_entitet"
-STANDARD_BABY_PA_MIN = 5
+STANDARD_BABY_PA_MIN = 1
 STANDARD_BABY_AV_MIN = 15
 
 # Oppsett: logg

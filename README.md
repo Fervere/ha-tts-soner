@@ -105,7 +105,7 @@ data:
 
 ## Automatikk: Baby sover og Gjester
 
-- **Baby sover** kan styres av sensorer, f.eks. en trykksensor i senga eller Frigate-tellingen på krybbekameraet (tall over 0 regnes som på). Den slås på etter *Vent før på* (standard 5 min) og av etter *Vent før av* (standard 15 min), så et kort besøk eller en baby som snur seg ikke slår den av og på. Trykker du på bryteren selv, gjelder det til sensoren endrer seg neste gang. En sensor som mister kontakt, endrer ingenting.
+- **Baby sover** kan styres av sensorer, f.eks. en trykksensor i senga eller Frigate-tellingen på krybbekameraet (tall over 0 regnes som på). Den slås på etter *Vent før på* (standard 1 min) og av etter *Vent før av* (standard 15 min), så et kort besøk eller en baby som snur seg ikke slår den av og på. Trykker du på bryteren selv, gjelder det til sensoren endrer seg neste gang. En sensor som mister kontakt, endrer ingenting.
 - **Gjester** kan følge en bryter dere allerede har (f.eks. `input_boolean.gjeste_modus`). Bryteren i TTS-soner styrer da den, begge veier. Er ingen valgt, har TTS-soner sin egen.
 
 Velges under *Automatikk* på Varsling-siden eller i Konfigurer.
