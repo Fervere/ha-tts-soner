@@ -15,8 +15,21 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.util import dt as dt_util
 
 from .const import (
+    ATTR_ALARM_HOYTTALERE,
+    ATTR_ALARM_ID,
+    ATTR_ANTALL,
+    ATTR_BILDE,
+    ATTR_GJENTA_HVERT,
+    ATTR_KNAPPER,
+    ATTR_KVITTERING,
+    ATTR_MAKS_VARIGHET,
+    ATTR_SIDEN,
+    ATTR_SOK,
+    ATTR_UNDERTITTEL,
+    ATTR_URL,
     ATTR_IGNORER_SOVN,
     ATTR_LAGRE,
     ATTR_MESSAGE,
@@ -29,14 +42,20 @@ from .const import (
     ATTR_VARSLE_TTS,
     ATTR_VENT,
     DOMAIN,
+    TJENESTE_HENT_LOGG,
+    TJENESTE_KVITTER,
     TJENESTE_SAY,
+    TJENESTE_STILLE,
     TJENESTE_VARSLE,
 )
-from .logic import PRIORITET_INFO, PRIORITETER
-from .manager import NattKo, TtsSonerManager, VarselLogg
+from .lagring import AktiveAlarmer, NattKo, VarselLogg
+from .logic import ALARM_MODUSER, PRIORITET_INFO, PRIORITETER
+from .manager import TtsSonerManager
 
 PLATFORMS: list[Platform] = [
+    Platform.BINARY_SENSOR,
     Platform.BUTTON,
+    Platform.CALENDAR,
     Platform.SWITCH,
     Platform.NUMBER,
     Platform.TIME,
@@ -71,6 +90,37 @@ VARSLE_SKJEMA = vol.Schema(
         vol.Optional(ATTR_TAG): vol.Any(None, cv.string),
         vol.Optional(ATTR_TITTEL): vol.Any(None, cv.string),
         vol.Optional(ATTR_IGNORER_SOVN, default=False): cv.boolean,
+        vol.Optional(ATTR_UNDERTITTEL): vol.Any(None, cv.string),
+        vol.Optional(ATTR_BILDE): vol.Any(None, cv.string),
+        vol.Optional(ATTR_URL): vol.Any(None, cv.string),
+        vol.Optional(ATTR_KNAPPER): vol.Any(None, [vol.Any(cv.string, dict)]),
+        vol.Optional(ATTR_KVITTERING, default=False): cv.boolean,
+        vol.Optional(ATTR_ALARM_ID): vol.Any(None, cv.string),
+        vol.Optional(ATTR_GJENTA_HVERT): vol.Any(None, vol.Coerce(float)),
+        vol.Optional(ATTR_MAKS_VARIGHET): vol.Any(None, vol.Coerce(float)),
+        vol.Optional(ATTR_ALARM_HOYTTALERE): vol.Any(None, vol.In(ALARM_MODUSER)),
+    }
+)
+
+KVITTER_SKJEMA = vol.Schema({vol.Optional(ATTR_ALARM_ID): vol.Any(None, cv.string)})
+
+STILLE_SKJEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_ALARM_ID): vol.Any(None, cv.string),
+        vol.Optional("minutter"): vol.Any(None, vol.Coerce(float)),
+    }
+)
+
+HENT_LOGG_SKJEMA = vol.Schema(
+    {
+        vol.Optional(ATTR_PRIORITET): vol.Any(
+            None, vol.All(cv.ensure_list, [_PRIORITET])
+        ),
+        vol.Optional(ATTR_ANTALL, default=50): vol.All(
+            vol.Coerce(int), vol.Range(min=1, max=1000)
+        ),
+        vol.Optional(ATTR_SIDEN): vol.Any(None, cv.datetime),
+        vol.Optional(ATTR_SOK): vol.Any(None, cv.string),
     }
 )
 
@@ -106,11 +156,45 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             tag=d.get(ATTR_TAG),
             tittel=d.get(ATTR_TITTEL),
             ignorer_sovn=d[ATTR_IGNORER_SOVN],
+            undertittel=d.get(ATTR_UNDERTITTEL),
+            bilde=d.get(ATTR_BILDE),
+            url=d.get(ATTR_URL),
+            knapper=d.get(ATTR_KNAPPER),
+            kvittering=d[ATTR_KVITTERING],
+            alarm_id=d.get(ATTR_ALARM_ID),
+            gjenta_hvert=d.get(ATTR_GJENTA_HVERT),
+            maks_varighet=d.get(ATTR_MAKS_VARIGHET),
+            alarm_hoyttalere=d.get(ATTR_ALARM_HOYTTALERE),
         )
+
+    async def _kvitter(call: ServiceCall) -> ServiceResponse:
+        ider = await _manager(hass).async_kvitter(call.data.get(ATTR_ALARM_ID))
+        return {"kvittert": ider}
+
+    async def _stille(call: ServiceCall) -> ServiceResponse:
+        ider = await _manager(hass).async_stille(
+            call.data.get(ATTR_ALARM_ID), call.data.get("minutter")
+        )
+        return {"stilnet": ider}
+
+    async def _hent_logg(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        siden = d.get(ATTR_SIDEN)
+        if siden is not None and siden.tzinfo is None:
+            siden = dt_util.as_local(siden)
+        varsler = _manager(hass).logg.sok(
+            prioriteter=d.get(ATTR_PRIORITET),
+            antall=d[ATTR_ANTALL],
+            siden=siden,
+            tekst=d.get(ATTR_SOK),
+        )
+        return {"antall": len(varsler), "varsler": varsler}
 
     for navn, funksjon, skjema in (
         (TJENESTE_SAY, _say, SAY_SKJEMA),
         (TJENESTE_VARSLE, _varsle, VARSLE_SKJEMA),
+        (TJENESTE_KVITTER, _kvitter, KVITTER_SKJEMA),
+        (TJENESTE_STILLE, _stille, STILLE_SKJEMA),
     ):
         hass.services.async_register(
             DOMAIN,
@@ -119,6 +203,13 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             schema=skjema,
             supports_response=SupportsResponse.OPTIONAL,
         )
+    hass.services.async_register(
+        DOMAIN,
+        TJENESTE_HENT_LOGG,
+        _hent_logg,
+        schema=HENT_LOGG_SKJEMA,
+        supports_response=SupportsResponse.ONLY,
+    )
     return True
 
 
@@ -140,6 +231,7 @@ async def async_unload_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) ->
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None:
-    """Integrasjonen er slettet: fjern lagret nattkø og logg."""
+    """Integrasjonen er slettet: fjern lagret nattkø, logg og alarmer."""
     await NattKo(hass, entry.entry_id).async_slett_fil()
-    await VarselLogg(hass, entry.entry_id).async_slett_fil()
+    await VarselLogg(hass, entry.entry_id, 0).async_slett_fil()
+    await AktiveAlarmer(hass, entry.entry_id).async_slett_fil()

@@ -116,3 +116,19 @@ def test_tidsrom_over_midnatt():
 def test_samme_hoyttaler_i_to_roller_telles_en_gang():
     h = logic.Hoyttalere(felles=[BABY], babyrom=[BABY], ekstra=[BABY])
     assert h.alle() == [(BABY, logic.ROLLE_FELLES)]
+
+
+def test_alarm_etter_reglene_bruker_alarmvolum():
+    t = logic.Tilstand(baby_sover=True)
+    plan = _plan(time(10, 0), t, prioritet="alarm", alarm_modus="regler")
+    assert BABY not in plan.maal
+    assert set(plan.volumer.values()) == {90}
+    assert plan.modus == logic.MODUS_ALARM
+
+
+def test_alarm_bare_valgte_og_av():
+    plan = _plan(time(3, 0), prioritet="alarm", alarm_modus="valgte",
+                 alarm_liste=[BABY, "media_player.kjokken"])
+    assert plan.maal == [BABY, "media_player.kjokken"]
+    assert _grunn(plan)[EKSTRA] == "ikke valgt for alarm"
+    assert _plan(time(3, 0), prioritet="alarm", alarm_modus="av").maal == []

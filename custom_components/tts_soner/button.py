@@ -16,8 +16,14 @@ async def async_setup_entry(
     entry: TtsSonerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
+    manager = entry.runtime_data
     async_add_entities(
-        [SpillNattKo(entry.runtime_data), GjentaSiste(entry.runtime_data)]
+        [
+            SpillNattKo(manager),
+            GjentaSiste(manager),
+            KvitterAlarm(manager),
+            StilleAlarm(manager),
+        ]
     )
 
 
@@ -45,3 +51,29 @@ class GjentaSiste(TtsSonerEntitet, ButtonEntity):
 
     async def async_press(self) -> None:
         self.manager.gjenta_siste()
+
+
+class KvitterAlarm(TtsSonerEntitet, ButtonEntity):
+    """Kvitter alle aktive alarmer: lyden stopper og push fjernes."""
+
+    _attr_name = "Kvitter alarm"
+    _attr_icon = "mdi:check-circle"
+
+    def __init__(self, manager: TtsSonerManager) -> None:
+        super().__init__(manager, "kvitter_alarm")
+
+    async def async_press(self) -> None:
+        await self.manager.async_kvitter(av=await self.manager.hvem(self._context))
+
+
+class StilleAlarm(TtsSonerEntitet, ButtonEntity):
+    """Stopp alarmlyden nå. Alarmen er fortsatt aktiv og må kvitteres."""
+
+    _attr_name = "Stille alarm"
+    _attr_icon = "mdi:volume-off"
+
+    def __init__(self, manager: TtsSonerManager) -> None:
+        super().__init__(manager, "stille_alarm")
+
+    async def async_press(self) -> None:
+        await self.manager.async_stille(av=await self.manager.hvem(self._context))

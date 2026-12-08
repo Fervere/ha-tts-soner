@@ -1,44 +1,83 @@
 # TTS-soner for Home Assistant
 
-Alt-i-ett varsling: push til mobil, høyttalere etter regler for babysøvn, gjester og natt, ekstra-høyttalere og varsellogg. Avspilling via [Chime TTS](https://github.com/nimroddolev/chime_tts).
+Alt-i-ett varsling: push til Android og iPhone (med bilde og knapper), høyttalere etter regler for babysøvn, gjester og natt, alarmer som må kvitteres, og en varsellogg du kan filtrere. Avspilling via [Chime TTS](https://github.com/nimroddolev/chime_tts).
 
-## Handlinger
-
-### `tts_soner.varsle` – alt i ett (erstatter et «Master»-script)
+## `tts_soner.varsle` – alt i ett
 
 ```yaml
 action: tts_soner.varsle
 data:
-  message: "Vaskemaskinen er ferdig"
-  prioritet: info          # info | advarsel | alarm
-  varsle_tts: true         # spill på høyttalerne (advarsel spilles alltid)
-  tts_melding: "Vask ferdig"   # valgfritt: egen tekst for høyttalerne
-  push: true               # push til mobil
-  mottakere:               # valgfritt: tomt = alle i oppsettet
+  message: "Ytterdøra har stått åpen i 10 minutter"
+  prioritet: advarsel        # info | advarsel | alarm
+  varsle_tts: true           # spill på høyttalerne (advarsel spilles alltid)
+  tts_melding: "Ytterdøra er åpen"   # valgfritt: egen tekst for høyttalerne
+  mottakere:                 # valgfritt: tomt = alle i oppsettet
     - mobile_app_kjell_vegar_mobil
-  lagre: true              # lagre i varselloggen
-  tag: vask                # valgfritt: samme tag erstatter forrige push
-  tittel: "Vaskerom"       # valgfritt: ellers etter prioritet
-  ignorer_sovn: false      # hopp over nattkøen
+  tittel: "Inngang"          # valgfritt: ellers etter prioritet
+  undertittel: "Ytterdør"
+  bilde: camera.inngang      # camera.x, image.x eller /media/local/fil.jpg
+  url: /lovelace/kamera      # åpnes når du trykker på varselet
+  knapper:
+    - tittel: Lås døra
+      handling: lock.lock
+      mal: lock.ytterdor
+    - tittel: Se kamera
+      uri: /lovelace/kamera
+  lagre: true                # lagre i loggen
+  tag: ytterdor              # samme tag erstatter forrige push
 ```
 
-Push-innholdet følger prioriteten:
+### Android og iPhone
 
-| | Info | Advarsel | Alarm |
-|---|---|---|---|
-| Tittel | 📢 Husvarsel | ⚠️ Advarsel | 🚨 ALARM |
-| Levetid (Android) | 1 time | 0 | 0 |
-| Kanal (Android) | Husvarsel | Husadvarsel | alarm_stream |
-| iPhone | active | time-sensitive | critical med lyd |
+Integrasjonen ser selv om mottakeren bruker Android eller iPhone, og sender de feltene hver app forstår:
 
-### `tts_soner.say` – bare høyttalere
+| | Android | iPhone |
+|---|---|---|
+| Kamerabilde | stillbilde (`/api/camera_proxy`) | stillbilde + direktestrøm når du åpner varselet |
+| Lenke | `clickAction` | `url` |
+| Undertittel | `subject` | `subtitle` |
+| Knapper | høyst 3 | opptil 10, med ikoner |
+| Alarm | kanal `alarm_stream`, `ttl: 0`, vedvarende til kvittert | `critical` med lyd selv på lydløs |
+
+Knapper som låser, åpner porter eller slår av alarm krever at telefonen er låst opp. Knappene virker i 7 dager, og hvem som trykket hva, lagres i loggen.
+
+## Alarmer som må kvitteres
 
 ```yaml
-action: tts_soner.say
+action: tts_soner.varsle
 data:
-  message: "Hei"
-  prioritet: info
-  vent: false   # true = vent til meldingen er spilt, svaret viser hvor
+  message: "Vannlekkasje på badet!"
+  prioritet: alarm
+  kvittering: true
+  alarm_id: vann             # samme id erstatter en aktiv alarm
+  gjenta_hvert: 2            # minutter (tomt = oppsettet)
+  maks_varighet: 60          # minutter (0 = aldri gi opp)
+  alarm_hoyttalere: alle     # alle | regler | valgte | av
+  knapper:
+    - tittel: Steng vannet
+      handling: valve.close_valve
+      mal: valve.hovedkran
+```
+
+- Push og høyttalere gjentas til noen trykker **Kvitter**. Det kan gjøres i push-varselet, med knappen på dashbordet eller med `tts_soner.kvitter`.
+- **Stille** stopper lyden nå og holder høyttalerne stille en stund. Push fortsetter, og alarmen må fortsatt kvitteres.
+- **Aktiv alarm** (binary_sensor) er på så lenge noe venter på kvittering.
+
+Eksempel: person i hagen om natta.
+
+```yaml
+action: tts_soner.varsle
+data:
+  message: "Person oppdaget i hagen"
+  prioritet: alarm
+  kvittering: true
+  alarm_id: hage
+  alarm_hoyttalere: valgte   # bare soverommet, ikke babyrommet
+  bilde: camera.hage
+  knapper:
+    - tittel: Lys ute
+      handling: light.turn_on
+      mal: light.utelys
 ```
 
 ## Høyttalerregler
@@ -46,21 +85,37 @@ data:
 | Rolle | Spiller når | Volum |
 |---|---|---|
 | **Felles** | Alltid | *Volum felles* |
-| **Babyrom** | Innenfor *Babyrom fra–til*, og ikke når **Baby sover** er på | *Volum babyrom* |
-| **Gjesterom** | Innenfor *Dagtid fra–til*, og ikke når **Gjester** er på | *Volum gjesterom* |
-| **Ekstra** | Alle meldinger med en gang, uansett tid, søvn og `varsle_tts` | *Volum ekstra* |
+| **Babyrom** | Bare mellom *Babyrom fra* og *til*, og aldri mens **Baby sover** er på | *Volum babyrom* |
+| **Gjesterom** | Bare mellom *Dagtid fra* og *til*, og aldri mens **Gjester** er på | *Volum gjesterom* |
+| **Ekstra** | Alle meldinger med en gang, uansett tid og søvn | *Volum ekstra* |
 
 - Utenfor dagtid er volumet høyst *Volum natt (maks)*. Når babyen sover, er det høyst *Volum når baby sover (maks)*.
-- **Høyttalervarsler** av → sonene er stille (unntatt alarm). Ekstra-høyttalere har egne brytere.
-- **Testmodus** → bare testhøyttaleren (og ekstra), med *Volum test*.
-- **Alarm** → alle høyttalere som svarer, *Volum alarm*, gjentas (*Alarm: antall ekstra gjentakelser*).
-- Utilgjengelige høyttalere hoppes over.
+- **Alarm** kan spilles alltid eller bare med `varsle_tts`, på alle høyttalere, etter reglene (med alarmvolum), på valgte høyttalere eller ingen. Det velges i oppsettet og kan overstyres per varsel.
 
-## Kø og nattkø
+## Søvn og nattkø
 
-- Én melding om gangen, i rekkefølge. Alarm går foran alt som venter.
-- Med en **søvnsensor** valgt: mens den er på, venter info og advarsler i **Nattkø** (huskeliste). De spilles når sensoren slås av, eller senest ved *Nattkø senest*. Ekstra-høyttalere får meldingen med en gang.
-- **Gjenta siste** spiller forrige melding på nytt, etter reglene slik de er nå.
+Velg én eller flere **søvnsensorer** (f.eks. søvnmodus på hver klokke), og om nattkøen skal brukes når *noen* eller *alle* sover. Info og advarsler venter i **Nattkø** og spilles når ingen sover lenger, eller senest ved *Nattkø senest*. En klokke som mister kontakt, regnes ikke som at noen har stått opp.
+
+## Varsellogg
+
+- Varsler lagres i 90 dager (kan endres).
+- I **Kalender** i sidemenyen finnes *Varsler info*, *Varsler advarsel* og *Varsler alarm*. Kryss av for det du vil se.
+- `tts_soner.hent_logg` søker og filtrerer:
+
+```yaml
+action: tts_soner.hent_logg
+data:
+  prioritet: [alarm, advarsel]
+  siden: "2026-12-01 00:00:00"
+  sok: "dør"
+  antall: 100
+response_variable: logg
+```
+
+## Andre handlinger
+
+- `tts_soner.say`: bare høyttalere, uten push.
+- `tts_soner.kvitter` / `tts_soner.stille`: for én `alarm_id`, eller alle.
 
 ## Entiteter (enheten «TTS-soner»)
 
@@ -69,24 +124,25 @@ data:
 | Brytere | Høyttalervarsler, Baby sover, Gjester, Testmodus, «Høyttaler …» per høyttaler, «Push …» per mottaker |
 | Volum | felles, babyrom, gjesterom, ekstra, natt (maks), når baby sover (maks), alarm, test |
 | Klokkeslett | Babyrom fra/til, Dagtid fra/til, Nattkø senest |
-| Sensorer | Aktive høyttalere (med `detaljer`), Modus, Siste varsel (med `forrige` og `historikk`), Sist varslet |
+| Sensorer | Aktive høyttalere, Modus, Siste varsel, Sist varslet, Aktiv alarm |
+| Kalendere | Varsler info, Varsler advarsel, Varsler alarm |
 | Huskeliste | Nattkø |
-| Knapper | Spill nattkø nå, Gjenta siste |
-
-Alt huskes over omstart.
+| Knapper | Spill nattkø nå, Gjenta siste, Kvitter alarm, Stille alarm |
 
 ## Oppsett
 
-**Konfigurer** på integrasjonen gir en meny: *Høyttalere og søvn*, *Push-mottakere*, *Lyd og stemme* (TTS-plattform, språk, stemme, tonehøyde, lyder, alarmgjentakelse).
+**Konfigurer** på integrasjonen gir en meny: *Høyttalere og søvn*, *Push-mottakere*, *Lyd og stemme*, *Alarm og kvittering*, *Varsellogg*.
 
 ## Bytte ut et eksisterende Master-script
 
-[`eksempler/smart_varsling_master.yaml`](eksempler/smart_varsling_master.yaml) er et script med de samme feltene som det gamle, som bare sender videre til `tts_soner.varsle`. Automasjonene som kaller det, trenger ikke endres.
+[`eksempler/smart_varsling_master.yaml`](eksempler/smart_varsling_master.yaml) har de samme feltene som det gamle scriptet og sender alt videre til `tts_soner.varsle`. Automasjonene som kaller det, trenger ikke endres.
 
 ## Installasjon (HACS)
 
+[![Åpne i HACS](https://my.home-assistant.io/badges/hacs_repository.svg)](https://my.home-assistant.io/redirect/hacs_repository/?owner=Fervere&repository=ha-tts-soner&category=integration)
+
 1. Chime TTS må være installert.
-2. HACS → ⋮ → Egendefinerte repositorier → `https://github.com/Fervere/ha-tts-soner`, kategori **Integration**.
+2. Legg til repoet i HACS (knappen over, eller Egendefinerte repositorier → `https://github.com/Fervere/ha-tts-soner`, kategori Integration).
 3. Installer **TTS-soner** og start Home Assistant på nytt.
 4. Innstillinger → Enheter og tjenester → Legg til integrasjon → **TTS-soner**.
 

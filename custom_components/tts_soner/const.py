@@ -11,7 +11,11 @@ CONF_BABYROM = "babyrom"
 CONF_GJESTEROM = "gjesterom"
 CONF_EKSTRA = "ekstra"
 CONF_TESTHOYTTALER = "testhoyttaler"
-CONF_SOVN_SENSOR = "sovn_sensor"
+CONF_SOVN_SENSOR = "sovn_sensor"  # gammel, én sensor (leses fortsatt)
+CONF_SOVN_SENSORER = "sovn_sensorer"
+CONF_SOVN_MODUS = "sovn_modus"
+SOVN_NOEN = "noen"
+SOVN_ALLE = "alle"
 
 # Oppsett: push
 CONF_MOTTAKERE = "mottakere"
@@ -36,6 +40,24 @@ STANDARD_CHIME_ALARM_SLUTT = "error"
 STANDARD_ALARM_GJENTA = 2
 STANDARD_ALARM_PAUSE = 1000
 
+# Oppsett: alarm
+CONF_ALARM_SPILL = "alarm_spill"
+ALARM_SPILL_ALLTID = "alltid"
+ALARM_SPILL_MED_TTS = "med_varsle_tts"
+CONF_ALARM_MODUS = "alarm_modus"
+CONF_ALARM_LISTE = "alarm_liste"
+CONF_KVITTER_GJENTA = "kvitter_gjenta_min"
+CONF_KVITTER_MAKS = "kvitter_maks_min"
+CONF_STILLE_MIN = "stille_min"
+STANDARD_KVITTER_GJENTA = 2
+STANDARD_KVITTER_MAKS = 60
+STANDARD_STILLE_MIN = 15
+
+# Oppsett: logg
+CONF_LOGG_DAGER = "logg_dager"
+STANDARD_LOGG_DAGER = 90
+LOGG_MAKS = 5000
+
 # Tempo per prioritet (Chime TTS tts_speed, prosent)
 TEMPO = {"info": 100, "advarsel": 95, "alarm": 85}
 
@@ -53,12 +75,29 @@ ATTR_MOTTAKERE = "mottakere"
 ATTR_LAGRE = "lagre"
 ATTR_TAG = "tag"
 ATTR_TITTEL = "tittel"
+ATTR_UNDERTITTEL = "undertittel"
+ATTR_BILDE = "bilde"
+ATTR_URL = "url"
+ATTR_KNAPPER = "knapper"
+ATTR_KVITTERING = "kvittering"
+ATTR_ALARM_ID = "alarm_id"
+ATTR_GJENTA_HVERT = "gjenta_hvert"
+ATTR_MAKS_VARIGHET = "maks_varighet"
+ATTR_ALARM_HOYTTALERE = "alarm_hoyttalere"
+ATTR_ANTALL = "antall"
+ATTR_SIDEN = "siden"
+ATTR_SOK = "sok"
+
+TJENESTE_KVITTER = "kvitter"
+TJENESTE_STILLE = "stille"
+TJENESTE_HENT_LOGG = "hent_logg"
+
+# Prefiks på knapper i push, så vi kjenner igjen våre egne
+KNAPP_PREFIKS = "TTSSONER"
 
 # Sekunder pause mellom to meldinger i køen
 PAUSE_MELLOM = 1.0
 
-# Hvor mange meldinger varselloggen husker
-LOGG_LENGDE = 50
 
 CHIME_TTS = "chime_tts"
 

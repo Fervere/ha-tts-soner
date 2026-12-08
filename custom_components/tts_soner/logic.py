@@ -21,6 +21,12 @@ PRIORITET_ADVARSEL = "advarsel"
 PRIORITET_ALARM = "alarm"
 PRIORITETER = [PRIORITET_INFO, PRIORITET_ADVARSEL, PRIORITET_ALARM]
 
+ALARM_ALLE = "alle"
+ALARM_REGLER = "regler"
+ALARM_VALGTE = "valgte"
+ALARM_AV = "av"
+ALARM_MODUSER = [ALARM_ALLE, ALARM_REGLER, ALARM_VALGTE, ALARM_AV]
+
 MODUS_AV = "Av"
 MODUS_TEST = "Test"
 MODUS_ALARM = "Alarm"
@@ -168,12 +174,22 @@ def lag_plan(
     tilgjengelig: Callable[[str], bool] = lambda _: True,
     soner: bool = True,
     ekstra: bool = True,
+    alarm_modus: str = ALARM_ALLE,
+    alarm_liste: list[str] | None = None,
 ) -> Plan:
     """Regn ut hvilke høyttalere som skal spille, og med hvilket volum.
 
     `soner` styrer felles/babyrom/gjesterom, `ekstra` styrer ekstra-høyttalerne
     (som får alle meldinger med en gang, uansett søvn og tid).
+
+    For alarm bestemmer `alarm_modus` hvor den spilles:
+    alle høyttalere, etter de vanlige reglene, bare `alarm_liste`, eller ingen.
     """
+    if prioritet == PRIORITET_ALARM and alarm_modus != ALARM_ALLE:
+        return _alarm_plan(
+            hoyttalere, tilstand, na, tilgjengelig, soner, ekstra,
+            alarm_modus, alarm_liste or [],
+        )
     er_alarm = prioritet == PRIORITET_ALARM
     dagtid = i_tidsrom(na, tilstand.dag_fra, tilstand.dag_til)
     babytid = i_tidsrom(na, tilstand.baby_fra, tilstand.baby_til)
@@ -274,3 +290,51 @@ def lag_plan(
         else:
             grunn_tom = "Ingen høyttalere er aktive nå"
     return Plan(maal, volumer, modus, detaljer, grunn_tom)
+
+
+def _alarm_plan(
+    hoyttalere: Hoyttalere,
+    tilstand: Tilstand,
+    na: time,
+    tilgjengelig: Callable[[str], bool],
+    soner: bool,
+    ekstra: bool,
+    alarm_modus: str,
+    alarm_liste: list[str],
+) -> Plan:
+    """Alarm som ikke skal ut på alle høyttalere."""
+    if alarm_modus == ALARM_AV:
+        detaljer = [Detalj(e, r, False, "alarm på høyttalere er av")
+                    for e, r in hoyttalere.alle()]
+        return Plan([], {}, MODUS_ALARM, detaljer, "Alarm på høyttalere er av")
+
+    if alarm_modus == ALARM_REGLER:
+        # Som en vanlig melding, men med alarmvolum.
+        vanlig = lag_plan(hoyttalere, tilstand, na, PRIORITET_ADVARSEL,
+                          tilgjengelig, soner=soner, ekstra=ekstra)
+        volumer = {e: tilstand.volum_alarm for e in vanlig.maal}
+        for d in vanlig.detaljer:
+            if d.spiller:
+                d.volum, d.grunn = tilstand.volum_alarm, "alarm (etter reglene)"
+        return Plan(vanlig.maal, volumer, MODUS_ALARM, vanlig.detaljer, vanlig.grunn)
+
+    # ALARM_VALGTE: bare høyttalerne i lista, uansett rolle.
+    roller = dict(hoyttalere.alle())
+    maal: list[str] = []
+    detaljer: list[Detalj] = []
+    for entity_id in alarm_liste:
+        rolle = roller.get(entity_id, ROLLE_EKSTRA)
+        if entity_id in maal:
+            continue
+        if tilgjengelig(entity_id):
+            maal.append(entity_id)
+            detaljer.append(Detalj(entity_id, rolle, True, "alarm (valgt)",
+                                   tilstand.volum_alarm))
+        else:
+            detaljer.append(Detalj(entity_id, rolle, False, "utilgjengelig"))
+    for entity_id, rolle in hoyttalere.alle():
+        if entity_id not in alarm_liste:
+            detaljer.append(Detalj(entity_id, rolle, False, "ikke valgt for alarm"))
+    volumer = {e: tilstand.volum_alarm for e in maal}
+    grunn = None if maal else "Ingen av alarmhøyttalerne svarer"
+    return Plan(maal, volumer, MODUS_ALARM, detaljer, grunn)

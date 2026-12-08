@@ -2,28 +2,29 @@
   "config": {
     "step": {
       "user": {
-        "title": "TTS-soner – speakers",
-        "description": "Choose a role for each speaker. Times, volume and switches are controlled from the 'TTS-soner' device afterwards.",
+        "title": "TTS-soner – speakers and sleep",
+        "description": "Choose a role for each speaker. Times, volume and switches are on the 'TTS-soner' device afterwards.",
         "data": {
           "felles": "Common",
           "babyrom": "Nursery",
           "gjesterom": "Guest room",
           "ekstra": "Extra (gets every message)",
           "testhoyttaler": "Test speaker",
-          "sovn_sensor": "Sleep sensor (night queue)"
+          "sovn_sensorer": "Sleep sensors (night queue)",
+          "sovn_modus": "Night queue when"
         },
         "data_description": {
           "felles": "Always play, at night with night volume.",
-          "babyrom": "Only during nursery hours, and not while 'Baby sover' is on.",
-          "gjesterom": "Only during daytime, and not while 'Gjester' is on.",
-          "ekstra": "E.g. the workshop: gets every message right away, also those without speaker announcement, regardless of time and sleep.",
-          "testhoyttaler": "The only zone speaker that plays while 'Testmodus' is on.",
-          "sovn_sensor": "While on, info and warnings wait in the night queue until it turns off, or at the latest at 'Nattkø senest'."
+          "babyrom": "Only between 'Babyrom fra' and 'Babyrom til', and never while 'Baby sover' is on.",
+          "gjesterom": "Only between 'Dagtid fra' and 'Dagtid til', and never while 'Gjester' is on.",
+          "ekstra": "E.g. the workshop: gets every message right away, regardless of time and sleep.",
+          "testhoyttaler": "The only zone speaker while 'Testmodus' is on.",
+          "sovn_sensorer": "E.g. sleep mode on each watch. Info and warnings wait in the night queue."
         }
       },
       "push": {
         "title": "TTS-soner – push",
-        "description": "Who gets push notifications? Each recipient also gets a switch on the device.",
+        "description": "Who gets push? Android and iPhone are detected automatically.",
         "data": {
           "mottakere": "Recipients"
         },
@@ -41,15 +42,13 @@
           "chime_info": "Chime before info",
           "chime_advarsel": "Chime before warning",
           "chime_alarm": "Chime before alarm",
-          "chime_alarm_slutt": "Chime after alarm",
-          "alarm_gjenta": "Alarm: extra repeats",
-          "alarm_pause": "Alarm: pause between repeats"
+          "chime_alarm_slutt": "Chime after alarm"
         },
         "data_description": {
-          "tts_platform": "Same value as tts_platform in chime_tts.say.",
-          "language": "Optional, e.g. en. Only for platforms that support it.",
-          "voice": "Optional, e.g. en-GB-SoniaNeural for Edge TTS.",
-          "chime_info": "A Chime TTS chime or chime set name, or a path to your own file."
+          "tts_platform": "Same as tts_platform in chime_tts.say.",
+          "language": "Optional, e.g. en.",
+          "voice": "Optional, e.g. en-GB-SoniaNeural.",
+          "chime_info": "A Chime TTS chime or chime set, or a file path."
         }
       }
     },
@@ -58,7 +57,7 @@
       "duplikat": "A speaker can only have one role."
     },
     "abort": {
-      "single_instance_allowed": "TTS-soner is already configured."
+      "single_instance_allowed": "Already configured."
     }
   },
   "options": {
@@ -68,32 +67,35 @@
         "menu_options": {
           "hoyttalere": "Speakers and sleep",
           "push": "Push recipients",
-          "lyd": "Sound and voice"
+          "lyd": "Sound and voice",
+          "alarm": "Alarm and acknowledgement",
+          "logg": "Log"
         }
       },
       "hoyttalere": {
-        "title": "TTS-soner – speakers",
-        "description": "Choose a role for each speaker. Times, volume and switches are controlled from the 'TTS-soner' device afterwards.",
+        "title": "TTS-soner – speakers and sleep",
+        "description": "Choose a role for each speaker. Times, volume and switches are on the 'TTS-soner' device afterwards.",
         "data": {
           "felles": "Common",
           "babyrom": "Nursery",
           "gjesterom": "Guest room",
           "ekstra": "Extra (gets every message)",
           "testhoyttaler": "Test speaker",
-          "sovn_sensor": "Sleep sensor (night queue)"
+          "sovn_sensorer": "Sleep sensors (night queue)",
+          "sovn_modus": "Night queue when"
         },
         "data_description": {
           "felles": "Always play, at night with night volume.",
-          "babyrom": "Only during nursery hours, and not while 'Baby sover' is on.",
-          "gjesterom": "Only during daytime, and not while 'Gjester' is on.",
-          "ekstra": "E.g. the workshop: gets every message right away, also those without speaker announcement, regardless of time and sleep.",
-          "testhoyttaler": "The only zone speaker that plays while 'Testmodus' is on.",
-          "sovn_sensor": "While on, info and warnings wait in the night queue until it turns off, or at the latest at 'Nattkø senest'."
+          "babyrom": "Only between 'Babyrom fra' and 'Babyrom til', and never while 'Baby sover' is on.",
+          "gjesterom": "Only between 'Dagtid fra' and 'Dagtid til', and never while 'Gjester' is on.",
+          "ekstra": "E.g. the workshop: gets every message right away, regardless of time and sleep.",
+          "testhoyttaler": "The only zone speaker while 'Testmodus' is on.",
+          "sovn_sensorer": "E.g. sleep mode on each watch. Info and warnings wait in the night queue."
         }
       },
       "push": {
         "title": "TTS-soner – push",
-        "description": "Who gets push notifications? Each recipient also gets a switch on the device.",
+        "description": "Who gets push? Android and iPhone are detected automatically.",
         "data": {
           "mottakere": "Recipients"
         },
@@ -111,15 +113,41 @@
           "chime_info": "Chime before info",
           "chime_advarsel": "Chime before warning",
           "chime_alarm": "Chime before alarm",
-          "chime_alarm_slutt": "Chime after alarm",
-          "alarm_gjenta": "Alarm: extra repeats",
-          "alarm_pause": "Alarm: pause between repeats"
+          "chime_alarm_slutt": "Chime after alarm"
         },
         "data_description": {
-          "tts_platform": "Same value as tts_platform in chime_tts.say.",
-          "language": "Optional, e.g. en. Only for platforms that support it.",
-          "voice": "Optional, e.g. en-GB-SoniaNeural for Edge TTS.",
-          "chime_info": "A Chime TTS chime or chime set name, or a path to your own file."
+          "tts_platform": "Same as tts_platform in chime_tts.say.",
+          "language": "Optional, e.g. en.",
+          "voice": "Optional, e.g. en-GB-SoniaNeural.",
+          "chime_info": "A Chime TTS chime or chime set, or a file path."
+        }
+      },
+      "alarm": {
+        "title": "TTS-soner – alarm",
+        "data": {
+          "alarm_spill": "Alarm on speakers",
+          "alarm_modus": "Which speakers",
+          "alarm_liste": "Selected alarm speakers",
+          "alarm_gjenta": "Repeats within one playback",
+          "alarm_pause": "Pause between repeats",
+          "kvitter_gjenta_min": "Not acknowledged: repeat every",
+          "kvitter_maks_min": "Not acknowledged: give up after",
+          "stille_min": "'Stille' lasts"
+        },
+        "data_description": {
+          "alarm_modus": "Can be overridden per notification.",
+          "alarm_liste": "Used with 'Only selected'.",
+          "kvitter_gjenta_min": "For notifications sent with acknowledgement. 0 = never.",
+          "kvitter_maks_min": "0 = never give up."
+        }
+      },
+      "logg": {
+        "title": "TTS-soner – log",
+        "data": {
+          "logg_dager": "Keep notifications for"
+        },
+        "data_description": {
+          "logg_dager": "Shown in the 'Varsler' calendars."
         }
       }
     },
@@ -131,7 +159,7 @@
   "services": {
     "say": {
       "name": "Say",
-      "description": "Play a message on the speakers the rules allow now (no push). If you are asleep it waits in the night queue.",
+      "description": "Play on the speakers the rules allow now (no push).",
       "fields": {
         "message": {
           "name": "Message",
@@ -142,7 +170,7 @@
           "description": "Info, warning or alarm."
         },
         "ignorer_sovn": {
-          "name": "Play even while asleep",
+          "name": "Play even if someone sleeps",
           "description": "Skip the night queue."
         },
         "vent": {
@@ -153,7 +181,7 @@
     },
     "varsle": {
       "name": "Notify",
-      "description": "All in one: push, speakers by the rules, extra speakers and log.",
+      "description": "All in one: push, speakers, extras and log. Can require acknowledgement.",
       "fields": {
         "message": {
           "name": "Message",
@@ -164,36 +192,118 @@
           "description": "Info, warning or alarm."
         },
         "ignorer_sovn": {
-          "name": "Play even while asleep",
+          "name": "Play even if someone sleeps",
           "description": "Skip the night queue."
         },
         "varsle_tts": {
           "name": "Announce on speakers",
-          "description": "Warnings always play. Extra speakers get every message anyway."
+          "description": "Warnings always play. Alarm per setup."
         },
         "tts_melding": {
-          "name": "Speaker text override",
-          "description": "Optional. Otherwise the message is read."
+          "name": "Speaker text",
+          "description": "Optional."
         },
         "push": {
           "name": "Send push",
-          "description": "Push to the recipients."
+          "description": "Push to recipients."
         },
         "mottakere": {
           "name": "Recipients",
           "description": "Empty = all configured."
         },
+        "tittel": {
+          "name": "Title",
+          "description": "Optional."
+        },
+        "undertittel": {
+          "name": "Subtitle",
+          "description": "Shown under the title."
+        },
+        "bilde": {
+          "name": "Image",
+          "description": "camera.x, image.x or /media/local/file.jpg."
+        },
+        "url": {
+          "name": "Open on tap",
+          "description": "E.g. /lovelace/cameras."
+        },
+        "knapper": {
+          "name": "Buttons",
+          "description": "List of {tittel, handling, mal} or {tittel, uri}. Android shows 3."
+        },
+        "kvittering": {
+          "name": "Requires acknowledgement",
+          "description": "Repeats until acknowledged."
+        },
+        "alarm_id": {
+          "name": "Alarm id",
+          "description": "Same id replaces an active alarm."
+        },
+        "gjenta_hvert": {
+          "name": "Repeat every",
+          "description": "Minutes. Empty = setup."
+        },
+        "maks_varighet": {
+          "name": "Give up after",
+          "description": "Minutes. Empty = setup."
+        },
+        "alarm_hoyttalere": {
+          "name": "Alarm speakers",
+          "description": "Override for this alarm."
+        },
         "lagre": {
           "name": "Save to log",
-          "description": "Shown in 'Siste varsel'."
+          "description": "Shown in calendars."
         },
         "tag": {
           "name": "Tag",
-          "description": "Same tag replaces the previous push."
+          "description": "Same tag replaces previous push."
+        }
+      }
+    },
+    "kvitter": {
+      "name": "Acknowledge alarm",
+      "description": "End alarm: sound stops, push cleared.",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm id",
+          "description": "Empty = all active alarms."
+        }
+      }
+    },
+    "stille": {
+      "name": "Silence alarm",
+      "description": "Stop the sound for a while.",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm id",
+          "description": "Empty = all active alarms."
         },
-        "tittel": {
-          "name": "Title",
-          "description": "Optional. Otherwise by priority."
+        "minutter": {
+          "name": "Minutes",
+          "description": "Empty = setup."
+        }
+      }
+    },
+    "hent_logg": {
+      "name": "Get log",
+      "description": "Search the log.",
+      "fields": {
+        "prioritet": {
+          "name": "Priority",
+          "description": "Empty = all."
+        },
+        "antall": {
+          "name": "Count",
+          "description": "At most this many."
+        },
+        "siden": {
+          "name": "Since",
+          "description": "Only after this."
+        },
+        "sok": {
+          "name": "Search",
+          "description": "Text to find."
         }
       }
     }
@@ -204,6 +314,26 @@
         "info": "Info",
         "advarsel": "Warning",
         "alarm": "Alarm"
+      }
+    },
+    "sovn_modus": {
+      "options": {
+        "noen": "Anyone sleeps",
+        "alle": "Everyone sleeps"
+      }
+    },
+    "alarm_spill": {
+      "options": {
+        "alltid": "Always",
+        "med_varsle_tts": "Only with varsle_tts"
+      }
+    },
+    "alarm_modus": {
+      "options": {
+        "alle": "All speakers",
+        "regler": "By the rules (alarm volume)",
+        "valgte": "Only selected",
+        "av": "None"
       }
     }
   }

@@ -24,9 +24,27 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
+from .logic import ALARM_ALLE, ALARM_AV, ALARM_REGLER, ALARM_VALGTE
 from .const import (
+    ALARM_SPILL_ALLTID,
+    ALARM_SPILL_MED_TTS,
     CONF_ALARM_GJENTA,
+    CONF_ALARM_LISTE,
+    CONF_ALARM_MODUS,
     CONF_ALARM_PAUSE,
+    CONF_ALARM_SPILL,
+    CONF_KVITTER_GJENTA,
+    CONF_KVITTER_MAKS,
+    CONF_LOGG_DAGER,
+    CONF_SOVN_MODUS,
+    CONF_SOVN_SENSORER,
+    CONF_STILLE_MIN,
+    SOVN_ALLE,
+    SOVN_NOEN,
+    STANDARD_KVITTER_GJENTA,
+    STANDARD_KVITTER_MAKS,
+    STANDARD_LOGG_DAGER,
+    STANDARD_STILLE_MIN,
     CONF_BABYROM,
     CONF_CHIME_ADVARSEL,
     CONF_CHIME_ALARM,
@@ -56,8 +74,16 @@ from .const import (
 _FLERE = EntitySelector(EntitySelectorConfig(domain="media_player", multiple=True))
 _EN = EntitySelector(EntitySelectorConfig(domain="media_player"))
 _SOVN = EntitySelector(
-    EntitySelectorConfig(domain=["binary_sensor", "input_boolean", "switch"])
+    EntitySelectorConfig(
+        domain=["binary_sensor", "input_boolean", "switch"], multiple=True
+    )
 )
+
+
+def _valg(nokkel: str, verdier: list[str]) -> SelectSelector:
+    return SelectSelector(
+        SelectSelectorConfig(options=verdier, translation_key=nokkel)
+    )
 
 
 def _tall(minst: float, mest: float, steg: float, enhet: str | None = None):
@@ -76,7 +102,43 @@ HOYTTALER_SKJEMA = vol.Schema(
         vol.Optional(CONF_GJESTEROM, default=[]): _FLERE,
         vol.Optional(CONF_EKSTRA, default=[]): _FLERE,
         vol.Optional(CONF_TESTHOYTTALER): _EN,
-        vol.Optional(CONF_SOVN_SENSOR): _SOVN,
+        vol.Optional(CONF_SOVN_SENSORER, default=[]): _SOVN,
+        vol.Required(CONF_SOVN_MODUS, default=SOVN_NOEN): _valg(
+            CONF_SOVN_MODUS, [SOVN_NOEN, SOVN_ALLE]
+        ),
+    }
+)
+
+ALARM_SKJEMA = vol.Schema(
+    {
+        vol.Required(CONF_ALARM_SPILL, default=ALARM_SPILL_ALLTID): _valg(
+            CONF_ALARM_SPILL, [ALARM_SPILL_ALLTID, ALARM_SPILL_MED_TTS]
+        ),
+        vol.Required(CONF_ALARM_MODUS, default=ALARM_ALLE): _valg(
+            CONF_ALARM_MODUS, [ALARM_ALLE, ALARM_REGLER, ALARM_VALGTE, ALARM_AV]
+        ),
+        vol.Optional(CONF_ALARM_LISTE, default=[]): _FLERE,
+        vol.Required(CONF_ALARM_GJENTA, default=STANDARD_ALARM_GJENTA): _tall(0, 5, 1),
+        vol.Required(CONF_ALARM_PAUSE, default=STANDARD_ALARM_PAUSE): _tall(
+            0, 5000, 100, "ms"
+        ),
+        vol.Required(CONF_KVITTER_GJENTA, default=STANDARD_KVITTER_GJENTA): _tall(
+            0, 60, 1, "min"
+        ),
+        vol.Required(CONF_KVITTER_MAKS, default=STANDARD_KVITTER_MAKS): _tall(
+            0, 1440, 5, "min"
+        ),
+        vol.Required(CONF_STILLE_MIN, default=STANDARD_STILLE_MIN): _tall(
+            1, 240, 1, "min"
+        ),
+    }
+)
+
+LOGG_SKJEMA = vol.Schema(
+    {
+        vol.Required(CONF_LOGG_DAGER, default=STANDARD_LOGG_DAGER): _tall(
+            1, 730, 1, "dager"
+        ),
     }
 )
 
@@ -94,10 +156,6 @@ LYD_SKJEMA = vol.Schema(
         vol.Required(
             CONF_CHIME_ALARM_SLUTT, default=STANDARD_CHIME_ALARM_SLUTT
         ): TextSelector(),
-        vol.Required(CONF_ALARM_GJENTA, default=STANDARD_ALARM_GJENTA): _tall(0, 5, 1),
-        vol.Required(CONF_ALARM_PAUSE, default=STANDARD_ALARM_PAUSE): _tall(
-            0, 5000, 100, "ms"
-        ),
     }
 )
 
@@ -151,8 +209,20 @@ def _flett(
     ut = dict(gamle)
     for nokkel in skjema.schema:
         ut.pop(str(nokkel), None)
+    if skjema is HOYTTALER_SKJEMA:
+        ut.pop(CONF_SOVN_SENSOR, None)  # Gammel enkeltsensor erstattes av lista.
     ut.update(nye)
     return ut
+
+
+def _med_gamle_sovn(oppsett: dict[str, Any]) -> dict[str, Any]:
+    """Vis gammel enkelt-søvnsensor i den nye lista."""
+    oppsett = dict(oppsett)
+    if gammel := oppsett.get(CONF_SOVN_SENSOR):
+        lista = list(oppsett.get(CONF_SOVN_SENSORER, []))
+        if gammel not in lista:
+            oppsett[CONF_SOVN_SENSORER] = [*lista, gammel]
+    return oppsett
 
 
 class TtsSonerConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -211,7 +281,8 @@ class TtsSonerOptionsFlow(OptionsFlow):
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
         return self.async_show_menu(
-            step_id="init", menu_options=["hoyttalere", "push", "lyd"]
+            step_id="init",
+            menu_options=["hoyttalere", "push", "lyd", "alarm", "logg"],
         )
 
     def _lagre(self, skjema: vol.Schema, svar: dict[str, Any]) -> ConfigFlowResult:
@@ -230,7 +301,8 @@ class TtsSonerOptionsFlow(OptionsFlow):
         return self.async_show_form(
             step_id="hoyttalere",
             data_schema=self.add_suggested_values_to_schema(
-                HOYTTALER_SKJEMA, user_input or dict(self.config_entry.options)
+                HOYTTALER_SKJEMA,
+                user_input or _med_gamle_sovn(dict(self.config_entry.options)),
             ),
             errors=feil,
         )
@@ -258,5 +330,29 @@ class TtsSonerOptionsFlow(OptionsFlow):
             step_id="lyd",
             data_schema=self.add_suggested_values_to_schema(
                 LYD_SKJEMA, dict(self.config_entry.options)
+            ),
+        )
+
+    async def async_step_alarm(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._lagre(ALARM_SKJEMA, user_input)
+        return self.async_show_form(
+            step_id="alarm",
+            data_schema=self.add_suggested_values_to_schema(
+                ALARM_SKJEMA, dict(self.config_entry.options)
+            ),
+        )
+
+    async def async_step_logg(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._lagre(LOGG_SKJEMA, user_input)
+        return self.async_show_form(
+            step_id="logg",
+            data_schema=self.add_suggested_values_to_schema(
+                LOGG_SKJEMA, dict(self.config_entry.options)
             ),
         )

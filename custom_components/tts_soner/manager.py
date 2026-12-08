@@ -1,4 +1,4 @@
-"""Felles tilstand, kø, nattkø, push, logg og avspilling for TTS-soner."""
+"""Hjernen i TTS-soner: kø, nattkø, push, alarmer som må kvitteres, og logg."""
 
 from __future__ import annotations
 
@@ -6,14 +6,13 @@ import asyncio
 from collections import deque
 from collections.abc import Callable
 from dataclasses import dataclass
-from datetime import datetime
+from datetime import datetime, timedelta
 import logging
 from typing import Any
-from uuid import uuid4
 
 from homeassistant.config_entries import ConfigEntry
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE, STATE_UNKNOWN
-from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.core import Context, Event, HomeAssistant, callback
 from homeassistant.exceptions import HomeAssistantError, ServiceValidationError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
 from homeassistant.helpers.event import (
@@ -21,13 +20,16 @@ from homeassistant.helpers.event import (
     async_track_time_change,
 )
 from homeassistant.helpers.start import async_at_started
-from homeassistant.helpers.storage import Store
-from homeassistant.util import dt as dt_util
+from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
+    ALARM_SPILL_ALLTID,
     CHIME_TTS,
     CONF_ALARM_GJENTA,
+    CONF_ALARM_LISTE,
+    CONF_ALARM_MODUS,
     CONF_ALARM_PAUSE,
+    CONF_ALARM_SPILL,
     CONF_BABYROM,
     CONF_CHIME_ADVARSEL,
     CONF_CHIME_ALARM,
@@ -36,27 +38,41 @@ from .const import (
     CONF_EKSTRA,
     CONF_FELLES,
     CONF_GJESTEROM,
+    CONF_KVITTER_GJENTA,
+    CONF_KVITTER_MAKS,
+    CONF_LOGG_DAGER,
     CONF_MOTTAKERE,
+    CONF_SOVN_MODUS,
     CONF_SOVN_SENSOR,
+    CONF_SOVN_SENSORER,
     CONF_SPRAK,
     CONF_STEMME,
+    CONF_STILLE_MIN,
     CONF_TESTHOYTTALER,
     CONF_TONEHOYDE,
     CONF_TTS_PLATFORM,
     DOMAIN,
-    LOGG_LENGDE,
+    KNAPP_PREFIKS,
     PAUSE_MELLOM,
-    PUSH,
+    SOVN_ALLE,
+    SOVN_NOEN,
     STANDARD_ALARM_GJENTA,
     STANDARD_ALARM_PAUSE,
     STANDARD_CHIME_ADVARSEL,
     STANDARD_CHIME_ALARM,
     STANDARD_CHIME_ALARM_SLUTT,
     STANDARD_CHIME_INFO,
+    STANDARD_KVITTER_GJENTA,
+    STANDARD_KVITTER_MAKS,
+    STANDARD_LOGG_DAGER,
+    STANDARD_STILLE_MIN,
     STANDARD_TTS_PLATFORM,
     TEMPO,
 )
+from .lagring import AktiveAlarmer, NattKo, VarselLogg, na_iso, ny_id
 from .logic import (
+    ALARM_ALLE,
+    ALARM_MODUSER,
     PRIORITET_ADVARSEL,
     PRIORITET_ALARM,
     PRIORITET_INFO,
@@ -66,8 +82,12 @@ from .logic import (
     Tilstand,
     lag_plan,
 )
+from .push import fjern_push, lag_actions, lag_push, normaliser_knapper, plattform
 
 _LOGGER = logging.getLogger(__name__)
+
+# Hvor lenge knapper i push virker etter at varselet ble sendt.
+KNAPP_LEVETID = timedelta(days=7)
 
 
 def mottaker_id(verdi: str) -> str:
@@ -82,6 +102,13 @@ def mottaker_navn(mottaker: str) -> str:
     return navn[:1].upper() + navn[1:] if navn else mottaker
 
 
+def _minutter(verdi: Any, standard: float) -> float:
+    try:
+        return max(0.0, float(verdi))
+    except (TypeError, ValueError):
+        return standard
+
+
 @dataclass
 class _Jobb:
     """Én melding som venter på å bli spilt."""
@@ -90,90 +117,9 @@ class _Jobb:
     prioritet: str
     soner: bool = True
     ekstra: bool = True
+    alarm_modus: str | None = None
+    alarm_id: str | None = None
     fremtid: asyncio.Future[dict[str, Any]] | None = None
-
-
-class _Lagret:
-    """Liten hjelper for data som skal overleve omstart."""
-
-    def __init__(self, hass: HomeAssistant, navn: str) -> None:
-        self._store: Store[dict[str, Any]] = Store(hass, 1, f"{DOMAIN}.{navn}")
-        self.data: dict[str, Any] = {}
-
-    async def async_last(self) -> None:
-        self.data = dict(await self._store.async_load() or {})
-
-    async def async_slett_fil(self) -> None:
-        await self._store.async_remove()
-
-    @callback
-    def lagre(self) -> None:
-        self._store.async_delay_save(lambda: self.data, 1)
-
-
-class NattKo(_Lagret):
-    """Meldinger som venter til du er våken."""
-
-    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
-        super().__init__(hass, f"{entry_id}.nattko")
-
-    @property
-    def elementer(self) -> list[dict[str, str]]:
-        return self.data.setdefault("elementer", [])
-
-    @callback
-    def legg_til(self, melding: str, prioritet: str) -> None:
-        if prioritet not in PRIORITETER:
-            prioritet = PRIORITET_INFO
-        self.elementer.append(
-            {
-                "uid": uuid4().hex,
-                "melding": melding,
-                "prioritet": prioritet,
-                "tid": dt_util.now().isoformat(timespec="seconds"),
-            }
-        )
-        self.lagre()
-
-    @callback
-    def fjern(self, uids: list[str]) -> None:
-        self.data["elementer"] = [e for e in self.elementer if e["uid"] not in uids]
-        self.lagre()
-
-    @callback
-    def ta_alle(self) -> list[dict[str, str]]:
-        alle = self.elementer
-        self.data["elementer"] = []
-        self.lagre()
-        return alle
-
-
-class VarselLogg(_Lagret):
-    """De siste varslene, og når siste varsel ble sendt."""
-
-    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
-        super().__init__(hass, f"{entry_id}.logg")
-
-    @property
-    def elementer(self) -> list[dict[str, Any]]:
-        return self.data.setdefault("elementer", [])
-
-    @property
-    def sist_varslet(self) -> datetime | None:
-        if verdi := self.data.get("sist_varslet"):
-            return dt_util.parse_datetime(verdi)
-        return None
-
-    @callback
-    def merk_sendt(self) -> None:
-        self.data["sist_varslet"] = dt_util.now().isoformat(timespec="seconds")
-        self.lagre()
-
-    @callback
-    def legg_til(self, element: dict[str, Any]) -> None:
-        self.elementer.insert(0, element)
-        del self.elementer[LOGG_LENGDE:]
-        self.lagre()
 
 
 class TtsSonerManager:
@@ -191,16 +137,31 @@ class TtsSonerManager:
             ekstra=list(opt.get(CONF_EKSTRA, [])),
             testhoyttaler=opt.get(CONF_TESTHOYTTALER) or None,
         )
-        self.mottakere: list[str] = [
-            mottaker_id(m) for m in opt.get(CONF_MOTTAKERE, [])
-        ]
+        self.mottakere: list[str] = [mottaker_id(m) for m in opt.get(CONF_MOTTAKERE, [])]
         self.push_av: set[str] = set()
-        self.sovn_sensor: str | None = opt.get(CONF_SOVN_SENSOR) or None
+
+        sensorer = list(opt.get(CONF_SOVN_SENSORER, []))
+        if (gammel := opt.get(CONF_SOVN_SENSOR)) and gammel not in sensorer:
+            sensorer.append(gammel)
+        self.sovn_sensorer: list[str] = sensorer
+        self.sovn_modus: str = opt.get(CONF_SOVN_MODUS, SOVN_NOEN)
+
+        self.alarm_spill: str = opt.get(CONF_ALARM_SPILL, ALARM_SPILL_ALLTID)
+        modus = opt.get(CONF_ALARM_MODUS, ALARM_ALLE)
+        self.alarm_modus: str = modus if modus in ALARM_MODUSER else ALARM_ALLE
+        self.alarm_liste: list[str] = list(opt.get(CONF_ALARM_LISTE, []))
+
         self.tilstand = Tilstand()
         self.nattko = NattKo(hass, entry.entry_id)
-        self.logg = VarselLogg(hass, entry.entry_id)
+        self.logg = VarselLogg(
+            hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
+        )
+        self.alarmer = AktiveAlarmer(hass, entry.entry_id)
         self.spiller_na: str | None = None
         self.siste_spilt: tuple[str, str] | None = None
+        self._spiller_jobb: _Jobb | None = None
+        self._spiller_maal: list[str] = []
+        self._sov_sist = False
         self._lyttere: list[Callable[[], None]] = []
         self._ko: deque[_Jobb] = deque()
         self._signal = asyncio.Event()
@@ -208,9 +169,12 @@ class TtsSonerManager:
     # --- Oppstart og stopp ---------------------------------------------------
 
     async def async_start(self) -> None:
-        """Last lagrede data, start køarbeideren og følg med på søvn og klokke."""
+        """Last lagrede data, start køarbeideren og følg med på søvn, klokke og knapper."""
         await self.nattko.async_last()
         await self.logg.async_last()
+        await self.alarmer.async_last()
+        self.logg.rydd()
+        self._sov_sist = self.sover()
         self.entry.async_create_background_task(
             self.hass, self._arbeider(), f"{DOMAIN}_ko"
         )
@@ -218,12 +182,17 @@ class TtsSonerManager:
         self.entry.async_on_unload(
             async_track_time_change(self.hass, self._hvert_minutt, second=0)
         )
-        if self.sovn_sensor:
+        if self.sovn_sensorer:
             self.entry.async_on_unload(
                 async_track_state_change_event(
-                    self.hass, [self.sovn_sensor], self._sovn_endret
+                    self.hass, self.sovn_sensorer, self._sovn_endret
                 )
             )
+        self.entry.async_on_unload(
+            self.hass.bus.async_listen(
+                "mobile_app_notification_action", self._knapp_trykket
+            )
+        )
         self.entry.async_on_unload(async_at_started(self.hass, self._ved_oppstart))
 
     @callback
@@ -235,8 +204,9 @@ class TtsSonerManager:
 
     @callback
     def _ved_oppstart(self, _hass: HomeAssistant) -> None:
-        # Ble Home Assistant startet på nytt etter at du sto opp?
-        if self.nattko.elementer and not self.sover():
+        self._sov_sist = self.sover()
+        # Ble Home Assistant startet på nytt etter at alle sto opp?
+        if self.nattko.elementer and not self._sov_sist:
             self.spill_nattko()
 
     # --- Varsling av entiteter -----------------------------------------------
@@ -264,8 +234,9 @@ class TtsSonerManager:
     def alle_entiteter(self) -> list[str]:
         """Alle høyttalere integrasjonen følger med på."""
         ut = [e for e, _ in self.hoyttalere.alle()]
-        if self.hoyttalere.testhoyttaler and self.hoyttalere.testhoyttaler not in ut:
-            ut.append(self.hoyttalere.testhoyttaler)
+        for ekstra in [self.hoyttalere.testhoyttaler, *self.alarm_liste]:
+            if ekstra and ekstra not in ut:
+                ut.append(ekstra)
         return ut
 
     def tilgjengelig(self, entity_id: str) -> bool:
@@ -275,16 +246,24 @@ class TtsSonerManager:
             STATE_UNKNOWN,
         )
 
+    def sovende(self) -> list[str]:
+        """Søvnsensorene som er på nå."""
+        return [
+            e for e in self.sovn_sensorer
+            if (t := self.hass.states.get(e)) is not None and t.state == STATE_ON
+        ]
+
     def sover(self) -> bool:
-        """Sant når søvnsensoren er på."""
-        if not self.sovn_sensor:
+        """«Noen sover» eller «alle sover», etter oppsettet."""
+        if not self.sovn_sensorer:
             return False
-        tilstand = self.hass.states.get(self.sovn_sensor)
-        return tilstand is not None and tilstand.state == STATE_ON
+        pa = len(self.sovende())
+        if self.sovn_modus == SOVN_ALLE:
+            return pa == len(self.sovn_sensorer)
+        return pa > 0
 
     def vennlig_navn(self, entity_id: str) -> str:
-        """Navnet brukeren ser. Faller tilbake på registeret ved oppstart,
-        før høyttalerne har fått tilstand."""
+        """Navnet brukeren ser. Faller tilbake på registeret ved oppstart."""
         tilstand = self.hass.states.get(entity_id)
         if tilstand and tilstand.name and tilstand.name != entity_id:
             return tilstand.name
@@ -298,7 +277,11 @@ class TtsSonerManager:
         return entity_id.split(".", 1)[-1].replace("_", " ").capitalize()
 
     def plan(
-        self, prioritet: str = PRIORITET_INFO, soner: bool = True, ekstra: bool = True
+        self,
+        prioritet: str = PRIORITET_INFO,
+        soner: bool = True,
+        ekstra: bool = True,
+        alarm_modus: str | None = None,
     ) -> Plan:
         return lag_plan(
             self.hoyttalere,
@@ -308,44 +291,49 @@ class TtsSonerManager:
             self.tilgjengelig,
             soner=soner,
             ekstra=ekstra,
+            alarm_modus=alarm_modus or self.alarm_modus,
+            alarm_liste=self.alarm_liste,
         )
 
     @property
     def antall_i_ko(self) -> int:
         return len(self._ko)
 
-    # --- Nattkø ---------------------------------------------------------------
+    # --- Søvn og nattkø ------------------------------------------------------
 
     @callback
     def _sovn_endret(self, event: Event) -> None:
         ny = event.data.get("new_state")
-        if ny is not None and ny.state != STATE_ON and self.nattko.elementer:
-            if ny.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
-                return  # Klokka mistet kontakt, du har ikke nødvendigvis stått opp.
+        if ny is None or ny.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+            # En klokke som mister kontakt betyr ikke at noen har stått opp.
+            self.oppdatert()
+            return
+        sover = self.sover()
+        var_sovende = self._sov_sist
+        self._sov_sist = sover
+        if var_sovende and not sover and self.nattko.elementer:
             self.spill_nattko()
         self.oppdatert()
-
-    @callback
-    def _hvert_minutt(self, na: datetime) -> None:
-        senest = self.tilstand.nattko_senest
-        if self.nattko.elementer and (na.hour, na.minute) == (
-            senest.hour,
-            senest.minute,
-        ):
-            _LOGGER.debug("Nattkø: senest-tid nådd, spiller av")
-            self.spill_nattko()
 
     @callback
     def spill_nattko(self) -> None:
         """Flytt nattkøen til avspillingskøen, i rekkefølge.
         Ekstra-høyttalerne fikk meldingene da de kom, så de hoppes over nå."""
         for element in self.nattko.ta_alle():
-            self._legg_i_ko(
-                _Jobb(element["melding"], element["prioritet"], ekstra=False)
-            )
+            self._legg_i_ko(_Jobb(element["melding"], element["prioritet"], ekstra=False))
         self.oppdatert()
 
-    # --- Inngangen: varsle og si ---------------------------------------------
+    @callback
+    def _hvert_minutt(self, na: datetime) -> None:
+        senest = self.tilstand.nattko_senest
+        if self.nattko.elementer and (na.hour, na.minute) == (senest.hour, senest.minute):
+            _LOGGER.debug("Nattkø: senest-tid nådd, spiller av")
+            self.spill_nattko()
+        if na.minute == 0:
+            self.logg.rydd()
+        self._sjekk_alarmer(na)
+
+    # --- Inngangen: si og varsle ---------------------------------------------
 
     def _sjekk_chime(self) -> None:
         if not self.hass.services.has_service(CHIME_TTS, "say"):
@@ -369,8 +357,10 @@ class TtsSonerManager:
         ignorer_sovn: bool = False,
         vent: bool = False,
         soner: bool = True,
+        alarm_modus: str | None = None,
+        alarm_id: str | None = None,
     ) -> dict[str, Any]:
-        """Spill av på høyttalerne. Sover du, venter sonene i nattkøen,
+        """Spill av på høyttalerne. Sover noen, venter sonene i nattkøen,
         mens ekstra-høyttalerne får meldingen med en gang."""
         melding = (melding or "").strip()
         if not melding:
@@ -399,12 +389,19 @@ class TtsSonerManager:
             prioritet,
             soner=soner,
             ekstra=True,
+            alarm_modus=alarm_modus,
+            alarm_id=alarm_id,
             fremtid=self.hass.loop.create_future() if vent else None,
         )
         self._legg_i_ko(jobb)
         if jobb.fremtid is not None:
             return await jobb.fremtid
         return {"status": "i_ko", "foran_i_ko": len(self._ko) - 1}
+
+    def _skal_spille_soner(self, prioritet: str, varsle_tts: bool) -> bool:
+        if prioritet == PRIORITET_ALARM:
+            return varsle_tts or self.alarm_spill == ALARM_SPILL_ALLTID
+        return varsle_tts or prioritet == PRIORITET_ADVARSEL
 
     async def async_varsle(
         self,
@@ -418,47 +415,110 @@ class TtsSonerManager:
         tag: str | None = None,
         tittel: str | None = None,
         ignorer_sovn: bool = False,
+        undertittel: str | None = None,
+        bilde: str | None = None,
+        url: str | None = None,
+        knapper: list[Any] | None = None,
+        kvittering: bool = False,
+        alarm_id: str | None = None,
+        gjenta_hvert: float | None = None,
+        maks_varighet: float | None = None,
+        alarm_hoyttalere: str | None = None,
     ) -> dict[str, Any]:
-        """Alt det gamle Master-scriptet gjorde: push, høyttalere og logg."""
+        """Alt i ett: push, høyttalere, logg, og eventuelt alarm som må kvitteres."""
         melding = (melding or "").strip()
         if not melding:
             raise ServiceValidationError("Meldingen er tom")
         if prioritet not in PRIORITETER:
             prioritet = PRIORITET_INFO
+        if alarm_hoyttalere and alarm_hoyttalere not in ALARM_MODUSER:
+            raise ServiceValidationError(
+                f"alarm_hoyttalere må være en av {', '.join(ALARM_MODUSER)}"
+            )
         tale = (tts_melding or "").strip() or melding
-        # Som før: advarsel spilles alltid; info og alarm når varsle_tts er på.
-        soner = varsle_tts or prioritet == PRIORITET_ADVARSEL
-        svar: dict[str, Any] = {}
+        varsel_id = ny_id()
+        kvitter_id = slugify(alarm_id) if (kvittering and alarm_id) else (
+            varsel_id if kvittering else None
+        )
+        tag = (tag or "").strip() or (
+            f"tts_soner_alarm_{kvitter_id}" if kvitter_id else f"tts_soner_{varsel_id}"
+        )
+        knapp_liste = normaliser_knapper(knapper)
+        soner = self._skal_spille_soner(prioritet, varsle_tts)
+        valgte = self.aktive_mottakere(mottakere) if push else []
+        svar: dict[str, Any] = {"varsel_id": varsel_id, "tag": tag}
+
+        # En alarm med samme id som allerede er aktiv, erstattes.
+        if kvitter_id and kvitter_id in self.alarmer.alarmer:
+            self.alarmer.fjern(kvitter_id)
 
         # Push først, så telefonene får det med en gang.
-        if push:
-            svar["push"] = await self._async_push(
-                melding, prioritet, mottakere, tag, tittel
-            )
-        else:
-            svar["push"] = []
+        push_felt = {
+            "prioritet": prioritet, "melding": melding, "tittel": tittel,
+            "undertittel": undertittel, "tag": tag, "bilde": bilde, "url": url,
+            "knapper": knapp_liste, "varsel_id": varsel_id, "alarm_id": kvitter_id,
+        }
+        svar["push"] = await self._async_push(valgte, push_felt)
+        if knapp_liste:
+            self._husk_knapper(varsel_id, knapp_liste)
 
         # Høyttalere: sonene etter reglene, ekstra-høyttalerne alltid.
         hoyttaler_svar: dict[str, Any] = {"status": "ikke_bedt_om"}
         if self.hass.services.has_service(CHIME_TTS, "say"):
             if soner or self.hoyttalere.ekstra:
                 hoyttaler_svar = await self.async_say(
-                    tale, prioritet, ignorer_sovn=ignorer_sovn, soner=soner
+                    tale, prioritet, ignorer_sovn=ignorer_sovn, soner=soner,
+                    alarm_modus=alarm_hoyttalere, alarm_id=kvitter_id,
                 )
         elif soner:
             _LOGGER.warning("Chime TTS mangler, kan ikke spille '%s'", tale)
             hoyttaler_svar = {"status": "chime_tts_mangler"}
         svar["hoyttalere"] = hoyttaler_svar
 
+        if kvitter_id:
+            na = dt_util.now()
+            gjenta = _minutter(
+                gjenta_hvert,
+                _minutter(self.oppsett.get(CONF_KVITTER_GJENTA), STANDARD_KVITTER_GJENTA),
+            )
+            maks = _minutter(
+                maks_varighet,
+                _minutter(self.oppsett.get(CONF_KVITTER_MAKS), STANDARD_KVITTER_MAKS),
+            )
+            self.alarmer.sett(
+                kvitter_id,
+                {
+                    "id": kvitter_id,
+                    "varsel_id": varsel_id,
+                    "start": na.isoformat(timespec="seconds"),
+                    "neste": (na + timedelta(minutes=gjenta)).isoformat(timespec="seconds")
+                    if gjenta else None,
+                    "slutt": (na + timedelta(minutes=maks)).isoformat(timespec="seconds")
+                    if maks else None,
+                    "gjenta_min": gjenta,
+                    "stille_til": None,
+                    "tale": tale,
+                    "soner": soner,
+                    "alarm_modus": alarm_hoyttalere,
+                    "mottakere": valgte,
+                    "push": push_felt,
+                },
+            )
+            svar["alarm_id"] = kvitter_id
+
         self.logg.merk_sendt()
         if lagre:
             self.logg.legg_til(
                 {
-                    "tid": dt_util.now().isoformat(timespec="seconds"),
+                    "id": varsel_id,
+                    "tid": na_iso(),
                     "melding": melding,
+                    "tittel": tittel,
                     "prioritet": prioritet,
                     "push": svar["push"],
                     "hoyttalere": hoyttaler_svar.get("status"),
+                    "alarm_id": kvitter_id,
+                    "bilde": bilde,
                 }
             )
         self.oppdatert()
@@ -476,60 +536,194 @@ class TtsSonerManager:
     # --- Push -----------------------------------------------------------------
 
     def aktive_mottakere(self, onsket: list[str] | None) -> list[str]:
-        if onsket is None:
-            valgte = list(self.mottakere)
-        else:
-            valgte = [mottaker_id(m) for m in onsket]
+        valgte = list(self.mottakere) if onsket is None else [mottaker_id(m) for m in onsket]
         return [m for m in valgte if m not in self.push_av]
 
-    async def _async_push(
-        self,
-        melding: str,
-        prioritet: str,
-        mottakere: list[str] | None,
-        tag: str | None,
-        tittel: str | None,
-    ) -> list[str]:
-        oppsett = PUSH[prioritet]
-        er_alarm = prioritet == PRIORITET_ALARM
-        data: dict[str, Any] = {
-            "title": tittel or oppsett["tittel"],
-            "message": melding,
-            "data": {
-                "ttl": oppsett["ttl"],
-                "priority": oppsett["priority"],
-                "importance": oppsett["importance"],
-                "notification_icon": oppsett["notification_icon"],
-                "channel": oppsett["channel"],
-                "tag": tag or f"smart_notification_{int(dt_util.now().timestamp())}",
-                "push": {
-                    "interruption-level": oppsett["interruption-level"],
-                    "sound": (
-                        {"name": "default", "critical": 1, "volume": 1.0}
-                        if er_alarm
-                        else "default"
-                    ),
-                },
-            },
-        }
-
+    async def _async_push(self, mottakere: list[str], felt: dict[str, Any]) -> list[str]:
         async def _send(mottaker: str) -> str | None:
             if not self.hass.services.has_service("notify", mottaker):
                 _LOGGER.warning("Fant ikke notify.%s, hopper over", mottaker)
                 return None
+            os = plattform(self.hass, mottaker)
+            data = lag_push(
+                os=os,
+                prioritet=felt["prioritet"],
+                melding=felt["melding"],
+                tittel=felt["tittel"],
+                undertittel=felt["undertittel"],
+                tag=felt["tag"],
+                bilde=felt["bilde"],
+                url=felt["url"],
+                actions=lag_actions(
+                    felt["knapper"], felt["varsel_id"], felt["alarm_id"], os
+                ),
+                vedvarende=bool(felt["alarm_id"]),
+            )
             try:
-                await self.hass.services.async_call(
-                    "notify", mottaker, data, blocking=True
-                )
+                await self.hass.services.async_call("notify", mottaker, data, blocking=True)
             except Exception as err:  # noqa: BLE001 - én telefon skal ikke stoppe resten
                 _LOGGER.error("Push til %s feilet: %s", mottaker, err)
                 return None
             return mottaker
 
-        resultater = await asyncio.gather(
-            *(_send(m) for m in self.aktive_mottakere(mottakere))
-        )
+        resultater = await asyncio.gather(*(_send(m) for m in mottakere))
         return [m for m in resultater if m]
+
+    async def _async_fjern_push(self, mottakere: list[str], tag: str) -> None:
+        for mottaker in mottakere:
+            if self.hass.services.has_service("notify", mottaker):
+                try:
+                    await self.hass.services.async_call(
+                        "notify", mottaker, fjern_push(tag), blocking=True
+                    )
+                except Exception as err:  # noqa: BLE001
+                    _LOGGER.debug("Klarte ikke å fjerne push hos %s: %s", mottaker, err)
+
+    # --- Knapper i push ------------------------------------------------------
+
+    @callback
+    def _husk_knapper(self, varsel_id: str, knapper: list[dict[str, Any]]) -> None:
+        lager = self.alarmer.data.setdefault("knapper", {})
+        grense = dt_util.now() - KNAPP_LEVETID
+        for gammel in [k for k, v in lager.items()
+                       if (t := dt_util.parse_datetime(v["tid"])) and t < grense]:
+            del lager[gammel]
+        lager[varsel_id] = {"tid": na_iso(), "knapper": knapper}
+        self.alarmer.lagre()
+
+    async def hvem(self, context: Context | None) -> str | None:
+        if context and context.user_id:
+            if bruker := await self.hass.auth.async_get_user(context.user_id):
+                return bruker.name
+        return None
+
+    async def _knapp_trykket(self, event: Event) -> None:
+        action = str(event.data.get("action", ""))
+        if not action.startswith(f"{KNAPP_PREFIKS}_"):
+            return
+        av = await self.hvem(event.context)
+        rest = action.removeprefix(f"{KNAPP_PREFIKS}_")
+        if rest.startswith("KVITTER_"):
+            await self.async_kvitter(rest.removeprefix("KVITTER_"), av=av)
+            return
+        if rest.startswith("STILLE_"):
+            await self.async_stille(rest.removeprefix("STILLE_"), av=av)
+            return
+
+        varsel_id, _, nummer = rest.rpartition("_")
+        lagret = self.alarmer.data.get("knapper", {}).get(varsel_id)
+        if not lagret or not nummer.isdigit() or int(nummer) >= len(lagret["knapper"]):
+            _LOGGER.warning("Ukjent eller utløpt knapp: %s", action)
+            return
+        knapp = lagret["knapper"][int(nummer)]
+        domene, tjeneste = knapp["handling"].split(".", 1)
+        mal = {"entity_id": knapp["mal"]} if knapp.get("mal") else None
+        try:
+            await self.hass.services.async_call(
+                domene, tjeneste, knapp.get("data") or {}, target=mal,
+                blocking=True, context=event.context,
+            )
+            resultat = "utført"
+        except Exception as err:  # noqa: BLE001 - vis feilen i loggen, ikke krasj
+            _LOGGER.error("Knappen «%s» feilet: %s", knapp["tittel"], err)
+            resultat = f"feilet: {err}"
+        self.logg.legg_til_hendelse(
+            varsel_id, {"hva": knapp["tittel"], "resultat": resultat, "av": av}
+        )
+        self.oppdatert()
+
+    # --- Alarmer som må kvitteres ---------------------------------------------
+
+    @callback
+    def _sjekk_alarmer(self, na: datetime) -> None:
+        for alarm_id, alarm in list(self.alarmer.alarmer.items()):
+            slutt = dt_util.parse_datetime(alarm["slutt"]) if alarm.get("slutt") else None
+            if slutt and na >= slutt:
+                self.hass.async_create_task(
+                    self.async_kvitter(alarm_id, av=None, grunn="utløpt")
+                )
+                continue
+            neste = dt_util.parse_datetime(alarm["neste"]) if alarm.get("neste") else None
+            if not neste or na < neste:
+                continue
+            alarm["neste"] = (
+                na + timedelta(minutes=alarm["gjenta_min"])
+            ).isoformat(timespec="seconds")
+            self.alarmer.lagre()
+            self.hass.async_create_task(self._async_gjenta_alarm(alarm))
+
+    async def _async_gjenta_alarm(self, alarm: dict[str, Any]) -> None:
+        """Send push på nytt og spill på høyttalerne, hvis ikke stilnet."""
+        await self._async_push(alarm["mottakere"], alarm["push"])
+        stille_til = alarm.get("stille_til")
+        stilnet = stille_til and dt_util.now() < dt_util.parse_datetime(stille_til)
+        if not stilnet and self.hass.services.has_service(CHIME_TTS, "say"):
+            self._legg_i_ko(
+                _Jobb(
+                    alarm["tale"], alarm["push"]["prioritet"],
+                    soner=alarm["soner"], ekstra=True,
+                    alarm_modus=alarm.get("alarm_modus"), alarm_id=alarm["id"],
+                )
+            )
+
+    def _valgte_alarmer(self, alarm_id: str | None) -> list[str]:
+        if alarm_id:
+            alarm_id = slugify(alarm_id)
+            return [alarm_id] if alarm_id in self.alarmer.alarmer else []
+        return list(self.alarmer.alarmer)
+
+    async def _stopp_lyd(self, alarm_ider: list[str]) -> None:
+        """Fjern alarmen fra køen og stopp den hvis den spilles nå."""
+        self._ko = deque(j for j in self._ko if j.alarm_id not in alarm_ider)
+        jobb = self._spiller_jobb
+        if jobb and jobb.alarm_id in alarm_ider and self._spiller_maal:
+            try:
+                await self.hass.services.async_call(
+                    "media_player", "media_stop",
+                    target={"entity_id": self._spiller_maal}, blocking=True,
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Klarte ikke å stoppe avspillingen: %s", err)
+
+    async def async_kvitter(
+        self, alarm_id: str | None = None, av: str | None = None, grunn: str = "kvittert"
+    ) -> list[str]:
+        """Avslutt alarmen(e): ingen flere gjentakelser, lyden stopper, push fjernes."""
+        ider = self._valgte_alarmer(alarm_id)
+        if not ider:
+            return []
+        await self._stopp_lyd(ider)
+        for alarm_id in ider:
+            if alarm := self.alarmer.fjern(alarm_id):
+                await self._async_fjern_push(alarm["mottakere"], alarm["push"]["tag"])
+                self.logg.legg_til_hendelse(
+                    alarm["varsel_id"], {"hva": grunn, "av": av}
+                )
+        self.oppdatert()
+        return ider
+
+    async def async_stille(
+        self, alarm_id: str | None = None, minutter: float | None = None,
+        av: str | None = None,
+    ) -> list[str]:
+        """Stopp lyden nå og hold høyttalerne stille en stund. Alarmen er fortsatt aktiv."""
+        ider = self._valgte_alarmer(alarm_id)
+        if not ider:
+            return []
+        lengde = _minutter(
+            minutter, _minutter(self.oppsett.get(CONF_STILLE_MIN), STANDARD_STILLE_MIN)
+        )
+        til = (dt_util.now() + timedelta(minutes=lengde)).isoformat(timespec="seconds")
+        await self._stopp_lyd(ider)
+        for alarm_id in ider:
+            alarm = self.alarmer.alarmer[alarm_id]
+            alarm["stille_til"] = til
+            self.logg.legg_til_hendelse(
+                alarm["varsel_id"], {"hva": f"stille i {lengde:g} min", "av": av}
+            )
+        self.alarmer.lagre()
+        self.oppdatert()
+        return ider
 
     # --- Avspilling -----------------------------------------------------------
 
@@ -541,6 +735,7 @@ class TtsSonerManager:
                 await self._signal.wait()
             jobb = self._ko.popleft()
             self.spiller_na = jobb.melding
+            self._spiller_jobb = jobb
             self.oppdatert()
             try:
                 resultat = await self._spill(jobb)
@@ -553,6 +748,8 @@ class TtsSonerManager:
                     jobb.fremtid.set_result(resultat)
             finally:
                 self.spiller_na = None
+                self._spiller_jobb = None
+                self._spiller_maal = []
                 self.oppdatert()
             if self._ko:
                 await asyncio.sleep(PAUSE_MELLOM)
@@ -596,7 +793,10 @@ class TtsSonerManager:
     async def _spill(self, jobb: _Jobb) -> dict[str, Any]:
         """Regn ut planen akkurat nå og spill av."""
         self._sjekk_chime()
-        plan = self.plan(jobb.prioritet, soner=jobb.soner, ekstra=jobb.ekstra)
+        plan = self.plan(
+            jobb.prioritet, soner=jobb.soner, ekstra=jobb.ekstra,
+            alarm_modus=jobb.alarm_modus,
+        )
         svar: dict[str, Any] = {
             "status": "spilt" if plan.maal else "ikke_spilt",
             "hoyttalere": plan.maal,
@@ -609,6 +809,7 @@ class TtsSonerManager:
             return svar
 
         _LOGGER.debug("Spiller '%s' på %s (%s)", jobb.melding, plan.maal, plan.modus)
+        self._spiller_maal = list(plan.maal)
         await self.hass.services.async_call(
             CHIME_TTS,
             "say",

@@ -56,10 +56,10 @@ class _PlanSensor(TtsSonerEntitet, SensorEntity):
         self.async_on_remove(
             async_track_time_change(self.hass, self._hvert_minutt, second=0)
         )
-        if self.manager.sovn_sensor:
+        if self.manager.sovn_sensorer:
             self.async_on_remove(
                 async_track_state_change_event(
-                    self.hass, [self.manager.sovn_sensor], self._sovn_endret
+                    self.hass, self.manager.sovn_sensorer, self._sovn_endret
                 )
             )
         if hoyttalere := self.manager.alle_entiteter():
@@ -115,6 +115,7 @@ class AktiveHoyttalere(_PlanSensor):
             "modus": self._plan.modus,
             "grunn": self._plan.grunn,
             "sover": self.manager.sover(),
+            "sovende": self.manager.sovende(),
             "i_nattko": len(self.manager.nattko.elementer),
             "i_ko": self.manager.antall_i_ko,
             "spiller_na": self.manager.spiller_na,

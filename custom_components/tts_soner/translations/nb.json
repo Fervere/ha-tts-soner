@@ -2,7 +2,7 @@
   "config": {
     "step": {
       "user": {
-        "title": "TTS-soner – høyttalere",
+        "title": "TTS-soner – høyttalere og søvn",
         "description": "Velg rolle for hver høyttaler. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner».",
         "data": {
           "felles": "Felles",
@@ -10,20 +10,21 @@
           "gjesterom": "Gjesterom",
           "ekstra": "Ekstra (får alle meldinger)",
           "testhoyttaler": "Testhøyttaler",
-          "sovn_sensor": "Søvnsensor (nattkø)"
+          "sovn_sensorer": "Søvnsensorer (nattkø)",
+          "sovn_modus": "Nattkø når"
         },
         "data_description": {
           "felles": "Spiller alltid, om natta med nattvolum.",
-          "babyrom": "Spiller bare i babytid, og ikke når «Baby sover» er på.",
-          "gjesterom": "Spiller bare på dagtid, og ikke når «Gjester» er på.",
-          "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, også de uten høyttalervarsel, uansett tid og søvn.",
+          "babyrom": "Spiller bare mellom «Babyrom fra» og «Babyrom til», og aldri mens «Baby sover» er på.",
+          "gjesterom": "Spiller bare mellom «Dagtid fra» og «Dagtid til», og aldri mens «Gjester» er på.",
+          "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, uansett tid og søvn.",
           "testhoyttaler": "Eneste sonehøyttaler som spiller når «Testmodus» er på.",
-          "sovn_sensor": "Mens denne er på, venter info og advarsler i nattkøen til den slås av, eller senest ved «Nattkø senest»."
+          "sovn_sensorer": "For eksempel søvnmodus på hver klokke. Info og advarsler venter i nattkøen."
         }
       },
       "push": {
         "title": "TTS-soner – push",
-        "description": "Hvem får push-varsel på mobilen? Hver mottaker får også en bryter på enheten.",
+        "description": "Hvem får push på mobilen? Android og iPhone finnes automatisk. Hver mottaker får en egen bryter.",
         "data": {
           "mottakere": "Mottakere"
         },
@@ -41,13 +42,11 @@
           "chime_info": "Lyd før info",
           "chime_advarsel": "Lyd før advarsel",
           "chime_alarm": "Lyd før alarm",
-          "chime_alarm_slutt": "Lyd etter alarm",
-          "alarm_gjenta": "Alarm: antall ekstra gjentakelser",
-          "alarm_pause": "Alarm: pause mellom gjentakelser"
+          "chime_alarm_slutt": "Lyd etter alarm"
         },
         "data_description": {
           "tts_platform": "Samme verdi som tts_platform i chime_tts.say.",
-          "language": "Valgfritt, f.eks. nb. Bare for plattformer som støtter det.",
+          "language": "Valgfritt, f.eks. nb.",
           "voice": "Valgfritt, f.eks. nb-NO-PernilleNeural for Edge TTS.",
           "chime_info": "Navn på en Chime TTS-lyd eller lydsamling, eller sti til egen fil."
         }
@@ -68,11 +67,13 @@
         "menu_options": {
           "hoyttalere": "Høyttalere og søvn",
           "push": "Push-mottakere",
-          "lyd": "Lyd og stemme"
+          "lyd": "Lyd og stemme",
+          "alarm": "Alarm og kvittering",
+          "logg": "Varsellogg"
         }
       },
       "hoyttalere": {
-        "title": "TTS-soner – høyttalere",
+        "title": "TTS-soner – høyttalere og søvn",
         "description": "Velg rolle for hver høyttaler. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner».",
         "data": {
           "felles": "Felles",
@@ -80,20 +81,21 @@
           "gjesterom": "Gjesterom",
           "ekstra": "Ekstra (får alle meldinger)",
           "testhoyttaler": "Testhøyttaler",
-          "sovn_sensor": "Søvnsensor (nattkø)"
+          "sovn_sensorer": "Søvnsensorer (nattkø)",
+          "sovn_modus": "Nattkø når"
         },
         "data_description": {
           "felles": "Spiller alltid, om natta med nattvolum.",
-          "babyrom": "Spiller bare i babytid, og ikke når «Baby sover» er på.",
-          "gjesterom": "Spiller bare på dagtid, og ikke når «Gjester» er på.",
-          "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, også de uten høyttalervarsel, uansett tid og søvn.",
+          "babyrom": "Spiller bare mellom «Babyrom fra» og «Babyrom til», og aldri mens «Baby sover» er på.",
+          "gjesterom": "Spiller bare mellom «Dagtid fra» og «Dagtid til», og aldri mens «Gjester» er på.",
+          "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, uansett tid og søvn.",
           "testhoyttaler": "Eneste sonehøyttaler som spiller når «Testmodus» er på.",
-          "sovn_sensor": "Mens denne er på, venter info og advarsler i nattkøen til den slås av, eller senest ved «Nattkø senest»."
+          "sovn_sensorer": "For eksempel søvnmodus på hver klokke. Info og advarsler venter i nattkøen."
         }
       },
       "push": {
         "title": "TTS-soner – push",
-        "description": "Hvem får push-varsel på mobilen? Hver mottaker får også en bryter på enheten.",
+        "description": "Hvem får push på mobilen? Android og iPhone finnes automatisk. Hver mottaker får en egen bryter.",
         "data": {
           "mottakere": "Mottakere"
         },
@@ -111,15 +113,41 @@
           "chime_info": "Lyd før info",
           "chime_advarsel": "Lyd før advarsel",
           "chime_alarm": "Lyd før alarm",
-          "chime_alarm_slutt": "Lyd etter alarm",
-          "alarm_gjenta": "Alarm: antall ekstra gjentakelser",
-          "alarm_pause": "Alarm: pause mellom gjentakelser"
+          "chime_alarm_slutt": "Lyd etter alarm"
         },
         "data_description": {
           "tts_platform": "Samme verdi som tts_platform i chime_tts.say.",
-          "language": "Valgfritt, f.eks. nb. Bare for plattformer som støtter det.",
+          "language": "Valgfritt, f.eks. nb.",
           "voice": "Valgfritt, f.eks. nb-NO-PernilleNeural for Edge TTS.",
           "chime_info": "Navn på en Chime TTS-lyd eller lydsamling, eller sti til egen fil."
+        }
+      },
+      "alarm": {
+        "title": "TTS-soner – alarm",
+        "data": {
+          "alarm_spill": "Alarm på høyttalere",
+          "alarm_modus": "Hvilke høyttalere",
+          "alarm_liste": "Valgte alarmhøyttalere",
+          "alarm_gjenta": "Gjenta i samme avspilling (antall)",
+          "alarm_pause": "Pause mellom gjentakelser",
+          "kvitter_gjenta_min": "Ikke kvittert: gjenta hvert",
+          "kvitter_maks_min": "Ikke kvittert: gi opp etter",
+          "stille_min": "«Stille» varer i"
+        },
+        "data_description": {
+          "alarm_modus": "Kan overstyres per varsel med alarm_hoyttalere.",
+          "alarm_liste": "Brukes når «Bare valgte» er valgt.",
+          "kvitter_gjenta_min": "Gjelder varsler sendt med kvittering. 0 = ikke gjenta.",
+          "kvitter_maks_min": "0 = aldri gi opp."
+        }
+      },
+      "logg": {
+        "title": "TTS-soner – varsellogg",
+        "data": {
+          "logg_dager": "Behold varsler i"
+        },
+        "data_description": {
+          "logg_dager": "Loggen vises i kalenderne «Varsler info/advarsel/alarm»."
         }
       }
     },
@@ -131,7 +159,7 @@
   "services": {
     "say": {
       "name": "Si",
-      "description": "Spill en melding på høyttalerne reglene tillater nå (uten push). Sover du, venter den i nattkøen.",
+      "description": "Spill en melding på høyttalerne reglene tillater nå (uten push).",
       "fields": {
         "message": {
           "name": "Melding",
@@ -142,7 +170,7 @@
           "description": "Info, advarsel eller alarm."
         },
         "ignorer_sovn": {
-          "name": "Spill selv om søvnmodus er på",
+          "name": "Spill selv om noen sover",
           "description": "Hopp over nattkøen."
         },
         "vent": {
@@ -153,7 +181,7 @@
     },
     "varsle": {
       "name": "Varsle",
-      "description": "Alt i ett: push til mobil, høyttalere etter reglene, ekstra-høyttalere og varsellogg. Erstatter Smart Varsling (Master).",
+      "description": "Alt i ett: push, høyttalere etter reglene, ekstra-høyttalere og logg. Kan kreve kvittering.",
       "fields": {
         "message": {
           "name": "Melding",
@@ -164,16 +192,16 @@
           "description": "Info, advarsel eller alarm."
         },
         "ignorer_sovn": {
-          "name": "Spill selv om søvnmodus er på",
+          "name": "Spill selv om noen sover",
           "description": "Hopp over nattkøen."
         },
         "varsle_tts": {
           "name": "Spill av på høyttalere",
-          "description": "Advarsel spilles alltid. Ekstra-høyttalere får alle meldinger uansett."
+          "description": "Advarsel spilles alltid. Alarm etter oppsettet."
         },
         "tts_melding": {
           "name": "Egen tekst for høyttalere",
-          "description": "Valgfritt. Ellers leses meldingen."
+          "description": "Valgfritt."
         },
         "push": {
           "name": "Send push",
@@ -181,19 +209,101 @@
         },
         "mottakere": {
           "name": "Mottakere",
-          "description": "Tomt = alle i oppsettet. Ellers f.eks. mobile_app_sarah_sin_iphone."
-        },
-        "lagre": {
-          "name": "Lagre i varselloggen",
-          "description": "Vises i «Siste varsel»."
-        },
-        "tag": {
-          "name": "Tag",
-          "description": "Samme tag erstatter forrige push."
+          "description": "Tomt = alle i oppsettet."
         },
         "tittel": {
           "name": "Tittel",
           "description": "Valgfritt. Ellers etter prioritet."
+        },
+        "undertittel": {
+          "name": "Undertittel",
+          "description": "Vises under tittelen."
+        },
+        "bilde": {
+          "name": "Bilde",
+          "description": "camera.x (stillbilde, og direktestrøm på iPhone), image.x, eller /media/local/fil.jpg."
+        },
+        "url": {
+          "name": "Åpne ved trykk",
+          "description": "F.eks. /lovelace/kamera."
+        },
+        "knapper": {
+          "name": "Knapper",
+          "description": "Liste: {tittel, handling, mal} kjører en handling; {tittel, uri} åpner en side. Android viser 3."
+        },
+        "kvittering": {
+          "name": "Må kvitteres",
+          "description": "Gjentas til noen trykker Kvitter."
+        },
+        "alarm_id": {
+          "name": "Alarm-id",
+          "description": "Samme id erstatter en aktiv alarm, og kan kvitteres fra automasjoner."
+        },
+        "gjenta_hvert": {
+          "name": "Gjenta hvert",
+          "description": "Minutter. Tomt = oppsettet."
+        },
+        "maks_varighet": {
+          "name": "Gi opp etter",
+          "description": "Minutter. Tomt = oppsettet."
+        },
+        "alarm_hoyttalere": {
+          "name": "Alarmhøyttalere",
+          "description": "Overstyr oppsettet for denne alarmen."
+        },
+        "lagre": {
+          "name": "Lagre i loggen",
+          "description": "Vises i kalenderne og «Siste varsel»."
+        },
+        "tag": {
+          "name": "Tag",
+          "description": "Samme tag erstatter forrige push."
+        }
+      }
+    },
+    "kvitter": {
+      "name": "Kvitter alarm",
+      "description": "Avslutt alarm: lyden stopper og push fjernes.",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm-id",
+          "description": "Tomt = alle aktive alarmer."
+        }
+      }
+    },
+    "stille": {
+      "name": "Stille alarm",
+      "description": "Stopp lyden en stund. Alarmen må fortsatt kvitteres.",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm-id",
+          "description": "Tomt = alle aktive alarmer."
+        },
+        "minutter": {
+          "name": "Minutter",
+          "description": "Tomt = oppsettet."
+        }
+      }
+    },
+    "hent_logg": {
+      "name": "Hent varsellogg",
+      "description": "Søk i loggen. Svaret inneholder varslene.",
+      "fields": {
+        "prioritet": {
+          "name": "Prioritet",
+          "description": "Tomt = alle."
+        },
+        "antall": {
+          "name": "Antall",
+          "description": "Høyst så mange, nyeste først."
+        },
+        "siden": {
+          "name": "Siden",
+          "description": "Bare varsler etter dette."
+        },
+        "sok": {
+          "name": "Søk",
+          "description": "Tekst som skal finnes i meldingen."
         }
       }
     }
@@ -204,6 +314,26 @@
         "info": "Info",
         "advarsel": "Advarsel",
         "alarm": "Alarm"
+      }
+    },
+    "sovn_modus": {
+      "options": {
+        "noen": "Noen sover",
+        "alle": "Alle sover"
+      }
+    },
+    "alarm_spill": {
+      "options": {
+        "alltid": "Alltid",
+        "med_varsle_tts": "Bare når varsle_tts er på"
+      }
+    },
+    "alarm_modus": {
+      "options": {
+        "alle": "Alle høyttalere",
+        "regler": "Etter reglene (med alarmvolum)",
+        "valgte": "Bare valgte",
+        "av": "Ingen"
       }
     }
   }

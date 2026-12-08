@@ -361,7 +361,7 @@ async def test_endre_oppsett_via_meny(hass, freezer, chime_kall, push_kall):
     res = await hass.config_entries.options.async_configure(
         res["flow_id"], {"next_step_id": "hoyttalere"}
     )
-    nytt = {k: OPPSETT[k] for k in ("felles", "babyrom", "ekstra", "sovn_sensor")}
+    nytt = {**{k: OPPSETT[k] for k in ("felles", "babyrom", "ekstra")}, "sovn_sensorer": ["binary_sensor.sover"], "sovn_modus": "noen"}
     res = await hass.config_entries.options.async_configure(res["flow_id"], nytt)
     assert res["type"] is FlowResultType.CREATE_ENTRY
     await hass.async_block_till_done()
@@ -369,3 +369,198 @@ async def test_endre_oppsett_via_meny(hass, freezer, chime_kall, push_kall):
     assert entry.options["chime_info"] == "bright"  # Andre steg er urørt.
     assert hass.states.get("switch.tts_soner_hoyttaler_gjesterom") is None
     assert hass.states.get("sensor.tts_soner_aktive_hoyttalere").state == "4"
+
+
+# --- v0.4: push per plattform, knapper, kvittering, logg, flere søvnsensorer ---
+
+from datetime import timedelta  # noqa: E402
+
+from pytest_homeassistant_custom_component.common import async_fire_time_changed  # noqa: E402
+
+
+def _mobiler(hass: HomeAssistant) -> None:
+    """Kjell Vegar har Android, Sarah har iPhone."""
+    MockConfigEntry(domain="mobile_app", data={
+        "device_name": "KV", "os_name": "Android",
+        "app_id": "io.homeassistant.companion.android"}).add_to_hass(hass)
+    MockConfigEntry(domain="mobile_app", data={
+        "device_name": "Sarah", "os_name": "iOS",
+        "app_id": "io.robbie.HomeAssistant"}).add_to_hass(hass)
+
+
+async def _gaa_frem(hass, freezer, minutter: int) -> None:
+    freezer.tick(timedelta(minutes=minutter))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+
+
+async def test_push_per_plattform_med_bilde_lenke_og_knapper(hass, freezer, chime_kall, push_kall):
+    _mobiler(hass)
+    await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(
+        hass, "Noen ved døra", prioritet="advarsel", bilde="camera.inngang",
+        url="/lovelace/kamera", undertittel="Inngang",
+        knapper=[
+            {"tittel": "Lås døra", "handling": "lock.lock", "mal": "lock.ytterdor"},
+            {"tittel": "Lys ute", "handling": "light.turn_on", "mal": "light.ute"},
+            {"tittel": "Kamera", "uri": "/lovelace/kamera"},
+            {"tittel": "Fjerde", "handling": "light.turn_off", "mal": "light.ute"},
+        ],
+    )
+    android = push_kall[KV][0].data["data"]
+    assert android["image"] == "/api/camera_proxy/camera.inngang"
+    assert android["clickAction"] == "/lovelace/kamera"
+    assert android["subject"] == "Inngang"
+    assert "push" not in android
+    assert len(android["actions"]) == 3  # Android viser høyst 3.
+    assert android["actions"][0]["authenticationRequired"] is True  # Lås krever opplåsing.
+    assert android["actions"][2] == {"action": "URI", "title": "Kamera", "uri": "/lovelace/kamera"}
+
+    iphone = push_kall[SARAH][0].data["data"]
+    assert iphone["entity_id"] == "camera.inngang"
+    assert iphone["url"] == "/lovelace/kamera"
+    assert iphone["subtitle"] == "Inngang"
+    assert iphone["push"]["interruption-level"] == "time-sensitive"
+    assert "ttl" not in iphone and "image" not in iphone
+    assert len(iphone["actions"]) == 4
+
+
+async def test_knapp_i_push_kjorer_handling_og_logges(hass, freezer, chime_kall, push_kall):
+    _mobiler(hass)
+    await _sett_opp(hass, freezer, "10:00:00")
+    laast: list[ServiceCall] = []
+
+    async def _las(call: ServiceCall) -> None:
+        laast.append(call)
+
+    hass.services.async_register("lock", "lock", _las)
+    svar = await _varsle(hass, "Ytterdøra er åpen", knapper=[
+        {"tittel": "Lås døra", "handling": "lock.lock", "mal": "lock.ytterdor"}])
+    action = push_kall[KV][0].data["data"]["actions"][0]["action"]
+
+    hass.bus.async_fire("mobile_app_notification_action", {"action": action})
+    await hass.async_block_till_done()
+    assert laast[0].data["entity_id"] in ("lock.ytterdor", ["lock.ytterdor"])
+    logg = await hass.services.async_call(DOMAIN, "hent_logg", {}, blocking=True, return_response=True)
+    element = next(v for v in logg["varsler"] if v["id"] == svar["varsel_id"])
+    assert element["hendelser"][0]["hva"] == "Lås døra"
+    assert element["hendelser"][0]["resultat"] == "utført"
+
+
+async def test_alarm_med_kvittering_gjentas_til_kvittert(hass, freezer, chime_kall, push_kall):
+    _mobiler(hass)
+    await _sett_opp(hass, freezer, "10:00:00")
+    svar = await _varsle(hass, "Vannlekkasje!", prioritet="alarm", kvittering=True,
+                         alarm_id="vann", gjenta_hvert=2)
+    await _vent_paa_ko(hass)
+    assert svar["alarm_id"] == "vann"
+    assert hass.states.get("binary_sensor.tts_soner_aktiv_alarm").state == "on"
+    android = push_kall[KV][0].data["data"]
+    assert android["persistent"] is True and android["tag"] == "tts_soner_alarm_vann"
+    assert android["actions"][0]["action"] == "TTSSONER_KVITTER_vann"
+    assert len(chime_kall) == 1  # Alarm spilles på høyttalerne som standard.
+
+    await _gaa_frem(hass, freezer, 2)
+    assert len(push_kall[KV]) == 2 and len(chime_kall) == 2
+
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "TTSSONER_KVITTER_vann"})
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.tts_soner_aktiv_alarm").state == "off"
+    assert push_kall[SARAH][-1].data["message"] == "clear_notification"
+
+    await _gaa_frem(hass, freezer, 4)
+    assert len(chime_kall) == 2  # Ingen flere gjentakelser.
+
+
+async def test_stille_holder_hoyttalerne_stille_men_push_fortsetter(hass, freezer, chime_kall, push_kall):
+    await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(hass, "Person i hagen", prioritet="alarm", kvittering=True,
+                  alarm_id="hage", gjenta_hvert=2)
+    await _vent_paa_ko(hass)
+    await hass.services.async_call(DOMAIN, "stille", {"minutter": 10}, blocking=True)
+    await _gaa_frem(hass, freezer, 2)
+    assert len(chime_kall) == 1
+    assert len(push_kall[KV]) == 2
+    assert hass.states.get("binary_sensor.tts_soner_aktiv_alarm").state == "on"
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.tts_soner_kvitter_alarm"}, blocking=True
+    )
+    assert hass.states.get("binary_sensor.tts_soner_aktiv_alarm").state == "off"
+
+
+async def test_alarm_gir_opp_etter_maks_varighet(hass, freezer, chime_kall, push_kall):
+    await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(hass, "Test", prioritet="alarm", kvittering=True,
+                  gjenta_hvert=0, maks_varighet=3)
+    await _gaa_frem(hass, freezer, 3)
+    assert hass.states.get("binary_sensor.tts_soner_aktiv_alarm").state == "off"
+
+
+async def test_alarmvalg_bare_med_varsle_tts_og_valgte(hass, freezer, chime_kall, push_kall):
+    await _sett_opp(hass, freezer, "10:00:00", alarm_spill="med_varsle_tts",
+                    alarm_liste=["media_player.soverom"])
+    await _varsle(hass, "Alarm uten tts", prioritet="alarm")
+    await _vent_paa_ko(hass)
+    assert _maal(chime_kall[0]) == [VERKSTED]
+    await _varsle(hass, "Alarm valgte", prioritet="alarm", varsle_tts=True,
+                  alarm_hoyttalere="valgte")
+    await _vent_paa_ko(hass)
+    assert _maal(chime_kall[1]) == ["media_player.soverom"]
+
+
+async def test_hent_logg_filter_og_kalender(hass, freezer, chime_kall, push_kall):
+    await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(hass, "Post", prioritet="info")
+    await _varsle(hass, "Dør åpen", prioritet="advarsel")
+    await _varsle(hass, "Røyk", prioritet="alarm")
+    await _vent_paa_ko(hass)
+
+    svar = await hass.services.async_call(
+        DOMAIN, "hent_logg", {"prioritet": ["alarm", "advarsel"]},
+        blocking=True, return_response=True,
+    )
+    assert [v["melding"] for v in svar["varsler"]] == ["Røyk", "Dør åpen"]
+    svar = await hass.services.async_call(
+        DOMAIN, "hent_logg", {"sok": "pos"}, blocking=True, return_response=True
+    )
+    assert [v["melding"] for v in svar["varsler"]] == ["Post"]
+
+    hendelser = await hass.services.async_call(
+        "calendar", "get_events",
+        {"entity_id": "calendar.tts_soner_varsler_alarm", "start_date_time": "2026-12-08 00:00:00",
+         "end_date_time": "2026-12-09 00:00:00"},
+        blocking=True, return_response=True,
+    )
+    assert [h["summary"] for h in hendelser["calendar.tts_soner_varsler_alarm"]["events"]] == ["Røyk"]
+
+
+async def test_flere_sovnsensorer(hass, freezer, chime_kall):
+    await _sett_opp(hass, freezer, "06:00:00", sovn_sensor=None,
+                    sovn_sensorer=["binary_sensor.kv", "binary_sensor.sarah"])
+    hass.states.async_set("binary_sensor.kv", "on")
+    hass.states.async_set("binary_sensor.sarah", "on")
+    await hass.async_block_till_done()
+    assert (await _si(hass, "Post", vent=False))["status"] == "nattko"
+    await _vent_paa_ko(hass)
+
+    hass.states.async_set("binary_sensor.kv", "off")  # Sarah sover fortsatt.
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert all("Post" != k.data["message"] or VERKSTED in k.data["entity_id"] for k in chime_kall)
+    assert hass.states.get("todo.tts_soner_nattko").state == "1"
+
+    hass.states.async_set("binary_sensor.sarah", "off")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert hass.states.get("todo.tts_soner_nattko").state == "0"
+
+
+async def test_sovn_modus_alle(hass, freezer, chime_kall):
+    await _sett_opp(hass, freezer, "06:00:00", sovn_sensor=None,
+                    sovn_sensorer=["binary_sensor.kv", "binary_sensor.sarah"],
+                    sovn_modus="alle")
+    hass.states.async_set("binary_sensor.kv", "on")
+    hass.states.async_set("binary_sensor.sarah", "off")
+    await hass.async_block_till_done()
+    assert (await _si(hass, "Hei"))["status"] == "spilt"

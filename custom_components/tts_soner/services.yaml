@@ -58,6 +58,53 @@ varsle:
       selector:
         text:
           multiple: true
+    tittel:
+      selector:
+        text:
+    undertittel:
+      selector:
+        text:
+    bilde:
+      example: "camera.innkjorsel"
+      selector:
+        text:
+    url:
+      example: "/lovelace/kamera"
+      selector:
+        text:
+    knapper:
+      example: '[{"tittel": "Lås døra", "handling": "lock.lock", "mal": "lock.ytterdor"}]'
+      selector:
+        object:
+    kvittering:
+      default: false
+      selector:
+        boolean:
+    alarm_id:
+      example: "vannlekkasje"
+      selector:
+        text:
+    gjenta_hvert:
+      selector:
+        number:
+          min: 0
+          max: 60
+          unit_of_measurement: min
+    maks_varighet:
+      selector:
+        number:
+          min: 0
+          max: 1440
+          unit_of_measurement: min
+    alarm_hoyttalere:
+      selector:
+        select:
+          translation_key: alarm_modus
+          options:
+            - alle
+            - regler
+            - valgte
+            - av
     lagre:
       default: true
       selector:
@@ -65,10 +112,49 @@ varsle:
     tag:
       selector:
         text:
-    tittel:
-      selector:
-        text:
     ignorer_sovn:
       default: false
       selector:
         boolean:
+
+kvitter:
+  fields:
+    alarm_id:
+      selector:
+        text:
+
+stille:
+  fields:
+    alarm_id:
+      selector:
+        text:
+    minutter:
+      selector:
+        number:
+          min: 1
+          max: 240
+          unit_of_measurement: min
+
+hent_logg:
+  fields:
+    prioritet:
+      selector:
+        select:
+          translation_key: prioritet
+          multiple: true
+          options:
+            - info
+            - advarsel
+            - alarm
+    antall:
+      default: 50
+      selector:
+        number:
+          min: 1
+          max: 1000
+    siden:
+      selector:
+        datetime:
+    sok:
+      selector:
+        text:
