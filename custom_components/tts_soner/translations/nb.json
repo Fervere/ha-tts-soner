@@ -1,0 +1,90 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "data": {
+          "felles": "Felles-høyttalere",
+          "babyrom": "Babyrom-høyttalere",
+          "gjesterom": "Gjesterom-høyttalere",
+          "testhoyttaler": "Testhøyttaler",
+          "tts_platform": "TTS-plattform (Chime TTS)",
+          "chime_info": "Lyd før info",
+          "chime_advarsel": "Lyd før advarsel",
+          "chime_alarm": "Lyd før alarm",
+          "chime_alarm_slutt": "Lyd etter alarm"
+        },
+        "data_description": {
+          "felles": "Spiller alltid, også om natta (med nattvolum).",
+          "babyrom": "Spiller bare i babytid, og ikke når «Baby sover» er på.",
+          "gjesterom": "Spiller bare på dagtid, og ikke når «Gjester» er på.",
+          "testhoyttaler": "Eneste høyttaler som spiller når «Testmodus» er på.",
+          "tts_platform": "Samme verdi som tts_platform i chime_tts.say."
+        },
+        "title": "TTS-soner",
+        "description": "Velg hvilke høyttalere som er felles, babyrom og gjesterom. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner»."
+      }
+    },
+    "error": {
+      "ingen_hoyttalere": "Velg minst én høyttaler.",
+      "duplikat": "En høyttaler kan bare ha én rolle."
+    },
+    "abort": {
+      "single_instance_allowed": "TTS-soner er allerede satt opp."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "felles": "Felles-høyttalere",
+          "babyrom": "Babyrom-høyttalere",
+          "gjesterom": "Gjesterom-høyttalere",
+          "testhoyttaler": "Testhøyttaler",
+          "tts_platform": "TTS-plattform (Chime TTS)",
+          "chime_info": "Lyd før info",
+          "chime_advarsel": "Lyd før advarsel",
+          "chime_alarm": "Lyd før alarm",
+          "chime_alarm_slutt": "Lyd etter alarm"
+        },
+        "data_description": {
+          "felles": "Spiller alltid, også om natta (med nattvolum).",
+          "babyrom": "Spiller bare i babytid, og ikke når «Baby sover» er på.",
+          "gjesterom": "Spiller bare på dagtid, og ikke når «Gjester» er på.",
+          "testhoyttaler": "Eneste høyttaler som spiller når «Testmodus» er på.",
+          "tts_platform": "Samme verdi som tts_platform i chime_tts.say."
+        },
+        "title": "TTS-soner",
+        "description": "Velg hvilke høyttalere som er felles, babyrom og gjesterom. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner»."
+      }
+    },
+    "error": {
+      "ingen_hoyttalere": "Velg minst én høyttaler.",
+      "duplikat": "En høyttaler kan bare ha én rolle."
+    }
+  },
+  "services": {
+    "say": {
+      "name": "Si (TTS-soner)",
+      "description": "Spiller en melding på høyttalerne reglene tillater akkurat nå, via Chime TTS.",
+      "fields": {
+        "message": {
+          "name": "Melding",
+          "description": "Teksten som skal leses opp."
+        },
+        "prioritet": {
+          "name": "Prioritet",
+          "description": "Alarm spiller på alle høyttalere som svarer, med alarmvolum."
+        }
+      }
+    }
+  },
+  "selector": {
+    "prioritet": {
+      "options": {
+        "info": "Info",
+        "advarsel": "Advarsel",
+        "alarm": "Alarm"
+      }
+    }
+  }
+}

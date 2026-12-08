@@ -1,0 +1,17 @@
+say:
+  fields:
+    message:
+      required: true
+      example: "Vaskemaskinen er ferdig"
+      selector:
+        text:
+          multiline: true
+    prioritet:
+      default: info
+      selector:
+        select:
+          translation_key: prioritet
+          options:
+            - info
+            - advarsel
+            - alarm

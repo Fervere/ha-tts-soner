@@ -1,0 +1,90 @@
+{
+  "config": {
+    "step": {
+      "user": {
+        "data": {
+          "felles": "Common speakers",
+          "babyrom": "Nursery speakers",
+          "gjesterom": "Guest room speakers",
+          "testhoyttaler": "Test speaker",
+          "tts_platform": "TTS platform (Chime TTS)",
+          "chime_info": "Chime before info",
+          "chime_advarsel": "Chime before warning",
+          "chime_alarm": "Chime before alarm",
+          "chime_alarm_slutt": "Chime after alarm"
+        },
+        "data_description": {
+          "felles": "Always play, also at night (night volume).",
+          "babyrom": "Only play during nursery hours, and not while 'Baby sover' is on.",
+          "gjesterom": "Only play during daytime, and not while 'Gjester' is on.",
+          "testhoyttaler": "The only speaker that plays while 'Testmodus' is on.",
+          "tts_platform": "Same value as tts_platform in chime_tts.say."
+        },
+        "title": "TTS-soner",
+        "description": "Choose which speakers are common, nursery and guest room. Times, volume and switches are controlled from the 'TTS-soner' device afterwards."
+      }
+    },
+    "error": {
+      "ingen_hoyttalere": "Pick at least one speaker.",
+      "duplikat": "A speaker can only have one role."
+    },
+    "abort": {
+      "single_instance_allowed": "TTS-soner is already configured."
+    }
+  },
+  "options": {
+    "step": {
+      "init": {
+        "data": {
+          "felles": "Common speakers",
+          "babyrom": "Nursery speakers",
+          "gjesterom": "Guest room speakers",
+          "testhoyttaler": "Test speaker",
+          "tts_platform": "TTS platform (Chime TTS)",
+          "chime_info": "Chime before info",
+          "chime_advarsel": "Chime before warning",
+          "chime_alarm": "Chime before alarm",
+          "chime_alarm_slutt": "Chime after alarm"
+        },
+        "data_description": {
+          "felles": "Always play, also at night (night volume).",
+          "babyrom": "Only play during nursery hours, and not while 'Baby sover' is on.",
+          "gjesterom": "Only play during daytime, and not while 'Gjester' is on.",
+          "testhoyttaler": "The only speaker that plays while 'Testmodus' is on.",
+          "tts_platform": "Same value as tts_platform in chime_tts.say."
+        },
+        "title": "TTS-soner",
+        "description": "Choose which speakers are common, nursery and guest room. Times, volume and switches are controlled from the 'TTS-soner' device afterwards."
+      }
+    },
+    "error": {
+      "ingen_hoyttalere": "Pick at least one speaker.",
+      "duplikat": "A speaker can only have one role."
+    }
+  },
+  "services": {
+    "say": {
+      "name": "Say (TTS-soner)",
+      "description": "Plays a message on the speakers the rules allow right now, via Chime TTS.",
+      "fields": {
+        "message": {
+          "name": "Message",
+          "description": "The text to speak."
+        },
+        "prioritet": {
+          "name": "Priority",
+          "description": "Alarm plays on every reachable speaker at alarm volume."
+        }
+      }
+    }
+  },
+  "selector": {
+    "prioritet": {
+      "options": {
+        "info": "Info",
+        "advarsel": "Warning",
+        "alarm": "Alarm"
+      }
+    }
+  }
+}
