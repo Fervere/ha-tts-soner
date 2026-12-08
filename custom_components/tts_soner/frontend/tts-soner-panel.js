@@ -1,0 +1,1162 @@
+/*
+ * TTS-soner – egen side «Varsling» i Home Assistant.
+ * Ingen eksterne avhengigheter. Levende verdier leses fra hass.states,
+ * oppsett og logg fra websocket («tts_soner/info», «/logg», «/lagre»).
+ */
+
+const INFO_HVERT = 30000;
+const MIN_PAUSE = 400;
+
+const VIEWS = { "": "oversikt", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/innstillinger": "innstillinger" };
+const STIER = { oversikt: "", hoyttalere: "/hoyttalere", varsler: "/varsler", innstillinger: "/innstillinger" };
+const FANER = [
+  ["oversikt", "Oversikt", "mdi:view-dashboard-outline"],
+  ["hoyttalere", "Høyttalere", "mdi:speaker-multiple"],
+  ["varsler", "Varsler", "mdi:history"],
+  ["innstillinger", "Innstillinger", "mdi:cog-outline"],
+];
+
+const PRIO = {
+  info: { navn: "Info", ikon: "mdi:information-outline", klasse: "info" },
+  advarsel: { navn: "Advarsel", ikon: "mdi:alert-outline", klasse: "warn" },
+  alarm: { navn: "Alarm", ikon: "mdi:alarm-light-outline", klasse: "bad" },
+};
+
+const ROLLER = [
+  ["", "Ikke i bruk"],
+  ["felles", "Felles"],
+  ["babyrom", "Babyrom"],
+  ["gjesterom", "Gjesterom"],
+  ["ekstra", "Ekstra"],
+];
+const ROLLE_NAVN = { felles: "Felles", baby: "Babyrom", gjest: "Gjesterom", ekstra: "Ekstra", test: "Test" };
+
+const BRYTERE = [
+  ["varsler_pa", "Høyttalervarsler", "mdi:bullhorn"],
+  ["baby_sover", "Baby sover", "mdi:baby-face-outline"],
+  ["gjester", "Gjester", "mdi:account-group"],
+  ["testmodus", "Testmodus", "mdi:test-tube"],
+];
+
+const VOLUM = [
+  ["volum_felles", "Felles"],
+  ["volum_babyrom", "Babyrom"],
+  ["volum_gjesterom", "Gjesterom"],
+  ["volum_ekstra", "Ekstra"],
+  ["volum_natt", "Natt (maks)"],
+  ["volum_baby_sover", "Når baby sover (maks)"],
+  ["volum_alarm", "Alarm"],
+  ["volum_test", "Test"],
+];
+
+const TIDER = [
+  ["baby_fra", "Babyrom fra"],
+  ["baby_til", "Babyrom til"],
+  ["dag_fra", "Dagtid fra"],
+  ["dag_til", "Dagtid til"],
+  ["nattko_senest", "Nattkø senest"],
+];
+
+const SEKSJON_NAVN = {
+  sovn: ["Søvn og nattkø", "mdi:sleep"],
+  alarm: ["Alarm og kvittering", "mdi:alarm-light-outline"],
+  lyd: ["Lyd og stemme", "mdi:account-voice"],
+  logg: ["Varsellogg", "mdi:history"],
+};
+
+const PERIODER = [
+  [1, "Siste døgn"],
+  [7, "Siste uke"],
+  [30, "Siste 30 dager"],
+  [0, "Alt"],
+];
+
+const esc = (v) =>
+  String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+const klokke = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  return d.toLocaleTimeString("nb-NO", { hour: "2-digit", minute: "2-digit" });
+};
+
+const dato = (iso) => {
+  if (!iso) return "";
+  const d = new Date(iso);
+  const idag = new Date();
+  const igar = new Date(Date.now() - 86400000);
+  if (d.toDateString() === idag.toDateString()) return `I dag ${klokke(iso)}`;
+  if (d.toDateString() === igar.toDateString()) return `I går ${klokke(iso)}`;
+  return `${d.toLocaleDateString("nb-NO", { day: "numeric", month: "short" })} ${klokke(iso)}`;
+};
+
+const mottakerNavn = (id) => {
+  const navn = String(id).replace(/^mobile_app_/, "").replace(/_/g, " ").trim();
+  return navn ? navn[0].toUpperCase() + navn.slice(1) : id;
+};
+
+const OS_NAVN = { android: "Android", ios: "iPhone" };
+
+class TtsSonerPanel extends HTMLElement {
+  constructor() {
+    super();
+    this.attachShadow({ mode: "open" });
+    this._info = null;
+    this._feil = null;
+    this._view = "oversikt";
+    this._roller = null; // utkast for Høyttalere-fanen
+    this._rollerEndret = false;
+    this._utkast = {}; // nøkkel -> verdi for Innstillinger-fanen
+    this._lagrer = false;
+    this._logg = null;
+    this._filter = { prio: new Set(["info", "advarsel", "alarm"]), sok: "", dager: 7 };
+    this._sok = "";
+    this._bareValgte = false;
+    this._send = { melding: "", prioritet: "info", tts: true, push: false, kvittering: false };
+    this._apen = new Set();
+    this._melding = null;
+  }
+
+  // ---------------------------------------------------------------- HA-egenskaper
+
+  set hass(hass) {
+    const forst = !this._hass;
+    const gammel = this._hass;
+    this._hass = hass;
+    if (forst) {
+      this._hentInfo();
+      if (this._view === "varsler") this._hentLogg();
+      this._timer = setInterval(() => this._hentInfo(), INFO_HVERT);
+    }
+    // Hent på nytt når noe viktig endrer seg: nytt varsel, alarm, nattkø.
+    const e = this._info?.entities || {};
+    for (const nokkel of ["sist_varslet", "aktiv_alarm", "nattko"]) {
+      const id = e[nokkel];
+      if (id && gammel && gammel.states[id]?.last_updated !== hass.states[id]?.last_updated) {
+        this._hentInfo();
+        if (nokkel === "sist_varslet" && this._view === "varsler") this._hentLogg();
+        break;
+      }
+    }
+    this._planlegg();
+  }
+
+  get hass() {
+    return this._hass;
+  }
+
+  set narrow(verdi) {
+    this._narrow = verdi;
+    this._planlegg();
+  }
+
+  set panel(verdi) {
+    this._panel = verdi;
+  }
+
+  set route(verdi) {
+    const view = VIEWS[(verdi?.path || "").replace(/\/$/, "")] || "oversikt";
+    if (view !== this._view) {
+      this._view = view;
+      this._nyView = true;
+      if (view === "varsler") this._hentLogg();
+      this._planlegg(true);
+    }
+  }
+
+  connectedCallback() {
+    if (!this._bundet) this._bind();
+  }
+
+  disconnectedCallback() {
+    clearInterval(this._timer);
+    this._timer = null;
+    this._hass = null;
+  }
+
+  // ---------------------------------------------------------------- data
+
+  async _hentInfo() {
+    if (!this._hass) return;
+    try {
+      const svar = await this._hass.callWS({ type: "tts_soner/info" });
+      this._info = svar.entry;
+      this._hentet = true;
+      this._feil = null;
+      if (this._info && !this._rollerEndret) this._roller = this._rollerFraInfo();
+    } catch (err) {
+      this._feil = err?.message || String(err);
+    }
+    this._planlegg(true);
+  }
+
+  async _hentLogg() {
+    if (!this._hass) return;
+    const f = this._filter;
+    try {
+      const melding = { type: "tts_soner/logg", prioritet: [...f.prio], antall: 300 };
+      if (f.sok) melding.sok = f.sok;
+      if (f.dager) melding.dager = f.dager;
+      const svar = await this._hass.callWS(melding);
+      this._logg = svar.varsler;
+    } catch (err) {
+      this._logg = [];
+      this._vis(err?.message || String(err), true);
+    }
+    this._planlegg(true);
+  }
+
+  _rollerFraInfo() {
+    const v = this._info.values;
+    const roller = {};
+    for (const [rolle] of ROLLER.slice(1)) for (const e of v[rolle] || []) roller[e] = rolle;
+    return { roller, test: v.testhoyttaler || "", alarm: new Set(v.alarm_liste || []) };
+  }
+
+  _state(nokkel) {
+    const id = this._info?.entities?.[nokkel];
+    return id ? this._hass?.states[id] : undefined;
+  }
+
+  _entity(nokkel) {
+    return this._info?.entities?.[nokkel];
+  }
+
+  async _kall(domene, tjeneste, data = {}, mal = undefined) {
+    try {
+      await this._hass.callService(domene, tjeneste, data, mal);
+      return true;
+    } catch (err) {
+      this._vis(err?.message || String(err), true);
+      return false;
+    }
+  }
+
+  async _lagre(endringer, tekst = "Lagret") {
+    if (this._lagrer) return false;
+    this._lagrer = true;
+    this._planlegg(true);
+    try {
+      await this._hass.callWS({ type: "tts_soner/lagre", endringer });
+      this._vis(`${tekst}. Integrasjonen lastes på nytt …`);
+      setTimeout(() => this._hentInfo(), 1500);
+      return true;
+    } catch (err) {
+      this._vis(err?.message || String(err), true);
+      return false;
+    } finally {
+      this._lagrer = false;
+      this._planlegg(true);
+    }
+  }
+
+  _vis(tekst, feil = false) {
+    this._melding = { tekst, feil };
+    clearTimeout(this._meldingTimer);
+    this._meldingTimer = setTimeout(() => {
+      this._melding = null;
+      this._planlegg(true);
+    }, feil ? 7000 : 3500);
+    this._planlegg(true);
+  }
+
+  _naviger(view) {
+    if (view === this._view) return;
+    const base = `/${this._panel?.url_path || "varsling"}`;
+    history.pushState(null, "", `${base}${STIER[view]}`);
+    window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+  }
+
+  _merInfo(entityId) {
+    if (!entityId) return;
+    this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId }, bubbles: true, composed: true }));
+  }
+
+  // ---------------------------------------------------------------- hendelser
+
+  _bind() {
+    this._bundet = true;
+    const rot = this.shadowRoot;
+    rot.addEventListener("click", (ev) => this._klikk(ev));
+    rot.addEventListener("change", (ev) => this._endring(ev));
+    rot.addEventListener("input", (ev) => this._skriv(ev));
+  }
+
+  async _klikk(ev) {
+    const el = ev.target.closest("[data-action]");
+    if (!el) return;
+    const a = el.dataset.action;
+    const d = el.dataset;
+    switch (a) {
+      case "fane":
+        this._naviger(d.view);
+        break;
+      case "bryter": {
+        const id = this._entity(d.key);
+        if (id) await this._kall("switch", "toggle", {}, { entity_id: id });
+        break;
+      }
+      case "mer":
+        this._merInfo(d.entity || this._entity(d.key));
+        break;
+      case "kvitter":
+        await this._kall("tts_soner", "kvitter", d.id ? { alarm_id: d.id } : {});
+        this._hentInfo();
+        break;
+      case "stille":
+        await this._kall("tts_soner", "stille", d.id ? { alarm_id: d.id } : {});
+        this._hentInfo();
+        break;
+      case "knapp": {
+        const id = this._entity(d.key);
+        if (id) await this._kall("button", "press", {}, { entity_id: id });
+        if (d.key === "spill_nattko") setTimeout(() => this._hentInfo(), 800);
+        break;
+      }
+      case "slett-nattko": {
+        const id = this._entity("nattko");
+        if (id) await this._kall("todo", "remove_item", { item: d.uid }, { entity_id: id });
+        this._hentInfo();
+        break;
+      }
+      case "send":
+        await this._sendTest();
+        break;
+      case "test-push":
+        await this._kall("tts_soner", "varsle", {
+          message: "Test fra Varsling-siden",
+          mottakere: [d.id],
+          varsle_tts: false,
+          lagre: false,
+        });
+        this._vis(`Testvarsel sendt til ${mottakerNavn(d.id)}`);
+        break;
+      case "prio": {
+        const p = d.prio;
+        const sett = this._filter.prio;
+        if (sett.has(p) && sett.size > 1) sett.delete(p);
+        else sett.add(p);
+        this._hentLogg();
+        break;
+      }
+      case "apne": {
+        if (this._apen.has(d.id)) this._apen.delete(d.id);
+        else this._apen.add(d.id);
+        this._planlegg(true);
+        break;
+      }
+      case "lagre-roller":
+        await this._lagreRoller();
+        break;
+      case "angre-roller":
+        this._rollerEndret = false;
+        this._roller = this._rollerFraInfo();
+        this._planlegg(true);
+        break;
+      case "lagre-seksjon":
+        await this._lagreSeksjon(d.seksjon);
+        break;
+      case "angre-seksjon":
+        this._angreSeksjon(d.seksjon);
+        break;
+      case "fjern-entitet": {
+        const liste = [...this._verdi(d.key)].filter((e) => e !== d.entity);
+        this._utkast[d.key] = liste;
+        this._planlegg(true);
+        break;
+      }
+      case "mottaker": {
+        const valgte = new Set(this._verdi("mottakere"));
+        if (valgte.has(d.id)) valgte.delete(d.id);
+        else valgte.add(d.id);
+        this._utkast.mottakere = [...valgte];
+        this._planlegg(true);
+        break;
+      }
+      case "multi": {
+        const valgte = new Set(this._verdi(d.key) || []);
+        if (valgte.has(d.value)) valgte.delete(d.value);
+        else valgte.add(d.value);
+        this._utkast[d.key] = [...valgte];
+        this._planlegg(true);
+        break;
+      }
+      case "oppdater":
+        this._hentInfo();
+        if (this._view === "varsler") this._hentLogg();
+        break;
+      default:
+        break;
+    }
+  }
+
+  async _endring(ev) {
+    const el = ev.target;
+    const d = el.dataset;
+    switch (d.change) {
+      case "volum": {
+        const id = this._entity(d.key);
+        if (id) await this._kall("number", "set_value", { value: Number(el.value) }, { entity_id: id });
+        break;
+      }
+      case "tid": {
+        const id = this._entity(d.key);
+        if (id && el.value) await this._kall("time", "set_value", { time: `${el.value}:00` }, { entity_id: id });
+        break;
+      }
+      case "hoyttaler": {
+        const id = this._entity(`hoyttaler_${d.entity}`);
+        if (id) await this._kall("switch", el.checked ? "turn_on" : "turn_off", {}, { entity_id: id });
+        break;
+      }
+      case "rolle":
+        this._settRolle(d.entity, el.value);
+        break;
+      case "test-hoyttaler":
+        this._roller.test = el.checked ? d.entity : "";
+        this._rollerEndret = true;
+        this._planlegg(true);
+        break;
+      case "alarm-hoyttaler":
+        if (el.checked) this._roller.alarm.add(d.entity);
+        else this._roller.alarm.delete(d.entity);
+        this._rollerEndret = true;
+        this._planlegg(true);
+        break;
+      case "bare-valgte":
+        this._bareValgte = el.checked;
+        this._planlegg(true);
+        break;
+      case "periode":
+        this._filter.dager = Number(el.value);
+        this._hentLogg();
+        break;
+      case "felt":
+        this._utkast[d.key] = el.type === "checkbox" ? el.checked : el.value;
+        this._planlegg(true);
+        break;
+      case "legg-til-entitet":
+        if (el.value) {
+          const liste = [...(this._verdi(d.key) || [])];
+          if (!liste.includes(el.value)) liste.push(el.value);
+          this._utkast[d.key] = liste;
+          el.value = "";
+          this._planlegg(true);
+        }
+        break;
+      case "send":
+        this._send[d.key] = el.type === "checkbox" ? el.checked : el.value;
+        break;
+      default:
+        break;
+    }
+  }
+
+  _skriv(ev) {
+    const el = ev.target;
+    const d = el.dataset;
+    if (d.input === "sok-hoyttaler") {
+      this._sok = el.value;
+      this._planlegg();
+    } else if (d.input === "sok-logg") {
+      clearTimeout(this._sokTimer);
+      this._sokTimer = setTimeout(() => {
+        this._filter.sok = el.value.trim();
+        this._hentLogg();
+      }, 350);
+    } else if (d.input === "send") {
+      this._send[d.key] = el.value;
+    } else if (d.input === "volum-vis") {
+      const vis = this.shadowRoot.getElementById(`vis-${d.key}`);
+      if (vis) vis.textContent = `${el.value} %`;
+    }
+  }
+
+  // ---------------------------------------------------------------- handlinger
+
+  async _sendTest() {
+    const s = this._send;
+    if (!s.melding.trim()) {
+      this._vis("Skriv en melding først", true);
+      return;
+    }
+    const ok = await this._kall("tts_soner", "varsle", {
+      message: s.melding.trim(),
+      prioritet: s.prioritet,
+      varsle_tts: !!s.tts,
+      push: !!s.push,
+      kvittering: !!s.kvittering && s.prioritet !== "info",
+    });
+    if (ok) {
+      this._vis("Sendt");
+      this._send.melding = "";
+      const felt = this.shadowRoot.getElementById("send-melding");
+      if (felt) felt.value = "";
+    }
+  }
+
+  _settRolle(entity, rolle) {
+    if (rolle) this._roller.roller[entity] = rolle;
+    else delete this._roller.roller[entity];
+    this._rollerEndret = true;
+    this._planlegg(true);
+  }
+
+  async _lagreRoller() {
+    const r = this._roller;
+    const endringer = { felles: [], babyrom: [], gjesterom: [], ekstra: [] };
+    for (const [entity, rolle] of Object.entries(r.roller)) endringer[rolle].push(entity);
+    endringer.testhoyttaler = r.test || "";
+    endringer.alarm_liste = [...r.alarm];
+    if (await this._lagre(endringer, "Høyttalerne er lagret")) this._rollerEndret = false;
+  }
+
+  _seksjonNokler(navn) {
+    if (navn === "push") return ["mottakere"];
+    const s = (this._info?.sections || []).find((x) => x.name === navn);
+    return s ? s.fields.map((f) => f.key) : [];
+  }
+
+  _verdi(nokkel) {
+    return nokkel in this._utkast ? this._utkast[nokkel] : this._info?.values?.[nokkel];
+  }
+
+  _seksjonEndret(navn) {
+    return this._seksjonNokler(navn).some((k) => k in this._utkast);
+  }
+
+  async _lagreSeksjon(navn) {
+    const endringer = {};
+    for (const k of this._seksjonNokler(navn)) if (k in this._utkast) endringer[k] = this._utkast[k];
+    if (!Object.keys(endringer).length) return;
+    if (await this._lagre(endringer)) for (const k of Object.keys(endringer)) delete this._utkast[k];
+  }
+
+  _angreSeksjon(navn) {
+    for (const k of this._seksjonNokler(navn)) delete this._utkast[k];
+    this._planlegg(true);
+  }
+
+  // ---------------------------------------------------------------- tegning
+
+  _planlegg(straks = false) {
+    if (this._ramme) return;
+    const vent = straks ? 0 : Math.max(0, MIN_PAUSE - (Date.now() - (this._sist || 0)));
+    this._ramme = setTimeout(() => {
+      this._ramme = null;
+      this._sist = Date.now();
+      this._tegn();
+    }, vent);
+  }
+
+  _tegn() {
+    if (!this._hass) return;
+    const e = this._info;
+    let innhold;
+    if (this._feil) innhold = `<div class="kort feil">Kunne ikke hente data: ${esc(this._feil)}</div>`;
+    else if (!e && this._hentet) innhold = this._ikkeSattOpp();
+    else if (!e) innhold = `<div class="laster">Laster …</div>`;
+    else if (this._view === "hoyttalere") innhold = this._hoyttalerFane();
+    else if (this._view === "varsler") innhold = this._varselFane();
+    else if (this._view === "innstillinger") innhold = this._innstillingFane();
+    else innhold = this._oversikt();
+
+    const faner = e
+      ? `<nav class="faner">${FANER.map(
+          ([v, navn, ikon]) =>
+            `<button class="fane ${v === this._view ? "aktiv" : ""}" data-action="fane" data-view="${v}"><ha-icon icon="${ikon}"></ha-icon><span>${navn}</span></button>`,
+        ).join("")}</nav>`
+      : "";
+    const melding = this._melding
+      ? `<div class="toast ${this._melding.feil ? "feil" : ""}">${esc(this._melding.tekst)}</div>`
+      : "";
+    const html = `
+      <div class="toolbar">
+        <ha-menu-button></ha-menu-button>
+        <div class="tittel">Varsling</div>
+        ${e ? this._toppChips() : ""}
+        <button class="ikon-knapp" data-action="oppdater" title="Oppdater"><ha-icon icon="mdi:refresh"></ha-icon></button>
+      </div>
+      ${faner}
+      <div class="innhold">${innhold}</div>
+      ${melding}`;
+
+    let rot = this.shadowRoot.getElementById("rot");
+    if (!rot) {
+      this.shadowRoot.innerHTML = `<style>${CSS}</style><div id="rot"></div>`;
+      rot = this.shadowRoot.getElementById("rot");
+    }
+    const ny = document.createElement("template");
+    ny.innerHTML = html;
+    morph(rot, ny.content);
+    if (this._nyView) {
+      this._nyView = false;
+      window.scrollTo(0, 0);
+    }
+    const meny = this.shadowRoot.querySelector("ha-menu-button");
+    if (meny) {
+      meny.hass = this._hass;
+      meny.narrow = this._narrow;
+    }
+  }
+
+  _ikkeSattOpp() {
+    return `<div class="kort"><h2>TTS-soner er ikke satt opp</h2><p>Gå til Innstillinger → Enheter og tjenester → Legg til integrasjon → TTS-soner.</p></div>`;
+  }
+
+  _toppChips() {
+    const modus = this._state("modus")?.state;
+    const alarm = this._state("aktiv_alarm")?.state === "on";
+    const sover = this._info?.asleep;
+    const chips = [];
+    if (alarm) chips.push(`<span class="chip bad"><ha-icon icon="mdi:alarm-light"></ha-icon>Alarm</span>`);
+    if (modus) chips.push(`<span class="chip">${esc(modus)}</span>`);
+    if (sover) chips.push(`<span class="chip"><ha-icon icon="mdi:sleep"></ha-icon>Sover</span>`);
+    return `<div class="chips">${chips.join("")}</div>`;
+  }
+
+  // ------------------------------------------------------------ fane: oversikt
+
+  _oversikt() {
+    return [this._alarmKort(), this._naKort(), this._hoyttalereNaKort(), this._volumKort(), this._tidKort(), this._nattkoKort(), this._sendKort()]
+      .filter(Boolean)
+      .join("");
+  }
+
+  _alarmKort() {
+    const alarmer = this._info.alarms || [];
+    if (!alarmer.length) return "";
+    const rader = alarmer
+      .map((a) => {
+        const stille = a.stille_til && new Date(a.stille_til) > new Date() ? ` · stille til ${klokke(a.stille_til)}` : "";
+        return `<li><div><b>${esc(a.push?.melding || a.tale)}</b><div class="dempet liten">Siden ${klokke(a.start)}${stille}${a.neste ? ` · gjentas ${klokke(a.neste)}` : ""}</div></div>
+          <div class="knapper"><button class="knapp" data-action="stille" data-id="${esc(a.id)}"><ha-icon icon="mdi:volume-off"></ha-icon>Stille</button>
+          <button class="knapp primar" data-action="kvitter" data-id="${esc(a.id)}"><ha-icon icon="mdi:check"></ha-icon>Kvitter</button></div></li>`;
+      })
+      .join("");
+    return `<section class="kort alarm"><header><ha-icon icon="mdi:alarm-light"></ha-icon><h2>Aktiv alarm</h2></header><ul class="alarmer">${rader}</ul></section>`;
+  }
+
+  _naKort() {
+    const modus = this._state("modus");
+    const aktive = this._state("aktive_hoyttalere");
+    const a = aktive?.attributes || {};
+    const sovende = (this._info.sleeping || []).map((id) => this._hass.states[id]?.attributes?.friendly_name || id);
+    const linjer = [];
+    if (a.spiller_na) linjer.push(`<div><ha-icon icon="mdi:volume-high"></ha-icon>Spiller nå: «${esc(a.spiller_na)}»</div>`);
+    if (a.i_ko) linjer.push(`<div><ha-icon icon="mdi:playlist-play"></ha-icon>${a.i_ko} i kø</div>`);
+    if (sovende.length) linjer.push(`<div><ha-icon icon="mdi:sleep"></ha-icon>Sover: ${esc(sovende.join(", "))}</div>`);
+    if (a.grunn) linjer.push(`<div class="dempet">${esc(a.grunn)}</div>`);
+    const brytere = BRYTERE.map(([key, navn, ikon]) => {
+      const pa = this._state(key)?.state === "on";
+      return `<button class="bryter ${pa ? "pa" : ""}" data-action="bryter" data-key="${key}"><ha-icon icon="${ikon}"></ha-icon><span>${navn}</span><b>${pa ? "På" : "Av"}</b></button>`;
+    }).join("");
+    return `<section class="kort">
+      <header><ha-icon icon="mdi:account-voice"></ha-icon><h2>Nå</h2><span class="mellom"></span>
+        <span class="stor">${esc(modus?.state || "–")}</span></header>
+      <div class="status">${linjer.join("") || `<div class="dempet">${aktive ? `${aktive.state} høyttalere får en vanlig melding nå` : ""}</div>`}</div>
+      <div class="brytere">${brytere}</div>
+    </section>`;
+  }
+
+  _hoyttalereNaKort() {
+    const detaljer = this._state("aktive_hoyttalere")?.attributes?.detaljer || this._info.plan?.detaljer || [];
+    if (!detaljer.length) return "";
+    const rader = detaljer
+      .map((d) => {
+        const bryter = this._entity(`hoyttaler_${d.entity_id}`);
+        const pa = bryter ? this._hass.states[bryter]?.state === "on" : true;
+        const status = d.spiller
+          ? `<span class="ok"><ha-icon icon="mdi:check-circle"></ha-icon>${d.volum !== undefined ? `${d.volum} %` : "spiller"}</span>`
+          : `<span class="dempet">${esc(d.grunn)}</span>`;
+        return `<li>
+          <div class="navn" data-action="mer" data-entity="${esc(d.entity_id)}"><b>${esc(d.navn || d.entity_id)}</b><span class="merke">${esc(ROLLE_NAVN[d.rolle] || d.rolle)}</span></div>
+          <div class="hoyre">${status}${
+            bryter ? `<label class="vippe" title="TTS på denne høyttaleren"><input type="checkbox" data-change="hoyttaler" data-entity="${esc(d.entity_id)}" ${pa ? "checked" : ""}><span></span></label>` : ""
+          }</div></li>`;
+      })
+      .join("");
+    return `<section class="kort"><header><ha-icon icon="mdi:speaker-multiple"></ha-icon><h2>Høyttalere nå</h2></header>
+      <p class="dempet liten">Hvem som får en vanlig melding akkurat nå, og hvorfor ikke. Bryteren slår TTS av for én høyttaler.</p>
+      <ul class="liste">${rader}</ul></section>`;
+  }
+
+  _volumKort() {
+    const rader = VOLUM.map(([key, navn]) => {
+      const st = this._state(key);
+      if (!st) return "";
+      const v = Math.round(Number(st.state) || 0);
+      return `<div class="volum"><label for="v-${key}">${navn}</label>
+        <input id="v-${key}" type="range" min="0" max="100" step="5" value="${v}" data-change="volum" data-input="volum-vis" data-key="${key}">
+        <span id="vis-${key}" class="verdi">${v} %</span></div>`;
+    }).join("");
+    return `<section class="kort"><header><ha-icon icon="mdi:volume-high"></ha-icon><h2>Volum</h2></header>
+      <p class="dempet liten">Om natta og når babyen sover er volumet høyst det som står på «maks».</p>${rader}</section>`;
+  }
+
+  _tidKort() {
+    const rader = TIDER.map(([key, navn]) => {
+      const st = this._state(key);
+      if (!st) return "";
+      const v = String(st.state || "").slice(0, 5);
+      return `<label class="tid">${navn}<input type="time" value="${esc(v)}" data-change="tid" data-key="${key}"></label>`;
+    }).join("");
+    return `<section class="kort"><header><ha-icon icon="mdi:clock-outline"></ha-icon><h2>Tider</h2></header>
+      <p class="dempet liten">Babyrommet spiller bare mellom «Babyrom fra» og «til». Gjesterommet bare mellom «Dagtid fra» og «til».</p>
+      <div class="tider">${rader}</div></section>`;
+  }
+
+  _nattkoKort() {
+    const ko = this._info.night_queue || [];
+    const rader = ko
+      .map((k) => {
+        const p = PRIO[k.prioritet] || PRIO.info;
+        return `<li><div><span class="prikk ${p.klasse}"></span><b>${esc(k.melding)}</b><div class="dempet liten">${dato(k.tid)} · ${p.navn}</div></div>
+          <button class="ikon-knapp" data-action="slett-nattko" data-uid="${esc(k.uid)}" title="Slett"><ha-icon icon="mdi:delete-outline"></ha-icon></button></li>`;
+      })
+      .join("");
+    return `<section class="kort"><header><ha-icon icon="mdi:playlist-clock"></ha-icon><h2>Nattkø</h2><span class="mellom"></span>
+        <button class="knapp" data-action="knapp" data-key="gjenta_siste"><ha-icon icon="mdi:replay"></ha-icon>Gjenta siste</button>
+        ${ko.length ? `<button class="knapp" data-action="knapp" data-key="spill_nattko"><ha-icon icon="mdi:play"></ha-icon>Spill nå</button>` : ""}</header>
+      ${ko.length ? `<ul class="liste">${rader}</ul>` : `<p class="dempet">Tom. Meldinger som kommer mens noen sover, venter her.</p>`}</section>`;
+  }
+
+  _sendKort() {
+    const s = this._send;
+    const prio = Object.entries(PRIO)
+      .map(([k, p]) => `<option value="${k}" ${s.prioritet === k ? "selected" : ""}>${p.navn}</option>`)
+      .join("");
+    return `<section class="kort"><header><ha-icon icon="mdi:send-outline"></ha-icon><h2>Send varsel</h2></header>
+      <textarea id="send-melding" rows="2" placeholder="Skriv en melding …" data-input="send" data-key="melding">${esc(s.melding)}</textarea>
+      <div class="send-rad">
+        <select data-change="send" data-key="prioritet">${prio}</select>
+        <label class="hake"><input type="checkbox" data-change="send" data-key="tts" ${s.tts ? "checked" : ""}>Høyttalere</label>
+        <label class="hake"><input type="checkbox" data-change="send" data-key="push" ${s.push ? "checked" : ""}>Push</label>
+        <label class="hake"><input type="checkbox" data-change="send" data-key="kvittering" ${s.kvittering ? "checked" : ""}>Må kvitteres</label>
+        <span class="mellom"></span>
+        <button class="knapp primar" data-action="send"><ha-icon icon="mdi:send"></ha-icon>Send</button>
+      </div>
+      <p class="dempet liten">Tips: slå på Testmodus først, så spiller bare testhøyttaleren.</p></section>`;
+  }
+
+  // ------------------------------------------------------------ fane: høyttalere
+
+  _hoyttalerFane() {
+    const r = this._roller || this._rollerFraInfo();
+    this._roller = r;
+    const sok = this._sok.trim().toLowerCase();
+    let liste = this._info.speakers || [];
+    if (sok) liste = liste.filter((h) => `${h.navn} ${h.omrade || ""} ${h.entity_id}`.toLowerCase().includes(sok));
+    if (this._bareValgte) liste = liste.filter((h) => r.roller[h.entity_id] || r.test === h.entity_id || r.alarm.has(h.entity_id));
+    const alarmValgte = this._info.values.alarm_modus === "valgte";
+
+    let forrige = null;
+    const rader = liste
+      .map((h) => {
+        const omrade = h.omrade || "Uten område";
+        const overskrift = omrade !== forrige ? `<li class="omrade">${esc(omrade)}</li>` : "";
+        forrige = omrade;
+        const rolle = r.roller[h.entity_id] || "";
+        const valg = ROLLER.map(([v, n]) => `<option value="${v}" ${v === rolle ? "selected" : ""}>${n}</option>`).join("");
+        const borte = ["unavailable", "unknown"].includes(h.tilstand);
+        return `${overskrift}<li class="${borte ? "borte" : ""} ${rolle ? "valgt" : ""}">
+          <div class="navn"><b>${esc(h.navn)}</b><div class="dempet liten">${esc(h.entity_id)}${h.plattform ? ` · ${esc(h.plattform)}` : ""}${borte ? " · utilgjengelig" : ""}</div></div>
+          <div class="hoyre rolle-valg">
+            <select data-change="rolle" data-entity="${esc(h.entity_id)}">${valg}</select>
+            <label class="hake" title="Eneste sonehøyttaler i testmodus"><input type="radio" name="test" data-change="test-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.test === h.entity_id ? "checked" : ""}>Test</label>
+            <label class="hake ${alarmValgte ? "" : "dempet"}" title="Brukes når alarm er satt til «Bare valgte»"><input type="checkbox" data-change="alarm-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.alarm.has(h.entity_id) ? "checked" : ""}>Alarm</label>
+          </div></li>`;
+      })
+      .join("");
+
+    const telle = (rolle) => Object.values(r.roller).filter((x) => x === rolle).length;
+    const sammendrag = ROLLER.slice(1).map(([v, n]) => `<span class="chip">${n}: ${telle(v)}</span>`).join("");
+    const lagreLinje = this._rollerEndret
+      ? `<div class="lagre-linje"><span>Du har endringer som ikke er lagret.</span><span class="mellom"></span>
+          <button class="knapp" data-action="angre-roller">Angre</button>
+          <button class="knapp primar" data-action="lagre-roller" ${this._lagrer ? "disabled" : ""}>Lagre</button></div>`
+      : "";
+    return `<section class="kort">
+      <header><ha-icon icon="mdi:speaker-multiple"></ha-icon><h2>Høyttalere og roller</h2></header>
+      <dl class="forklaring">
+        <dt>Felles</dt><dd>Spiller alltid. Om natta med nattvolum.</dd>
+        <dt>Babyrom</dt><dd>Spiller bare mellom «Babyrom fra» og «til», og aldri mens «Baby sover» er på.</dd>
+        <dt>Gjesterom</dt><dd>Spiller bare mellom «Dagtid fra» og «til», og aldri mens «Gjester» er på.</dd>
+        <dt>Ekstra</dt><dd>Får alle meldinger med en gang, uansett tid og søvn (f.eks. verkstedet).</dd>
+        <dt>Test</dt><dd>Eneste sonehøyttaler som spiller når Testmodus er på.</dd>
+        <dt>Alarm</dt><dd>Brukes når alarm er satt til «Bare valgte» under Innstillinger.</dd>
+      </dl>
+      <div class="chips">${sammendrag}</div>
+      <div class="sok-rad"><input type="search" placeholder="Søk etter høyttaler eller rom …" value="${esc(this._sok)}" data-input="sok-hoyttaler">
+        <label class="hake"><input type="checkbox" data-change="bare-valgte" ${this._bareValgte ? "checked" : ""}>Bare valgte</label></div>
+      <ul class="liste hoyttalere">${rader || `<li class="dempet">Ingen treff.</li>`}</ul>
+    </section>${lagreLinje}`;
+  }
+
+  // ------------------------------------------------------------ fane: varsler
+
+  _varselFane() {
+    const f = this._filter;
+    const chips = Object.entries(PRIO)
+      .map(([k, p]) => `<button class="chip knapp-chip ${p.klasse} ${f.prio.has(k) ? "pa" : ""}" data-action="prio" data-prio="${k}"><ha-icon icon="${p.ikon}"></ha-icon>${p.navn}</button>`)
+      .join("");
+    const perioder = PERIODER.map(([v, n]) => `<option value="${v}" ${f.dager === v ? "selected" : ""}>${n}</option>`).join("");
+    const logg = this._logg;
+    let liste;
+    if (logg === null) liste = `<p class="dempet">Laster …</p>`;
+    else if (!logg.length) liste = `<p class="dempet">Ingen varsler med dette filteret.</p>`;
+    else
+      liste = `<p class="dempet liten">${logg.length} varsler${logg.length >= 300 ? " (de 300 nyeste)" : ""}</p><ul class="logg">${logg.map((v) => this._loggRad(v)).join("")}</ul>`;
+    return `<section class="kort">
+      <header><ha-icon icon="mdi:history"></ha-icon><h2>Varsler</h2></header>
+      <div class="filter">${chips}<select data-change="periode">${perioder}</select>
+        <input type="search" placeholder="Søk i meldinger …" value="${esc(f.sok)}" data-input="sok-logg"></div>
+      ${liste}
+      <p class="dempet liten">Loggen finnes også i Kalender i sidemenyen (Varsler info, advarsel og alarm).</p>
+    </section>`;
+  }
+
+  _loggRad(v) {
+    const p = PRIO[v.prioritet] || PRIO.info;
+    const apen = this._apen.has(v.id);
+    const push = (v.push || []).map(mottakerNavn).join(", ");
+    const hoyttalere = { spilt: "spilt", i_ko: "spilt", nattko: "lagt i nattkø", ikke_spilt: "ikke spilt", ikke_bedt_om: "ikke bedt om" }[v.hoyttalere] || v.hoyttalere || "";
+    const hendelser = (v.hendelser || [])
+      .map((h) => `<li>${klokke(h.tid)} ${esc(h.hva)}${h.resultat ? `: ${esc(h.resultat)}` : ""}${h.av ? ` <span class="dempet">(${esc(h.av)})</span>` : ""}</li>`)
+      .join("");
+    const detaljer = apen
+      ? `<div class="detaljer">
+          ${v.tittel ? `<div><b>Tittel:</b> ${esc(v.tittel)}</div>` : ""}
+          <div><b>Push:</b> ${push ? esc(push) : "ingen"}</div>
+          <div><b>Høyttalere:</b> ${esc(hoyttalere) || "–"}</div>
+          ${v.alarm_id ? `<div><b>Alarm-id:</b> ${esc(v.alarm_id)}</div>` : ""}
+          ${v.bilde ? `<div><b>Bilde:</b> ${esc(v.bilde)}</div>` : ""}
+          ${hendelser ? `<ul class="hendelser">${hendelser}</ul>` : ""}
+        </div>`
+      : "";
+    const merker = [];
+    if (push) merker.push(`<ha-icon icon="mdi:cellphone" title="Push"></ha-icon>`);
+    if (v.hoyttalere === "spilt" || v.hoyttalere === "i_ko") merker.push(`<ha-icon icon="mdi:volume-high" title="Høyttalere"></ha-icon>`);
+    if (v.hoyttalere === "nattko") merker.push(`<ha-icon icon="mdi:sleep" title="Nattkø"></ha-icon>`);
+    if ((v.hendelser || []).length) merker.push(`<ha-icon icon="mdi:gesture-tap" title="Hendelser"></ha-icon>`);
+    return `<li class="${p.klasse} ${apen ? "apen" : ""}" data-action="apne" data-id="${esc(v.id)}">
+      <div class="topp"><ha-icon class="prio" icon="${p.ikon}"></ha-icon><div class="tekst"><b>${esc(v.melding)}</b>
+      <div class="dempet liten">${dato(v.tid)} · ${p.navn}</div></div><div class="merker">${merker.join("")}</div></div>${detaljer}</li>`;
+  }
+
+  // ------------------------------------------------------------ fane: innstillinger
+
+  _innstillingFane() {
+    const seksjoner = (this._info.sections || []).map((s) => this._seksjon(s)).join("");
+    return this._pushSeksjon() + seksjoner +
+      `<p class="dempet liten midt">Endringer lagres i integrasjonens oppsett, akkurat som under Enheter og tjenester → TTS-soner → Konfigurer.</p>`;
+  }
+
+  _lagreKnapper(navn) {
+    if (!this._seksjonEndret(navn)) return "";
+    return `<div class="seksjon-lagre"><button class="knapp" data-action="angre-seksjon" data-seksjon="${navn}">Angre</button>
+      <button class="knapp primar" data-action="lagre-seksjon" data-seksjon="${navn}" ${this._lagrer ? "disabled" : ""}>Lagre</button></div>`;
+  }
+
+  _pushSeksjon() {
+    const valgte = new Set(this._verdi("mottakere") || []);
+    const rader = (this._info.recipients || [])
+      .map((m) => {
+        const bryter = this._entity(`push_${m.id}`);
+        const pa = bryter ? this._hass.states[bryter]?.state === "on" : null;
+        const os = m.os ? `<span class="merke">${OS_NAVN[m.os]}</span>` : m.mobil ? `<span class="merke dempet">ukjent</span>` : "";
+        return `<li>
+          <label class="hake stor-hake"><input type="checkbox" data-action="mottaker" data-id="${esc(m.id)}" ${valgte.has(m.id) ? "checked" : ""}>
+            <span><b>${esc(mottakerNavn(m.id))}</b> ${os}<div class="dempet liten">notify.${esc(m.id)}${m.finnes ? "" : " · finnes ikke lenger"}${pa === false ? " · push er slått av" : ""}</div></span></label>
+          ${valgte.has(m.id) && m.finnes ? `<button class="knapp" data-action="test-push" data-id="${esc(m.id)}">Test</button>` : ""}
+        </li>`;
+      })
+      .join("");
+    return `<section class="kort"><header><ha-icon icon="mdi:cellphone-message"></ha-icon><h2>Push-mottakere</h2></header>
+      <p class="dempet liten">Android og iPhone finnes automatisk, og hver får riktige felter (bilde, knapper, kritisk alarm).</p>
+      <ul class="liste">${rader || `<li class="dempet">Fant ingen notify-handlinger.</li>`}</ul>${this._lagreKnapper("push")}</section>`;
+  }
+
+  _seksjon(s) {
+    const [tittel, ikon] = SEKSJON_NAVN[s.name] || [s.name, "mdi:cog"];
+    const felt = s.fields.map((f) => this._felt(f)).join("");
+    return `<section class="kort"><header><ha-icon icon="${ikon}"></ha-icon><h2>${tittel}</h2></header>
+      <div class="skjema">${felt}</div>${this._lagreKnapper(s.name)}</section>`;
+  }
+
+  _felt(f) {
+    const v = this._verdi(f.key);
+    const endret = f.key in this._utkast ? "endret" : "";
+    const hjelp = f.help ? `<div class="dempet liten">${esc(f.help)}</div>` : "";
+    let kontroll = "";
+    switch (f.type) {
+      case "number":
+        kontroll = `<div class="tall"><input type="number" min="${f.min ?? ""}" max="${f.max ?? ""}" step="${f.step ?? "any"}" value="${esc(v ?? "")}" data-change="felt" data-key="${f.key}"><span>${esc(f.unit || "")}</span></div>`;
+        break;
+      case "select":
+        kontroll = `<select data-change="felt" data-key="${f.key}">${f.options
+          .map((o) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(f.labels?.[o] || o)}</option>`)
+          .join("")}</select>`;
+        break;
+      case "multi": {
+        const valgte = new Set(v || []);
+        kontroll = `<div class="chips">${f.options
+          .map((o) => `<button class="chip knapp-chip ${valgte.has(o) ? "pa" : ""}" data-action="multi" data-key="${f.key}" data-value="${esc(o)}">${esc(f.labels?.[o] || o)}</button>`)
+          .join("")}</div>`;
+        break;
+      }
+      case "entity":
+      case "entities":
+        kontroll = this._entitetVelger(f, v);
+        break;
+      default:
+        kontroll = `<input type="text" value="${esc(v ?? "")}" data-change="felt" data-key="${f.key}">`;
+    }
+    return `<div class="felt ${endret}"><label>${esc(f.label)}</label>${kontroll}${hjelp}</div>`;
+  }
+
+  _entitetVelger(f, v) {
+    const domener = f.domain || [];
+    const navn = (id) => this._hass.states[id]?.attributes?.friendly_name || id;
+    const kandidater = Object.keys(this._hass.states)
+      .filter((id) => !domener.length || domener.includes(id.split(".")[0]))
+      .sort((a, b) => navn(a).localeCompare(navn(b), "nb"));
+    if (f.type === "entity") {
+      return `<select data-change="felt" data-key="${f.key}"><option value="">–</option>${kandidater
+        .map((id) => `<option value="${esc(id)}" ${id === v ? "selected" : ""}>${esc(navn(id))}</option>`)
+        .join("")}</select>`;
+    }
+    const valgte = v || [];
+    const chips = valgte
+      .map((id) => {
+        const st = this._hass.states[id];
+        const pa = st?.state === "on" ? " · på" : "";
+        return `<span class="chip">${esc(navn(id))}${pa}<button class="ikon-knapp liten-knapp" data-action="fjern-entitet" data-key="${f.key}" data-entity="${esc(id)}" title="Fjern"><ha-icon icon="mdi:close"></ha-icon></button></span>`;
+      })
+      .join("");
+    const valg = kandidater
+      .filter((id) => !valgte.includes(id))
+      .map((id) => `<option value="${esc(id)}">${esc(navn(id))} (${esc(id)})</option>`)
+      .join("");
+    return `<div class="chips">${chips || `<span class="dempet liten">Ingen valgt</span>`}</div>
+      <select data-change="legg-til-entitet" data-key="${f.key}"><option value="">Legg til …</option>${valg}</select>`;
+  }
+}
+
+// ---------------------------------------------------------------- oppdater DOM uten å miste fokus
+
+function morph(fra, til) {
+  const gamle = Array.from(fra.childNodes);
+  const nye = Array.from(til.childNodes);
+  nye.forEach((n, i) => {
+    const o = gamle[i];
+    if (!o) fra.appendChild(n);
+    else if (o.nodeType !== n.nodeType || o.nodeName !== n.nodeName) fra.replaceChild(n, o);
+    else if (o.nodeType === 1) morphElement(o, n);
+    else if (o.nodeValue !== n.nodeValue) o.nodeValue = n.nodeValue;
+  });
+  for (let i = nye.length; i < gamle.length; i++) gamle[i].remove();
+}
+
+function morphElement(o, n) {
+  const egen = o.tagName.includes("-");
+  if (!egen) for (const { name } of Array.from(o.attributes)) if (!n.hasAttribute(name)) o.removeAttribute(name);
+  for (const { name, value } of Array.from(n.attributes)) if (o.getAttribute(name) !== value) o.setAttribute(name, value);
+  if (egen) return;
+  const fokus = o.getRootNode().activeElement === o;
+  if (o.tagName === "INPUT") {
+    if (o.type === "checkbox" || o.type === "radio") {
+      const pa = n.hasAttribute("checked");
+      if (o.checked !== pa) o.checked = pa;
+      return;
+    }
+    const verdi = n.getAttribute("value") ?? "";
+    if (!fokus && o.value !== verdi) o.value = verdi;
+    return;
+  }
+  if (o.tagName === "TEXTAREA") {
+    if (!fokus && o.value !== n.value) o.value = n.value;
+    return;
+  }
+  let valgt = null;
+  if (o.tagName === "SELECT") {
+    const opt = Array.from(n.children).find((c) => c.hasAttribute("selected")) || n.children[0];
+    valgt = opt ? opt.getAttribute("value") ?? opt.textContent : null;
+  }
+  morph(o, n);
+  if (valgt !== null && !fokus && o.value !== valgt) o.value = valgt;
+}
+
+// ---------------------------------------------------------------- utseende
+
+const CSS = `
+:host {
+  display: block; min-height: 100vh;
+  background: var(--primary-background-color);
+  color: var(--primary-text-color);
+  font-family: var(--ha-font-family-body, var(--paper-font-body1_-_font-family, system-ui, sans-serif));
+  --ts-ok: var(--success-color, #43a047);
+  --ts-info: var(--info-color, #2f95e8);
+  --ts-warn: var(--warning-color, #f4a100);
+  --ts-bad: var(--error-color, #db4437);
+  --ts-kort: var(--card-background-color, var(--ha-card-background, #fff));
+  --ts-linje: var(--divider-color, rgba(127,127,127,.2));
+  --ts-dempet: var(--secondary-text-color, #727272);
+  --ts-radius: var(--ha-card-border-radius, 12px);
+}
+* { box-sizing: border-box; }
+.toolbar {
+  position: sticky; top: 0; z-index: 3; display: flex; align-items: center; gap: 8px;
+  height: var(--header-height, 56px); padding: 0 8px 0 4px;
+  background: var(--app-header-background-color, var(--primary-background-color));
+  color: var(--app-header-text-color, var(--primary-text-color));
+  border-bottom: var(--app-header-border-bottom, 1px solid var(--ts-linje));
+}
+.tittel { font-size: 20px; font-weight: 400; margin-left: 4px; }
+.toolbar .chips { margin-left: auto; }
+.faner {
+  position: sticky; top: var(--header-height, 56px); z-index: 2; display: flex; gap: 4px;
+  padding: 6px 12px; overflow-x: auto; background: var(--primary-background-color);
+  border-bottom: 1px solid var(--ts-linje);
+}
+.fane {
+  display: inline-flex; align-items: center; gap: 6px; padding: 8px 14px; border-radius: 999px;
+  border: 0; background: none; color: var(--ts-dempet); font: inherit; font-size: 14px; cursor: pointer; white-space: nowrap;
+  --mdc-icon-size: 18px;
+}
+.fane.aktiv { background: color-mix(in srgb, var(--primary-color) 14%, transparent); color: var(--primary-color); font-weight: 500; }
+.innhold { max-width: 980px; margin: 0 auto; padding: 12px 12px 96px; display: flex; flex-direction: column; gap: 12px; }
+.kort { background: var(--ts-kort); border-radius: var(--ts-radius); padding: 14px 16px; border: 1px solid var(--ts-linje); box-shadow: var(--ha-card-box-shadow, none); }
+.kort header { display: flex; align-items: center; gap: 10px; margin-bottom: 6px; flex-wrap: wrap; --mdc-icon-size: 20px; }
+.kort header > ha-icon { color: var(--primary-color); }
+h2 { font-size: 16px; font-weight: 500; margin: 0; }
+.kort.alarm { border-color: color-mix(in srgb, var(--ts-bad) 55%, transparent); background: color-mix(in srgb, var(--ts-bad) 9%, var(--ts-kort)); }
+.kort.alarm header > ha-icon { color: var(--ts-bad); }
+.kort.feil { color: var(--ts-bad); }
+.laster { padding: 40px; text-align: center; color: var(--ts-dempet); }
+.mellom { flex: 1; }
+.stor { font-size: 18px; font-weight: 500; }
+.dempet { color: var(--ts-dempet); }
+.liten { font-size: 12px; }
+.midt { text-align: center; }
+p { margin: 4px 0 8px; }
+.ok { color: var(--ts-ok); display: inline-flex; align-items: center; gap: 4px; --mdc-icon-size: 16px; }
+.chips { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.chip {
+  display: inline-flex; align-items: center; gap: 4px; padding: 3px 10px; border-radius: 999px; font-size: 13px;
+  background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); --mdc-icon-size: 16px;
+}
+.chip.bad { background: var(--ts-bad); color: #fff; }
+.knapp-chip, .chip.knapp-chip.bad { border: 1px solid var(--ts-linje); cursor: pointer; font: inherit; font-size: 13px; color: inherit; background: none; }
+.knapp-chip.pa { background: color-mix(in srgb, var(--primary-color) 16%, transparent); border-color: var(--primary-color); }
+.knapp-chip.info.pa { background: color-mix(in srgb, var(--ts-info) 18%, transparent); border-color: var(--ts-info); }
+.knapp-chip.warn.pa { background: color-mix(in srgb, var(--ts-warn) 20%, transparent); border-color: var(--ts-warn); }
+.knapp-chip.bad.pa { background: color-mix(in srgb, var(--ts-bad) 18%, transparent); border-color: var(--ts-bad); }
+.knapp {
+  display: inline-flex; align-items: center; gap: 6px; padding: 7px 14px; border-radius: 8px; cursor: pointer;
+  border: 1px solid var(--ts-linje); background: none; color: var(--primary-text-color); font: inherit; font-size: 14px;
+  --mdc-icon-size: 18px;
+}
+.knapp.primar { background: var(--primary-color); color: var(--text-primary-color, #fff); border-color: var(--primary-color); }
+.knapp:disabled { opacity: .5; cursor: default; }
+.ikon-knapp { border: 0; background: none; color: inherit; cursor: pointer; padding: 8px; border-radius: 50%; display: inline-flex; --mdc-icon-size: 22px; }
+.ikon-knapp.liten-knapp { padding: 0 0 0 4px; --mdc-icon-size: 14px; }
+.status { display: flex; flex-direction: column; gap: 4px; margin: 4px 0 12px; font-size: 14px; }
+.status div { display: flex; align-items: center; gap: 6px; --mdc-icon-size: 16px; }
+.brytere { display: grid; grid-template-columns: repeat(auto-fill, minmax(190px, 1fr)); gap: 8px; }
+.bryter {
+  display: flex; align-items: center; gap: 10px; padding: 12px; border-radius: 10px; cursor: pointer;
+  border: 1px solid var(--ts-linje); background: none; color: inherit; font: inherit; text-align: left; --mdc-icon-size: 22px;
+}
+.bryter span { flex: 1; }
+.bryter b { font-size: 12px; color: var(--ts-dempet); font-weight: 500; }
+.bryter.pa { background: color-mix(in srgb, var(--primary-color) 13%, transparent); border-color: var(--primary-color); }
+.bryter.pa ha-icon, .bryter.pa b { color: var(--primary-color); }
+.liste { list-style: none; margin: 0; padding: 0; }
+.liste li { display: flex; align-items: center; gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--ts-linje); }
+.liste li:last-child { border-bottom: 0; }
+.liste .navn { flex: 1; min-width: 0; cursor: pointer; }
+.liste .hoyre { display: flex; align-items: center; gap: 10px; font-size: 13px; text-align: right; }
+.liste li.omrade { font-size: 12px; text-transform: uppercase; letter-spacing: .04em; color: var(--ts-dempet); padding: 14px 0 4px; border-bottom: 0; }
+.liste li.borte { opacity: .55; }
+.liste li.valgt .navn b { color: var(--primary-color); }
+.merke { font-size: 11px; padding: 1px 7px; border-radius: 999px; margin-left: 6px; background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); font-weight: 400; }
+.alarmer { list-style: none; margin: 0; padding: 0; }
+.alarmer li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
+.knapper { display: flex; gap: 8px; }
+.volum { display: grid; grid-template-columns: 170px 1fr 54px; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; }
+.volum input { width: 100%; accent-color: var(--primary-color); }
+.verdi { text-align: right; font-variant-numeric: tabular-nums; }
+.tider { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
+.tid { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ts-dempet); }
+input[type=time], input[type=text], input[type=number], input[type=search], select, textarea {
+  font: inherit; font-size: 14px; padding: 8px 10px; border-radius: 8px; border: 1px solid var(--ts-linje);
+  background: var(--ts-kort); color: var(--primary-text-color);
+}
+textarea { width: 100%; resize: vertical; }
+.send-rad { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-top: 8px; }
+.hake { display: inline-flex; align-items: center; gap: 4px; font-size: 13px; cursor: pointer; }
+.stor-hake { flex: 1; align-items: flex-start; gap: 10px; font-size: 14px; }
+.stor-hake input { margin-top: 3px; }
+.prikk { display: inline-block; width: 9px; height: 9px; border-radius: 50%; margin-right: 6px; background: var(--ts-info); }
+.prikk.warn { background: var(--ts-warn); } .prikk.bad { background: var(--ts-bad); }
+.liste li > div:first-child { flex: 1; }
+.vippe { position: relative; display: inline-block; width: 36px; height: 20px; flex: none; }
+.vippe input { opacity: 0; width: 0; height: 0; }
+.vippe span { position: absolute; inset: 0; border-radius: 20px; background: var(--ts-linje); transition: .15s; cursor: pointer; }
+.vippe span::before { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: .15s; }
+.vippe input:checked + span { background: var(--primary-color); }
+.vippe input:checked + span::before { transform: translateX(16px); }
+.forklaring { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; margin: 4px 0 12px; }
+.forklaring dt { font-weight: 500; } .forklaring dd { margin: 0; color: var(--ts-dempet); }
+.sok-rad { display: flex; gap: 10px; align-items: center; margin: 12px 0 4px; }
+.sok-rad input { flex: 1; }
+.rolle-valg select { min-width: 130px; }
+.lagre-linje {
+  position: sticky; bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--ts-radius);
+  background: var(--ts-kort); border: 1px solid var(--primary-color); box-shadow: 0 6px 18px rgba(0,0,0,.18); flex-wrap: wrap;
+}
+.filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
+.filter input { flex: 1; min-width: 160px; }
+.logg { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.logg li { border: 1px solid var(--ts-linje); border-left: 4px solid var(--ts-info); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
+.logg li.warn { border-left-color: var(--ts-warn); } .logg li.bad { border-left-color: var(--ts-bad); }
+.logg .topp { display: flex; align-items: flex-start; gap: 10px; }
+.logg .tekst { flex: 1; min-width: 0; }
+.logg .prio { --mdc-icon-size: 18px; color: var(--ts-info); margin-top: 2px; }
+.logg li.warn .prio { color: var(--ts-warn); } .logg li.bad .prio { color: var(--ts-bad); }
+.logg .merker { display: flex; gap: 4px; color: var(--ts-dempet); --mdc-icon-size: 16px; }
+.detaljer { margin: 8px 0 2px 28px; font-size: 13px; display: flex; flex-direction: column; gap: 3px; }
+.hendelser { margin: 4px 0 0; padding-left: 18px; }
+.skjema { display: flex; flex-direction: column; gap: 14px; margin-top: 6px; }
+.felt { display: flex; flex-direction: column; gap: 5px; }
+.felt > label { font-size: 14px; font-weight: 500; }
+.felt.endret > label::after { content: " • endret"; color: var(--primary-color); font-weight: 400; font-size: 12px; }
+.felt select, .felt input[type=text] { max-width: 420px; }
+.tall { display: flex; align-items: center; gap: 6px; }
+.tall input { width: 110px; }
+.seksjon-lagre { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ts-linje); }
+.toast {
+  position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); z-index: 10; padding: 10px 18px; border-radius: 8px;
+  background: var(--primary-text-color); color: var(--primary-background-color); font-size: 14px; box-shadow: 0 6px 18px rgba(0,0,0,.25);
+  max-width: calc(100vw - 32px);
+}
+.toast.feil { background: var(--ts-bad); color: #fff; }
+@media (max-width: 600px) {
+  .innhold { padding: 8px 8px 96px; }
+  .kort { padding: 12px; }
+  .fane span { display: none; }
+  .fane.aktiv span { display: inline; }
+  .volum { grid-template-columns: 1fr 54px; }
+  .volum label { grid-column: 1 / -1; }
+  .liste li { flex-wrap: wrap; }
+  .rolle-valg { width: 100%; justify-content: flex-start; }
+  .toolbar .chips .chip:not(.bad) { display: none; }
+  .forklaring { grid-template-columns: 1fr; }
+  .forklaring dd { margin-bottom: 6px; }
+}
+`;
+
+if (!customElements.get("tts-soner-panel")) {
+  customElements.define("tts-soner-panel", TtsSonerPanel);
+}

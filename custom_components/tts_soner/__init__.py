@@ -15,6 +15,7 @@ from homeassistant.core import (
 from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
+from homeassistant.loader import async_get_integration
 from homeassistant.util import dt as dt_util
 
 from .const import (
@@ -51,6 +52,11 @@ from .const import (
 from .lagring import AktiveAlarmer, NattKo, VarselLogg
 from .logic import ALARM_MODUSER, PRIORITET_INFO, PRIORITETER
 from .manager import TtsSonerManager
+from .panel import (
+    async_fjern_panel_hvis_ubrukt,
+    async_setup_panel,
+    async_setup_websocket,
+)
 
 PLATFORMS: list[Platform] = [
     Platform.BINARY_SENSOR,
@@ -133,7 +139,8 @@ def _manager(hass: HomeAssistant) -> TtsSonerManager:
 
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Registrer handlingene tts_soner.say og tts_soner.varsle."""
+    """Registrer handlingene og websocket-kommandoene til siden."""
+    async_setup_websocket(hass)
 
     async def _say(call: ServiceCall) -> ServiceResponse:
         return await _manager(hass).async_say(
@@ -217,6 +224,8 @@ async def async_setup_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> 
     entry.runtime_data = TtsSonerManager(hass, entry)
     await entry.runtime_data.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
+    integrasjon = await async_get_integration(hass, DOMAIN)
+    await async_setup_panel(hass, str(integrasjon.version))
     entry.async_on_unload(entry.add_update_listener(_last_pa_nytt))
     return True
 
@@ -227,7 +236,9 @@ async def _last_pa_nytt(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> bool:
-    return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    if lastet_ut := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+        async_fjern_panel_hvis_ubrukt(hass)
+    return lastet_ut
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None:

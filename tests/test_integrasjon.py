@@ -80,11 +80,12 @@ def push_kall(hass: HomeAssistant) -> dict[str, list[ServiceCall]]:
 async def _sett_opp(hass: HomeAssistant, freezer: FrozenDateTimeFactory,
                     klokke: str, **endre):
     await hass.config.async_set_time_zone("Europe/Oslo")
-    freezer.move_to(
-        datetime.fromisoformat(f"2026-12-08T{klokke}").replace(
-            tzinfo=dt_util.get_time_zone("Europe/Oslo")
+    if klokke:
+        freezer.move_to(
+            datetime.fromisoformat(f"2026-12-08T{klokke}").replace(
+                tzinfo=dt_util.get_time_zone("Europe/Oslo")
+            )
         )
-    )
     for e in ["kjokken", "stue", "soverom", "gjesterom", "respeaker", "verksted"]:
         hass.states.async_set(f"media_player.{e}", "idle", {"friendly_name": e.title()})
     hass.states.async_set("binary_sensor.sover", "off")
@@ -564,3 +565,68 @@ async def test_sovn_modus_alle(hass, freezer, chime_kall):
     hass.states.async_set("binary_sensor.sarah", "off")
     await hass.async_block_till_done()
     assert (await _si(hass, "Hei"))["status"] == "spilt"
+
+
+# --- v0.5: egen side i menyen -----------------------------------------------------
+
+
+async def test_side_info_logg_og_lagre(hass, freezer, chime_kall, push_kall, hass_ws_client):
+    _mobiler(hass)
+    # Ekte klokke her: innloggingen til websocket sjekker tiden.
+    entry = await _sett_opp(hass, freezer, None)
+    await _varsle(hass, "Røyk", prioritet="alarm")
+    await _varsle(hass, "Post")
+    klient = await hass_ws_client(hass)
+
+    await klient.send_json_auto_id({"type": "tts_soner/info"})
+    info = (await klient.receive_json())["result"]["entry"]
+    assert info["entities"]["baby_sover"] == "switch.tts_soner_baby_sover"
+    assert info["values"]["felles"] == OPPSETT["felles"]
+    assert {s["name"] for s in info["sections"]} == {"sovn", "alarm", "lyd", "logg"}
+    alarm = next(s for s in info["sections"] if s["name"] == "alarm")
+    modus = next(f for f in alarm["fields"] if f["key"] == "alarm_modus")
+    assert modus["type"] == "select" and modus["labels"]["regler"].startswith("Etter")
+    assert {m["id"]: m["os"] for m in info["recipients"]}[SARAH] == "ios"
+    assert any(h["entity_id"] == VERKSTED for h in info["speakers"])
+
+    await klient.send_json_auto_id({"type": "tts_soner/logg", "prioritet": ["alarm"]})
+    logg = (await klient.receive_json())["result"]["varsler"]
+    assert [v["melding"] for v in logg] == ["Røyk"]
+
+    # Ugyldig: samme høyttaler i to roller.
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {
+        "babyrom": ["media_player.kjokken"]}})
+    svar = await klient.receive_json()
+    assert not svar["success"] and "én rolle" in svar["error"]["message"]
+
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {
+        "gjesterom": [], "alarm_modus": "regler", "logg_dager": "30",
+        "mottakere": ["notify.mobile_app_kv"], "voice": ""}})
+    svar = await klient.receive_json()
+    assert svar["success"], svar
+    await hass.async_block_till_done()
+    assert entry.options["alarm_modus"] == "regler"
+    assert entry.options["logg_dager"] == 30
+    assert entry.options["mottakere"] == [KV]
+    assert "voice" not in entry.options
+    assert hass.states.get("switch.tts_soner_hoyttaler_gjesterom") is None
+
+
+async def test_siden_registreres_i_menyen(hass, freezer, chime_kall):
+    from unittest.mock import AsyncMock, patch
+
+    from custom_components.tts_soner import panel
+
+    hass.config.components.add("frontend")
+    hass.http = AsyncMock()
+    with (
+        patch.object(panel.panel_custom, "async_register_panel", AsyncMock()) as registrer,
+        patch.object(panel.frontend, "async_remove_panel") as fjern,
+    ):
+        entry = await _sett_opp(hass, freezer, "10:00:00")
+        kwargs = registrer.call_args.kwargs
+        assert kwargs["frontend_url_path"] == "varsling"
+        assert kwargs["sidebar_title"] == "Varsling"
+        assert kwargs["module_url"].startswith("/tts_soner_static/tts-soner-panel.js?v=")
+        assert await hass.config_entries.async_unload(entry.entry_id)
+        fjern.assert_called_once()

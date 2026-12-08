@@ -2,6 +2,17 @@
 
 Alt-i-ett varsling: push til Android og iPhone (med bilde og knapper), høyttalere etter regler for babysøvn, gjester og natt, alarmer som må kvitteres, og en varsellogg du kan filtrere. Avspilling via [Chime TTS](https://github.com/nimroddolev/chime_tts).
 
+## Egen side i menyen: «Varsling»
+
+Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har fire faner:
+
+- **Oversikt**: aktiv alarm med *Stille* og *Kvitter*, modus og brytere (Høyttalervarsler, Baby sover, Gjester, Testmodus), hvilke høyttalere som får en melding akkurat nå og hvorfor ikke, volum, tider, nattkø og et skjema for å sende et varsel.
+- **Høyttalere**: velg rolle for hver høyttaler fra en liste gruppert på rom, og hvilken som er test- og alarmhøyttaler.
+- **Varsler**: loggen med filter på info, advarsel og alarm, periode og søk. Trykk på et varsel for detaljer og hvem som trykket på knapper.
+- **Innstillinger**: push-mottakere (med Android/iPhone og testknapp), søvnsensorer, alarm, lyd og stemme, og hvor lenge loggen beholdes.
+
+Alt som lagres her, er det samme som under *Konfigurer* på integrasjonen.
+
 ## `tts_soner.varsle` – alt i ett
 
 ```yaml

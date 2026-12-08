@@ -1,7 +1,15 @@
 {
   "domain": "tts_soner",
   "name": "TTS-soner",
-  "codeowners": ["@Fervere"],
+  "after_dependencies": [
+    "frontend",
+    "http",
+    "panel_custom",
+    "websocket_api"
+  ],
+  "codeowners": [
+    "@Fervere"
+  ],
   "config_flow": true,
   "documentation": "https://github.com/Fervere/ha-tts-soner",
   "integration_type": "service",
@@ -9,5 +17,5 @@
   "issue_tracker": "https://github.com/Fervere/ha-tts-soner/issues",
   "requirements": [],
   "single_config_entry": true,
-  "version": "0.4.0"
+  "version": "0.5.0"
 }
