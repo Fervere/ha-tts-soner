@@ -115,6 +115,7 @@ class TtsSonerPanel extends HTMLElement {
     this._bareValgte = false;
     this._send = { melding: "", prioritet: "info", tts: true, push: false, kvittering: false };
     this._apen = new Set();
+    this._entSok = {};
     this._melding = null;
   }
 
@@ -361,8 +362,20 @@ class TtsSonerPanel extends HTMLElement {
         this._angreSeksjon(d.seksjon);
         break;
       case "fjern-entitet": {
-        const liste = [...this._verdi(d.key)].filter((e) => e !== d.entity);
-        this._utkast[d.key] = liste;
+        const verdi = this._verdi(d.key);
+        this._utkast[d.key] = Array.isArray(verdi) ? verdi.filter((e) => e !== d.entity) : "";
+        this._planlegg(true);
+        break;
+      }
+      case "velg-entitet": {
+        if (this._finnFelt(d.key)?.type === "entity") {
+          this._utkast[d.key] = d.entity;
+        } else {
+          const liste = [...(this._verdi(d.key) || [])];
+          if (!liste.includes(d.entity)) liste.push(d.entity);
+          this._utkast[d.key] = liste;
+        }
+        this._entSok[d.key] = "";
         this._planlegg(true);
         break;
       }
@@ -436,15 +449,6 @@ class TtsSonerPanel extends HTMLElement {
         this._utkast[d.key] = el.type === "checkbox" ? el.checked : el.value;
         this._planlegg(true);
         break;
-      case "legg-til-entitet":
-        if (el.value) {
-          const liste = [...(this._verdi(d.key) || [])];
-          if (!liste.includes(el.value)) liste.push(el.value);
-          this._utkast[d.key] = liste;
-          el.value = "";
-          this._planlegg(true);
-        }
-        break;
       case "send":
         this._send[d.key] = el.type === "checkbox" ? el.checked : el.value;
         break;
@@ -465,6 +469,9 @@ class TtsSonerPanel extends HTMLElement {
         this._filter.sok = el.value.trim();
         this._hentLogg();
       }, 350);
+    } else if (d.input === "entitet-sok") {
+      this._entSok[d.key] = el.value;
+      this._planlegg(true);
     } else if (d.input === "send") {
       this._send[d.key] = el.value;
     } else if (d.input === "volum-vis") {
@@ -510,6 +517,11 @@ class TtsSonerPanel extends HTMLElement {
     endringer.testhoyttaler = r.test || "";
     endringer.alarm_liste = [...r.alarm];
     if (await this._lagre(endringer, "Høyttalerne er lagret")) this._rollerEndret = false;
+  }
+
+  _finnFelt(nokkel) {
+    for (const s of this._info?.sections || []) for (const f of s.fields) if (f.key === nokkel) return f;
+    return null;
   }
 
   _seksjonNokler(navn) {
@@ -932,31 +944,74 @@ class TtsSonerPanel extends HTMLElement {
     return `<div class="felt ${endret}"><label>${esc(f.label)}</label>${kontroll}${hjelp}</div>`;
   }
 
-  _entitetVelger(f, v) {
+  _entitetNavn(id) {
+    return this._hass.states[id]?.attributes?.friendly_name || id;
+  }
+
+  _entitetRom(id) {
+    const h = this._hass;
+    const e = h.entities?.[id];
+    const omrade = e?.area_id || (e?.device_id && h.devices?.[e.device_id]?.area_id);
+    return omrade ? h.areas?.[omrade]?.name || "" : "";
+  }
+
+  _entitetTilstand(id) {
+    const st = this._hass.states[id];
+    if (!st) return "finnes ikke";
+    const enhet = st.attributes?.unit_of_measurement;
+    const tekst = { on: "på", off: "av", unavailable: "utilgjengelig", unknown: "ukjent" }[st.state] ?? st.state;
+    return enhet ? `${tekst} ${enhet}` : tekst;
+  }
+
+  _sokEntiteter(f, sok, utenom) {
     const domener = f.domain || [];
-    const navn = (id) => this._hass.states[id]?.attributes?.friendly_name || id;
-    const kandidater = Object.keys(this._hass.states)
-      .filter((id) => !domener.length || domener.includes(id.split(".")[0]))
-      .sort((a, b) => navn(a).localeCompare(navn(b), "nb"));
-    if (f.type === "entity") {
-      return `<select data-change="felt" data-key="${f.key}"><option value="">–</option>${kandidater
-        .map((id) => `<option value="${esc(id)}" ${id === v ? "selected" : ""}>${esc(navn(id))}</option>`)
-        .join("")}</select>`;
+    const ord = sok.toLowerCase().split(/\s+/).filter(Boolean);
+    const treff = [];
+    for (const id of Object.keys(this._hass.states)) {
+      if (domener.length && !domener.includes(id.split(".")[0])) continue;
+      if (utenom.includes(id)) continue;
+      const navn = this._entitetNavn(id);
+      const rom = this._entitetRom(id);
+      const tekst = `${navn} ${id} ${rom}`.toLowerCase();
+      if (!ord.every((o) => tekst.includes(o))) continue;
+      // Navn som starter med søket kommer først.
+      const forst = navn.toLowerCase().startsWith(ord[0] || "") ? 0 : 1;
+      treff.push({ id, navn, rom, forst });
     }
-    const valgte = v || [];
+    treff.sort((a, b) => a.forst - b.forst || a.navn.localeCompare(b.navn, "nb"));
+    return treff;
+  }
+
+  _entitetVelger(f, v) {
+    const valgte = f.type === "entity" ? (v ? [v] : []) : v || [];
     const chips = valgte
       .map((id) => {
-        const st = this._hass.states[id];
-        const pa = st?.state === "on" ? " · på" : "";
-        return `<span class="chip">${esc(navn(id))}${pa}<button class="ikon-knapp liten-knapp" data-action="fjern-entitet" data-key="${f.key}" data-entity="${esc(id)}" title="Fjern"><ha-icon icon="mdi:close"></ha-icon></button></span>`;
+        const rom = this._entitetRom(id);
+        return `<span class="chip valgt-entitet" title="${esc(id)}"><span><b>${esc(this._entitetNavn(id))}</b>
+          <small>${esc([rom, this._entitetTilstand(id)].filter(Boolean).join(" · "))}</small></span>
+          <button class="ikon-knapp liten-knapp" data-action="fjern-entitet" data-key="${f.key}" data-entity="${esc(id)}" title="Fjern"><ha-icon icon="mdi:close"></ha-icon></button></span>`;
       })
       .join("");
-    const valg = kandidater
-      .filter((id) => !valgte.includes(id))
-      .map((id) => `<option value="${esc(id)}">${esc(navn(id))} (${esc(id)})</option>`)
-      .join("");
+    const sok = this._entSok?.[f.key] || "";
+    let resultat = "";
+    if (sok.trim()) {
+      const treff = this._sokEntiteter(f, sok, valgte);
+      const vis = treff.slice(0, 25);
+      resultat = `<ul class="entitet-treff">${
+        vis
+          .map(
+            (t) => `<li data-action="velg-entitet" data-key="${f.key}" data-entity="${esc(t.id)}">
+              <div><b>${esc(t.navn)}</b><div class="dempet liten">${esc(t.id)}${t.rom ? ` · ${esc(t.rom)}` : ""}</div></div>
+              <span class="dempet liten">${esc(this._entitetTilstand(t.id))}</span></li>`,
+          )
+          .join("") || `<li class="dempet tom">Ingen treff på «${esc(sok)}»</li>`
+      }${treff.length > vis.length ? `<li class="dempet tom">${treff.length - vis.length} til – skriv mer for å snevre inn</li>` : ""}</ul>`;
+    }
+    const plassholder = f.type === "entity" && valgte.length ? "Søk for å bytte …" : "Søk etter navn, rom eller id …";
     return `<div class="chips">${chips || `<span class="dempet liten">Ingen valgt</span>`}</div>
-      <select data-change="legg-til-entitet" data-key="${f.key}"><option value="">Legg til …</option>${valg}</select>`;
+      <div class="entitet-sok"><ha-icon icon="mdi:magnify"></ha-icon>
+        <input type="search" placeholder="${plassholder}" value="${esc(sok)}" data-input="entitet-sok" data-key="${f.key}" autocomplete="off"></div>
+      ${resultat}`;
   }
 }
 
@@ -1157,6 +1212,20 @@ textarea { width: 100%; resize: vertical; }
 .felt.endret > label::after { content: " • endret"; color: var(--primary-color); font-weight: 400; font-size: 12px; }
 .felt select, .felt input[type=text] { max-width: 420px; }
 .tall { display: flex; align-items: center; gap: 6px; }
+.entitet-sok { position: relative; display: flex; align-items: center; max-width: 520px; }
+.entitet-sok ha-icon { position: absolute; left: 10px; --mdc-icon-size: 18px; color: var(--ts-dempet); pointer-events: none; }
+.entitet-sok input { width: 100%; padding-left: 34px; }
+.entitet-treff {
+  list-style: none; margin: 4px 0 0; padding: 4px; max-width: 520px; max-height: 320px; overflow-y: auto;
+  border: 1px solid var(--ts-linje); border-radius: 8px; background: var(--ts-kort);
+}
+.entitet-treff li { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 7px 8px; border-radius: 6px; cursor: pointer; }
+.entitet-treff li:hover { background: color-mix(in srgb, var(--primary-color) 10%, transparent); }
+.entitet-treff li.tom { cursor: default; }
+.entitet-treff li.tom:hover { background: none; }
+.chip.valgt-entitet { padding: 4px 6px 4px 10px; }
+.chip.valgt-entitet > span { display: flex; flex-direction: column; line-height: 1.25; }
+.chip.valgt-entitet small { font-size: 11px; color: var(--ts-dempet); }
 .tall input { width: 110px; }
 .seksjon-lagre { display: flex; justify-content: flex-end; gap: 8px; margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--ts-linje); }
 .toast {
