@@ -617,8 +617,19 @@ class TtsSonerPanel extends HTMLElement {
 
   // ------------------------------------------------------------ fane: oversikt
 
+  _komIGang() {
+    const v = this._info.values;
+    const valgt = ["felles", "babyrom", "gjesterom", "ekstra"].some((k) => (v[k] || []).length);
+    const mottakere = (v.mottakere || []).length;
+    if (valgt && mottakere) return "";
+    const steg = [];
+    if (!valgt) steg.push(`<li><span><b>Velg høyttalere</b> og gi dem en rolle.</span><button class="knapp primar" data-action="fane" data-view="hoyttalere"><ha-icon icon="mdi:speaker-multiple"></ha-icon>Høyttalere</button></li>`);
+    if (!mottakere) steg.push(`<li><span><b>Velg hvem som får push</b> på mobilen.</span><button class="knapp" data-action="fane" data-view="innstillinger"><ha-icon icon="mdi:cellphone-message"></ha-icon>Innstillinger</button></li>`);
+    return `<section class="kort kom-i-gang"><header><ha-icon icon="mdi:rocket-launch-outline"></ha-icon><h2>Kom i gang</h2></header><ol>${steg.join("")}</ol></section>`;
+  }
+
   _oversikt() {
-    return [this._alarmKort(), this._naKort(), this._hoyttalereNaKort(), this._volumKort(), this._tidKort(), this._nattkoKort(), this._sendKort()]
+    return [this._komIGang(), this._alarmKort(), this._naKort(), this._hoyttalereNaKort(), this._volumKort(), this._tidKort(), this._nattkoKort(), this._sendKort()]
       .filter(Boolean)
       .join("");
   }
@@ -1033,6 +1044,11 @@ h2 { font-size: 16px; font-weight: 500; margin: 0; }
 .kort.alarm { border-color: color-mix(in srgb, var(--ts-bad) 55%, transparent); background: color-mix(in srgb, var(--ts-bad) 9%, var(--ts-kort)); }
 .kort.alarm header > ha-icon { color: var(--ts-bad); }
 .kort.feil { color: var(--ts-bad); }
+.kom-i-gang { border-color: var(--primary-color); }
+.kom-i-gang ol { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
+.kom-i-gang li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.kom-i-gang li b { margin-right: 2px; }
+.kom-i-gang li .knapp { margin-left: auto; }
 .laster { padding: 40px; text-align: center; color: var(--ts-dempet); }
 .mellom { flex: 1; }
 .stor { font-size: 18px; font-weight: 500; }

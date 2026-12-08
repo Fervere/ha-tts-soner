@@ -330,29 +330,20 @@ async def test_varsle_info_med_tts_nar_du_sover(hass, freezer, chime_kall, push_
 # --- Oppsett --------------------------------------------------------------------
 
 
-async def test_oppsett_via_skjema(hass, push_kall):
-    for e in ["kjokken", "soverom"]:
-        hass.states.async_set(f"media_player.{e}", "idle")
+async def test_oppsett_er_ett_klikk(hass, freezer, chime_kall):
     res = await hass.config_entries.flow.async_init(DOMAIN, context={"source": "user"})
     assert res["type"] is FlowResultType.FORM and res["step_id"] == "user"
-
-    res = await hass.config_entries.flow.async_configure(
-        res["flow_id"], {"felles": ["media_player.soverom"], "babyrom": ["media_player.soverom"]}
-    )
-    assert res["errors"] == {"base": "duplikat"}
-
-    res = await hass.config_entries.flow.async_configure(
-        res["flow_id"], {"felles": ["media_player.kjokken"], "babyrom": ["media_player.soverom"]}
-    )
-    assert res["step_id"] == "push"
-    res = await hass.config_entries.flow.async_configure(
-        res["flow_id"], {"mottakere": ["notify.mobile_app_kv"]}
-    )
-    assert res["step_id"] == "lyd"
     res = await hass.config_entries.flow.async_configure(res["flow_id"], {})
     assert res["type"] is FlowResultType.CREATE_ENTRY
-    assert res["options"]["mottakere"] == [KV]
-    assert res["options"]["chime_info"] == "bright"
+    assert res["options"] == {}
+    await hass.async_block_till_done()
+    # Uten høyttalere: alt er på plass og ingenting spilles.
+    assert hass.states.get("sensor.tts_soner_aktive_hoyttalere").state == "0"
+    svar = await hass.services.async_call(
+        DOMAIN, "varsle", {"message": "Hei", "varsle_tts": True},
+        blocking=True, return_response=True,
+    )
+    assert svar["push"] == []
 
 
 async def test_endre_oppsett_via_meny(hass, freezer, chime_kall, push_kall):

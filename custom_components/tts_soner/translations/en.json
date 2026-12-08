@@ -2,59 +2,9 @@
   "config": {
     "step": {
       "user": {
-        "title": "TTS-soner – speakers and sleep",
-        "description": "Choose a role for each speaker. Times, volume and switches are on the 'TTS-soner' device afterwards.",
-        "data": {
-          "felles": "Common",
-          "babyrom": "Nursery",
-          "gjesterom": "Guest room",
-          "ekstra": "Extra (gets every message)",
-          "testhoyttaler": "Test speaker",
-          "sovn_sensorer": "Sleep sensors (night queue)",
-          "sovn_modus": "Night queue when"
-        },
-        "data_description": {
-          "felles": "Always play, at night with night volume.",
-          "babyrom": "Only between 'Babyrom fra' and 'Babyrom til', and never while 'Baby sover' is on.",
-          "gjesterom": "Only between 'Dagtid fra' and 'Dagtid til', and never while 'Gjester' is on.",
-          "ekstra": "E.g. the workshop: gets every message right away, regardless of time and sleep.",
-          "testhoyttaler": "The only zone speaker while 'Testmodus' is on.",
-          "sovn_sensorer": "E.g. sleep mode on each watch. Info and warnings wait in the night queue."
-        }
-      },
-      "push": {
-        "title": "TTS-soner – push",
-        "description": "Who gets push? Android and iPhone are detected automatically.",
-        "data": {
-          "mottakere": "Recipients"
-        },
-        "data_description": {
-          "mottakere": "notify actions, e.g. mobile_app_phone."
-        }
-      },
-      "lyd": {
-        "title": "TTS-soner – sound and voice",
-        "data": {
-          "tts_platform": "TTS platform",
-          "language": "Language",
-          "voice": "Voice",
-          "tts_pitch": "Pitch (semitones)",
-          "chime_info": "Chime before info",
-          "chime_advarsel": "Chime before warning",
-          "chime_alarm": "Chime before alarm",
-          "chime_alarm_slutt": "Chime after alarm"
-        },
-        "data_description": {
-          "tts_platform": "Same as tts_platform in chime_tts.say.",
-          "language": "Optional, e.g. en.",
-          "voice": "Optional, e.g. en-GB-SoniaNeural.",
-          "chime_info": "A Chime TTS chime or chime set, or a file path."
-        }
+        "title": "TTS-soner",
+        "description": "Press Submit to add TTS-soner. Then open the 'Varsling' page in the sidebar to choose speakers, push recipients, sleep sensors and everything else."
       }
-    },
-    "error": {
-      "ingen_hoyttalere": "Pick at least one speaker.",
-      "duplikat": "A speaker can only have one role."
     },
     "abort": {
       "single_instance_allowed": "Already configured."

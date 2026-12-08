@@ -2,59 +2,9 @@
   "config": {
     "step": {
       "user": {
-        "title": "TTS-soner – høyttalere og søvn",
-        "description": "Velg rolle for hver høyttaler. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner».",
-        "data": {
-          "felles": "Felles",
-          "babyrom": "Babyrom",
-          "gjesterom": "Gjesterom",
-          "ekstra": "Ekstra (får alle meldinger)",
-          "testhoyttaler": "Testhøyttaler",
-          "sovn_sensorer": "Søvnsensorer (nattkø)",
-          "sovn_modus": "Nattkø når"
-        },
-        "data_description": {
-          "felles": "Spiller alltid, om natta med nattvolum.",
-          "babyrom": "Spiller bare mellom «Babyrom fra» og «Babyrom til», og aldri mens «Baby sover» er på.",
-          "gjesterom": "Spiller bare mellom «Dagtid fra» og «Dagtid til», og aldri mens «Gjester» er på.",
-          "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, uansett tid og søvn.",
-          "testhoyttaler": "Eneste sonehøyttaler som spiller når «Testmodus» er på.",
-          "sovn_sensorer": "For eksempel søvnmodus på hver klokke. Info og advarsler venter i nattkøen."
-        }
-      },
-      "push": {
-        "title": "TTS-soner – push",
-        "description": "Hvem får push på mobilen? Android og iPhone finnes automatisk. Hver mottaker får en egen bryter.",
-        "data": {
-          "mottakere": "Mottakere"
-        },
-        "data_description": {
-          "mottakere": "notify-handlinger, f.eks. mobile_app_kjell_vegar_mobil."
-        }
-      },
-      "lyd": {
-        "title": "TTS-soner – lyd og stemme",
-        "data": {
-          "tts_platform": "TTS-plattform",
-          "language": "Språk",
-          "voice": "Stemme",
-          "tts_pitch": "Tonehøyde (halvtoner)",
-          "chime_info": "Lyd før info",
-          "chime_advarsel": "Lyd før advarsel",
-          "chime_alarm": "Lyd før alarm",
-          "chime_alarm_slutt": "Lyd etter alarm"
-        },
-        "data_description": {
-          "tts_platform": "Samme verdi som tts_platform i chime_tts.say.",
-          "language": "Valgfritt, f.eks. nb.",
-          "voice": "Valgfritt, f.eks. nb-NO-PernilleNeural for Edge TTS.",
-          "chime_info": "Navn på en Chime TTS-lyd eller lydsamling, eller sti til egen fil."
-        }
+        "title": "TTS-soner",
+        "description": "Trykk Send for å legge til TTS-soner. Etterpå finner du siden «Varsling» i sidemenyen. Der velger du høyttalere, push-mottakere, søvnsensorer og alt annet."
       }
-    },
-    "error": {
-      "ingen_hoyttalere": "Velg minst én høyttaler.",
-      "duplikat": "En høyttaler kan bare ha én rolle."
     },
     "abort": {
       "single_instance_allowed": "TTS-soner er allerede satt opp."

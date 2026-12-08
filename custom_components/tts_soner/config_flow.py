@@ -226,47 +226,16 @@ def _med_gamle_sovn(oppsett: dict[str, Any]) -> dict[str, Any]:
 
 
 class TtsSonerConfigFlow(ConfigFlow, domain=DOMAIN):
-    """Førstegangsoppsett: høyttalere, så push, så lyd."""
+    """Førstegangsoppsett: ett klikk. Resten gjøres på siden «Varsling»."""
 
     VERSION = 1
-
-    def __init__(self) -> None:
-        self._svar: dict[str, Any] = {}
 
     async def async_step_user(
         self, user_input: dict[str, Any] | None = None
     ) -> ConfigFlowResult:
-        feil: dict[str, str] = {}
         if user_input is not None:
-            feil = _valider_hoyttalere(user_input)
-            if not feil:
-                self._svar.update(user_input)
-                return await self.async_step_push()
-        return self.async_show_form(
-            step_id="user",
-            data_schema=self.add_suggested_values_to_schema(
-                HOYTTALER_SKJEMA, user_input or {}
-            ),
-            errors=feil,
-        )
-
-    async def async_step_push(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if user_input is not None:
-            self._svar.update(_rens_mottakere(user_input))
-            return await self.async_step_lyd()
-        return self.async_show_form(
-            step_id="push", data_schema=push_skjema(self.hass, [])
-        )
-
-    async def async_step_lyd(
-        self, user_input: dict[str, Any] | None = None
-    ) -> ConfigFlowResult:
-        if user_input is not None:
-            self._svar.update(user_input)
-            return self.async_create_entry(title=NAVN, data={}, options=self._svar)
-        return self.async_show_form(step_id="lyd", data_schema=LYD_SKJEMA)
+            return self.async_create_entry(title=NAVN, data={}, options={})
+        return self.async_show_form(step_id="user", data_schema=vol.Schema({}))
 
     @staticmethod
     @callback

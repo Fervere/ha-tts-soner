@@ -155,7 +155,8 @@ response_variable: logg
 1. Chime TTS må være installert.
 2. Legg til repoet i HACS (knappen over, eller Egendefinerte repositorier → `https://github.com/Fervere/ha-tts-soner`, kategori Integration).
 3. Installer **TTS-soner** og start Home Assistant på nytt.
-4. Innstillinger → Enheter og tjenester → Legg til integrasjon → **TTS-soner**.
+4. Innstillinger → Enheter og tjenester → Legg til integrasjon → **TTS-soner**, og trykk Send.
+5. Åpne **Varsling** i sidemenyen og velg høyttalere og push-mottakere. Kortet «Kom i gang» viser hva som mangler.
 
 ## Utvikling
 
