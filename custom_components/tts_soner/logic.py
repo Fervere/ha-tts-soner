@@ -13,6 +13,7 @@ from datetime import time
 ROLLE_FELLES = "felles"
 ROLLE_BABY = "baby"
 ROLLE_GJEST = "gjest"
+ROLLE_EKSTRA = "ekstra"
 ROLLE_TEST = "test"
 
 PRIORITET_INFO = "info"
@@ -35,10 +36,11 @@ class Hoyttalere:
     felles: list[str] = field(default_factory=list)
     babyrom: list[str] = field(default_factory=list)
     gjesterom: list[str] = field(default_factory=list)
+    ekstra: list[str] = field(default_factory=list)
     testhoyttaler: str | None = None
 
-    def alle(self) -> list[tuple[str, str]]:
-        """Alle høyttalere med rolle, i fast rekkefølge, uten duplikater."""
+    def soner(self) -> list[tuple[str, str]]:
+        """Høyttalerne som følger sonereglene, i fast rekkefølge, uten duplikater."""
         sett: set[str] = set()
         ut: list[tuple[str, str]] = []
         for rolle, liste in (
@@ -52,6 +54,13 @@ class Hoyttalere:
                     ut.append((entity_id, rolle))
         return ut
 
+    def alle(self) -> list[tuple[str, str]]:
+        """Sonehøyttalere pluss ekstra-høyttalere."""
+        ut = self.soner()
+        sett = {e for e, _ in ut}
+        ut += [(e, ROLLE_EKSTRA) for e in self.ekstra if e not in sett]
+        return ut
+
 
 @dataclass
 class Tilstand:
@@ -62,9 +71,14 @@ class Tilstand:
     gjester: bool = False
     testmodus: bool = False
     avslatt: set[str] = field(default_factory=set)
-    volum: float = 40
-    volum_baby: float = 25
+    # Volum per rolle (prosent)
+    volum_felles: float = 40
+    volum_babyrom: float = 30
+    volum_gjesterom: float = 40
+    volum_ekstra: float = 80
+    # Tak i spesielle situasjoner, og faste volum for alarm og test
     volum_natt: float = 25
+    volum_baby_sover: float = 25
     volum_alarm: float = 90
     volum_test: float = 20
     baby_fra: time = time(7, 0)
@@ -73,23 +87,35 @@ class Tilstand:
     dag_til: time = time(21, 0)
     nattko_senest: time = time(12, 0)
 
+    def rollevolum(self, rolle: str) -> float:
+        return {
+            ROLLE_FELLES: self.volum_felles,
+            ROLLE_BABY: self.volum_babyrom,
+            ROLLE_GJEST: self.volum_gjesterom,
+            ROLLE_EKSTRA: self.volum_ekstra,
+        }.get(rolle, self.volum_felles)
+
 
 @dataclass
 class Detalj:
-    """Hvorfor en høyttaler spiller eller ikke."""
+    """Hvorfor en høyttaler spiller eller ikke, og hvor høyt."""
 
     entity_id: str
     rolle: str
     spiller: bool
     grunn: str
+    volum: float | None = None
 
     def som_dict(self) -> dict[str, object]:
-        return {
+        ut: dict[str, object] = {
             "entity_id": self.entity_id,
             "rolle": self.rolle,
             "spiller": self.spiller,
             "grunn": self.grunn,
         }
+        if self.volum is not None:
+            ut["volum"] = round(self.volum)
+        return ut
 
 
 @dataclass
@@ -97,15 +123,28 @@ class Plan:
     """Resultatet: hvor og hvor høyt det skal spilles."""
 
     maal: list[str]
-    volum: float
+    volumer: dict[str, float]
     modus: str
     detaljer: list[Detalj]
     grunn: str | None = None
 
     @property
-    def volum_niva(self) -> float:
-        """Volum som 0–1, slik Chime TTS vil ha det."""
-        return round(max(0.0, min(100.0, self.volum)) / 100, 2)
+    def volum(self) -> float:
+        """Høyeste volum i planen (til visning)."""
+        return max(self.volumer.values(), default=0.0)
+
+    def volum_niva(self) -> float | dict[str, float]:
+        """Volum som 0–1 slik Chime TTS vil ha det: ett tall hvis alle er like,
+        ellers ett per høyttaler."""
+        nivaer = {
+            e: round(max(0.0, min(100.0, v)) / 100, 2)
+            for e, v in self.volumer.items()
+            if e in self.maal
+        }
+        unike = set(nivaer.values())
+        if len(unike) <= 1:
+            return next(iter(unike), 0.0)
+        return nivaer
 
 
 def i_tidsrom(na: time, fra: time, til: time) -> bool:
@@ -127,72 +166,111 @@ def lag_plan(
     na: time,
     prioritet: str = PRIORITET_INFO,
     tilgjengelig: Callable[[str], bool] = lambda _: True,
+    soner: bool = True,
+    ekstra: bool = True,
 ) -> Plan:
-    """Regn ut hvilke høyttalere som skal spille, og med hvilket volum."""
+    """Regn ut hvilke høyttalere som skal spille, og med hvilket volum.
+
+    `soner` styrer felles/babyrom/gjesterom, `ekstra` styrer ekstra-høyttalerne
+    (som får alle meldinger med en gang, uansett søvn og tid).
+    """
     er_alarm = prioritet == PRIORITET_ALARM
     dagtid = i_tidsrom(na, tilstand.dag_fra, tilstand.dag_til)
     babytid = i_tidsrom(na, tilstand.baby_fra, tilstand.baby_til)
     detaljer: list[Detalj] = []
-
-    # Testmodus: bare testhøyttaleren, lavt volum.
-    if tilstand.testmodus and not er_alarm:
-        test = hoyttalere.testhoyttaler
-        for entity_id, rolle in hoyttalere.alle():
-            if entity_id != test:
-                detaljer.append(Detalj(entity_id, rolle, False, "testmodus"))
-        if not test:
-            return Plan([], tilstand.volum_test, MODUS_TEST, detaljer,
-                        "Testmodus er på, men ingen testhøyttaler er valgt")
-        if not tilgjengelig(test):
-            detaljer.insert(0, Detalj(test, ROLLE_TEST, False, "utilgjengelig"))
-            return Plan([], tilstand.volum_test, MODUS_TEST, detaljer,
-                        "Testhøyttaleren er utilgjengelig")
-        detaljer.insert(0, Detalj(test, ROLLE_TEST, True, "testmodus"))
-        return Plan([test], tilstand.volum_test, MODUS_TEST, detaljer)
-
-    if not tilstand.varsler_pa and not er_alarm:
-        detaljer = [
-            Detalj(e, r, False, "høyttalervarsler er av")
-            for e, r in hoyttalere.alle()
-        ]
-        return Plan([], tilstand.volum, MODUS_AV, detaljer,
-                    "Høyttalervarsler er av")
-
     maal: list[str] = []
-    for entity_id, rolle in hoyttalere.alle():
-        grunn: str | None = None
-        if not tilgjengelig(entity_id):
-            grunn = "utilgjengelig"
-        elif er_alarm:
-            grunn = None  # Alarm går ut overalt der høyttaleren svarer.
-        elif entity_id in tilstand.avslatt:
-            grunn = "slått av"
-        elif rolle == ROLLE_BABY and tilstand.baby_sover:
-            grunn = "baby sover"
-        elif rolle == ROLLE_BABY and not babytid:
-            grunn = (f"utenfor babytid "
-                     f"({_hhmm(tilstand.baby_fra)}–{_hhmm(tilstand.baby_til)})")
-        elif rolle == ROLLE_GJEST and tilstand.gjester:
-            grunn = "gjester på besøk"
-        elif rolle == ROLLE_GJEST and not dagtid:
-            grunn = (f"utenfor dagtid "
-                     f"({_hhmm(tilstand.dag_fra)}–{_hhmm(tilstand.dag_til)})")
-
-        if grunn is None:
-            maal.append(entity_id)
-            detaljer.append(Detalj(entity_id, rolle, True,
-                                   "alarm" if er_alarm else "ok"))
-        else:
-            detaljer.append(Detalj(entity_id, rolle, False, grunn))
+    volumer: dict[str, float] = {}
 
     if er_alarm:
-        volum, modus = tilstand.volum_alarm, MODUS_ALARM
+        modus = MODUS_ALARM
+    elif tilstand.testmodus:
+        modus = MODUS_TEST
+    elif not tilstand.varsler_pa:
+        modus = MODUS_AV
     elif not dagtid:
-        volum, modus = tilstand.volum_natt, MODUS_NATT
+        modus = MODUS_NATT
     elif tilstand.baby_sover:
-        volum, modus = tilstand.volum_baby, MODUS_BABY
+        modus = MODUS_BABY
     else:
-        volum, modus = tilstand.volum, MODUS_NORMAL
+        modus = MODUS_NORMAL
 
-    grunn_tom = None if maal else "Ingen høyttalere er aktive nå"
-    return Plan(maal, volum, modus, detaljer, grunn_tom)
+    def _spill(entity_id: str, rolle: str, volum: float, grunn: str) -> None:
+        if entity_id in volumer:
+            return
+        maal.append(entity_id)
+        volumer[entity_id] = volum
+        detaljer.append(Detalj(entity_id, rolle, True, grunn, volum))
+
+    def _ikke(entity_id: str, rolle: str, grunn: str) -> None:
+        detaljer.append(Detalj(entity_id, rolle, False, grunn))
+
+    # --- Sonehøyttalere -------------------------------------------------------
+    if soner and tilstand.testmodus and not er_alarm:
+        test = hoyttalere.testhoyttaler
+        if test and tilgjengelig(test):
+            _spill(test, ROLLE_TEST, tilstand.volum_test, "testmodus")
+        elif test:
+            _ikke(test, ROLLE_TEST, "utilgjengelig")
+        for entity_id, rolle in hoyttalere.soner():
+            if entity_id != test:
+                _ikke(entity_id, rolle, "testmodus")
+    elif soner:
+        for entity_id, rolle in hoyttalere.soner():
+            grunn: str | None = None
+            if not tilgjengelig(entity_id):
+                grunn = "utilgjengelig"
+            elif er_alarm:
+                grunn = None  # Alarm går ut overalt der høyttaleren svarer.
+            elif not tilstand.varsler_pa:
+                grunn = "høyttalervarsler er av"
+            elif entity_id in tilstand.avslatt:
+                grunn = "slått av"
+            elif rolle == ROLLE_BABY and tilstand.baby_sover:
+                grunn = "baby sover"
+            elif rolle == ROLLE_BABY and not babytid:
+                grunn = (f"utenfor babytid "
+                         f"({_hhmm(tilstand.baby_fra)}–{_hhmm(tilstand.baby_til)})")
+            elif rolle == ROLLE_GJEST and tilstand.gjester:
+                grunn = "gjester på besøk"
+            elif rolle == ROLLE_GJEST and not dagtid:
+                grunn = (f"utenfor dagtid "
+                         f"({_hhmm(tilstand.dag_fra)}–{_hhmm(tilstand.dag_til)})")
+
+            if grunn is not None:
+                _ikke(entity_id, rolle, grunn)
+                continue
+            if er_alarm:
+                _spill(entity_id, rolle, tilstand.volum_alarm, "alarm")
+                continue
+            volum = tilstand.rollevolum(rolle)
+            if not dagtid:
+                volum = min(volum, tilstand.volum_natt)
+            elif tilstand.baby_sover:
+                volum = min(volum, tilstand.volum_baby_sover)
+            _spill(entity_id, rolle, volum, "ok")
+
+    # --- Ekstra-høyttalere (f.eks. verksted) ---------------------------------
+    sone_ider = {e for e, _ in hoyttalere.soner()}
+    for entity_id in hoyttalere.ekstra:
+        if entity_id in sone_ider:
+            continue
+        if not ekstra:
+            continue
+        if not tilgjengelig(entity_id):
+            _ikke(entity_id, ROLLE_EKSTRA, "utilgjengelig")
+        elif er_alarm:
+            _spill(entity_id, ROLLE_EKSTRA, tilstand.volum_alarm, "alarm")
+        elif entity_id in tilstand.avslatt:
+            _ikke(entity_id, ROLLE_EKSTRA, "slått av")
+        else:
+            _spill(entity_id, ROLLE_EKSTRA, tilstand.volum_ekstra, "ok")
+
+    grunn_tom: str | None = None
+    if not maal:
+        if soner and tilstand.testmodus and not er_alarm and not hoyttalere.testhoyttaler:
+            grunn_tom = "Testmodus er på, men ingen testhøyttaler er valgt"
+        elif soner and not tilstand.varsler_pa and not er_alarm:
+            grunn_tom = "Høyttalervarsler er av"
+        else:
+            grunn_tom = "Ingen høyttalere er aktive nå"
+    return Plan(maal, volumer, modus, detaljer, grunn_tom)

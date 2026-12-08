@@ -1,11 +1,11 @@
-"""Sensorer som viser hvor TTS spilles akkurat nå, og hvorfor."""
+"""Sensorer: hvor TTS spilles akkurat nå og hvorfor, og varselloggen."""
 
 from __future__ import annotations
 
 from datetime import datetime
 from typing import Any
 
-from homeassistant.components.sensor import SensorEntity
+from homeassistant.components.sensor import SensorDeviceClass, SensorEntity
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, State, callback
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
@@ -26,7 +26,14 @@ async def async_setup_entry(
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
     manager = entry.runtime_data
-    async_add_entities([AktiveHoyttalere(manager), Modus(manager)])
+    async_add_entities(
+        [
+            AktiveHoyttalere(manager),
+            Modus(manager),
+            SisteVarsel(manager),
+            SistVarslet(manager),
+        ]
+    )
 
 
 def _svarer(tilstand: State | None) -> bool:
@@ -90,6 +97,7 @@ class AktiveHoyttalere(_PlanSensor):
     _attr_name = "Aktive høyttalere"
     _attr_icon = "mdi:speaker-multiple"
     _attr_native_unit_of_measurement = "høyttalere"
+    _unrecorded_attributes = frozenset({"detaljer", "volum"})
 
     def __init__(self, manager: TtsSonerManager) -> None:
         super().__init__(manager, "aktive_hoyttalere")
@@ -103,7 +111,7 @@ class AktiveHoyttalere(_PlanSensor):
         return {
             "aktive": self._plan.maal,
             "aktive_navn": [self.manager.vennlig_navn(e) for e in self._plan.maal],
-            "volum": round(self._plan.volum),
+            "volum": {e: round(v) for e, v in self._plan.volumer.items()},
             "modus": self._plan.modus,
             "grunn": self._plan.grunn,
             "sover": self.manager.sover(),
@@ -129,3 +137,61 @@ class Modus(_PlanSensor):
     @property
     def native_value(self) -> str:
         return self._plan.modus
+
+
+def _kort(element: dict[str, Any] | None) -> str | None:
+    """«HH:MM - melding», som i de gamle input_text-minnene."""
+    if not element:
+        return None
+    return f"{element['tid'][11:16]} - {element['melding']}"[:255]
+
+
+class _LoggSensor(TtsSonerEntitet, SensorEntity):
+    """Oppdateres når et varsel sendes."""
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        self.async_on_remove(self.manager.lytt(self.async_write_ha_state))
+
+
+class SisteVarsel(_LoggSensor):
+    """Siste lagrede varsel, med historikk som attributt."""
+
+    _attr_name = "Siste varsel"
+    _attr_icon = "mdi:message-text-clock"
+    _unrecorded_attributes = frozenset({"historikk"})
+
+    def __init__(self, manager: TtsSonerManager) -> None:
+        super().__init__(manager, "siste_varsel")
+
+    @property
+    def native_value(self) -> str | None:
+        elementer = self.manager.logg.elementer
+        return _kort(elementer[0] if elementer else None)
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        elementer = self.manager.logg.elementer
+        siste = elementer[0] if elementer else {}
+        return {
+            "forrige": _kort(elementer[1] if len(elementer) > 1 else None),
+            "melding": siste.get("melding"),
+            "prioritet": siste.get("prioritet"),
+            "tid": siste.get("tid"),
+            "historikk": elementer[:20],
+        }
+
+
+class SistVarslet(_LoggSensor):
+    """Når siste varsel ble sendt (også de som ikke lagres i loggen)."""
+
+    _attr_name = "Sist varslet"
+    _attr_icon = "mdi:clock-check-outline"
+    _attr_device_class = SensorDeviceClass.TIMESTAMP
+
+    def __init__(self, manager: TtsSonerManager) -> None:
+        super().__init__(manager, "sist_varslet")
+
+    @property
+    def native_value(self) -> datetime | None:
+        return self.manager.logg.sist_varslet

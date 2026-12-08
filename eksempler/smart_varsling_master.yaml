@@ -1,0 +1,80 @@
+# Erstatning for script.smart_varsling_master.
+#
+# Samme navn og samme felter som før, så de 31 automasjonene som kaller
+# Master fortsetter å virke uendret. Alt arbeidet gjøres av tts_soner.varsle.
+#
+# Lim inn i script-editoren (Rediger i YAML) når TTS-soner er installert og
+# satt opp med begge mobilene som push-mottakere og verkstedet som ekstra-høyttaler.
+
+alias: Smart Varsling (Master)
+description: >-
+  Videresender til TTS-soner (tts_soner.varsle): push, høyttalere etter
+  reglene, verkstedet og varselloggen.
+mode: parallel
+max: 15
+fields:
+  message:
+    name: Melding
+    required: true
+    selector:
+      text: {}
+  notify_kjellvegar:
+    name: Varsle Kjell Vegar
+    required: true
+    default: true
+    selector:
+      boolean: {}
+  notify_sarah:
+    name: Varsle Sarah
+    required: true
+    default: true
+    selector:
+      boolean: {}
+  varsle_tts:
+    name: 🔊 Spill av på høyttalere (advarsel spilles alltid)
+    required: true
+    default: false
+    selector:
+      boolean: {}
+  prioritet:
+    name: Prioritet (gjelder både push og høyttalere)
+    required: true
+    default: info
+    selector:
+      select:
+        options:
+          - info
+          - advarsel
+          - alarm
+  save_to_memory:
+    name: Lagre i varselloggen
+    required: true
+    default: true
+    selector:
+      boolean: {}
+  tts_melding:
+    name: TTS-melding (valgfri override for høyttalere)
+    required: false
+    selector:
+      text: {}
+  tag:
+    name: Tag (valgfri, samme tag erstatter forrige push)
+    required: false
+    selector:
+      text: {}
+sequence:
+  - variables:
+      til_kv: "{{ notify_kjellvegar | default(true) | bool }}"
+      til_sarah: "{{ notify_sarah | default(true) | bool }}"
+  - action: tts_soner.varsle
+    data:
+      message: "{{ message }}"
+      prioritet: "{{ prioritet | default('info', true) }}"
+      varsle_tts: "{{ varsle_tts | default(false) | bool }}"
+      tts_melding: "{{ tts_melding | default('', true) }}"
+      push: "{{ til_kv or til_sarah }}"
+      mottakere: >-
+        {{ (['mobile_app_kjell_vegar_mobil'] if til_kv else [])
+           + (['mobile_app_sarah_sin_iphone'] if til_sarah else []) }}
+      lagre: "{{ save_to_memory | default(true) | bool }}"
+      tag: "{{ tag | default('', true) }}"

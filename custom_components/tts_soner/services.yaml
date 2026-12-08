@@ -23,3 +23,52 @@ say:
       default: false
       selector:
         boolean:
+
+varsle:
+  fields:
+    message:
+      required: true
+      example: "Vaskemaskinen er ferdig"
+      selector:
+        text:
+          multiline: true
+    prioritet:
+      default: info
+      selector:
+        select:
+          translation_key: prioritet
+          options:
+            - info
+            - advarsel
+            - alarm
+    varsle_tts:
+      default: false
+      selector:
+        boolean:
+    tts_melding:
+      selector:
+        text:
+          multiline: true
+    push:
+      default: true
+      selector:
+        boolean:
+    mottakere:
+      example: "mobile_app_kjell_vegar_mobil"
+      selector:
+        text:
+          multiple: true
+    lagre:
+      default: true
+      selector:
+        boolean:
+    tag:
+      selector:
+        text:
+    tittel:
+      selector:
+        text:
+    ignorer_sovn:
+      default: false
+      selector:
+        boolean:

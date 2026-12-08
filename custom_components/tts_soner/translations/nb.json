@@ -2,28 +2,55 @@
   "config": {
     "step": {
       "user": {
+        "title": "TTS-soner – høyttalere",
+        "description": "Velg rolle for hver høyttaler. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner».",
         "data": {
-          "felles": "Felles-høyttalere",
-          "babyrom": "Babyrom-høyttalere",
-          "gjesterom": "Gjesterom-høyttalere",
+          "felles": "Felles",
+          "babyrom": "Babyrom",
+          "gjesterom": "Gjesterom",
+          "ekstra": "Ekstra (får alle meldinger)",
           "testhoyttaler": "Testhøyttaler",
-          "tts_platform": "TTS-plattform (Chime TTS)",
+          "sovn_sensor": "Søvnsensor (nattkø)"
+        },
+        "data_description": {
+          "felles": "Spiller alltid, om natta med nattvolum.",
+          "babyrom": "Spiller bare i babytid, og ikke når «Baby sover» er på.",
+          "gjesterom": "Spiller bare på dagtid, og ikke når «Gjester» er på.",
+          "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, også de uten høyttalervarsel, uansett tid og søvn.",
+          "testhoyttaler": "Eneste sonehøyttaler som spiller når «Testmodus» er på.",
+          "sovn_sensor": "Mens denne er på, venter info og advarsler i nattkøen til den slås av, eller senest ved «Nattkø senest»."
+        }
+      },
+      "push": {
+        "title": "TTS-soner – push",
+        "description": "Hvem får push-varsel på mobilen? Hver mottaker får også en bryter på enheten.",
+        "data": {
+          "mottakere": "Mottakere"
+        },
+        "data_description": {
+          "mottakere": "notify-handlinger, f.eks. mobile_app_kjell_vegar_mobil."
+        }
+      },
+      "lyd": {
+        "title": "TTS-soner – lyd og stemme",
+        "data": {
+          "tts_platform": "TTS-plattform",
+          "language": "Språk",
+          "voice": "Stemme",
+          "tts_pitch": "Tonehøyde (halvtoner)",
           "chime_info": "Lyd før info",
           "chime_advarsel": "Lyd før advarsel",
           "chime_alarm": "Lyd før alarm",
           "chime_alarm_slutt": "Lyd etter alarm",
-          "sovn_sensor": "Søvnsensor (nattkø)"
+          "alarm_gjenta": "Alarm: antall ekstra gjentakelser",
+          "alarm_pause": "Alarm: pause mellom gjentakelser"
         },
         "data_description": {
-          "felles": "Spiller alltid, også om natta (med nattvolum).",
-          "babyrom": "Spiller bare i babytid, og ikke når «Baby sover» er på.",
-          "gjesterom": "Spiller bare på dagtid, og ikke når «Gjester» er på.",
-          "testhoyttaler": "Eneste høyttaler som spiller når «Testmodus» er på.",
           "tts_platform": "Samme verdi som tts_platform i chime_tts.say.",
-          "sovn_sensor": "Når denne er på, legges info og advarsler i nattkøen og spilles når den slås av, eller senest ved «Nattkø senest»."
-        },
-        "title": "TTS-soner",
-        "description": "Velg hvilke høyttalere som er felles, babyrom og gjesterom. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner»."
+          "language": "Valgfritt, f.eks. nb. Bare for plattformer som støtter det.",
+          "voice": "Valgfritt, f.eks. nb-NO-PernilleNeural for Edge TTS.",
+          "chime_info": "Navn på en Chime TTS-lyd eller lydsamling, eller sti til egen fil."
+        }
       }
     },
     "error": {
@@ -37,28 +64,63 @@
   "options": {
     "step": {
       "init": {
+        "title": "TTS-soner",
+        "menu_options": {
+          "hoyttalere": "Høyttalere og søvn",
+          "push": "Push-mottakere",
+          "lyd": "Lyd og stemme"
+        }
+      },
+      "hoyttalere": {
+        "title": "TTS-soner – høyttalere",
+        "description": "Velg rolle for hver høyttaler. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner».",
         "data": {
-          "felles": "Felles-høyttalere",
-          "babyrom": "Babyrom-høyttalere",
-          "gjesterom": "Gjesterom-høyttalere",
+          "felles": "Felles",
+          "babyrom": "Babyrom",
+          "gjesterom": "Gjesterom",
+          "ekstra": "Ekstra (får alle meldinger)",
           "testhoyttaler": "Testhøyttaler",
-          "tts_platform": "TTS-plattform (Chime TTS)",
+          "sovn_sensor": "Søvnsensor (nattkø)"
+        },
+        "data_description": {
+          "felles": "Spiller alltid, om natta med nattvolum.",
+          "babyrom": "Spiller bare i babytid, og ikke når «Baby sover» er på.",
+          "gjesterom": "Spiller bare på dagtid, og ikke når «Gjester» er på.",
+          "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, også de uten høyttalervarsel, uansett tid og søvn.",
+          "testhoyttaler": "Eneste sonehøyttaler som spiller når «Testmodus» er på.",
+          "sovn_sensor": "Mens denne er på, venter info og advarsler i nattkøen til den slås av, eller senest ved «Nattkø senest»."
+        }
+      },
+      "push": {
+        "title": "TTS-soner – push",
+        "description": "Hvem får push-varsel på mobilen? Hver mottaker får også en bryter på enheten.",
+        "data": {
+          "mottakere": "Mottakere"
+        },
+        "data_description": {
+          "mottakere": "notify-handlinger, f.eks. mobile_app_kjell_vegar_mobil."
+        }
+      },
+      "lyd": {
+        "title": "TTS-soner – lyd og stemme",
+        "data": {
+          "tts_platform": "TTS-plattform",
+          "language": "Språk",
+          "voice": "Stemme",
+          "tts_pitch": "Tonehøyde (halvtoner)",
           "chime_info": "Lyd før info",
           "chime_advarsel": "Lyd før advarsel",
           "chime_alarm": "Lyd før alarm",
           "chime_alarm_slutt": "Lyd etter alarm",
-          "sovn_sensor": "Søvnsensor (nattkø)"
+          "alarm_gjenta": "Alarm: antall ekstra gjentakelser",
+          "alarm_pause": "Alarm: pause mellom gjentakelser"
         },
         "data_description": {
-          "felles": "Spiller alltid, også om natta (med nattvolum).",
-          "babyrom": "Spiller bare i babytid, og ikke når «Baby sover» er på.",
-          "gjesterom": "Spiller bare på dagtid, og ikke når «Gjester» er på.",
-          "testhoyttaler": "Eneste høyttaler som spiller når «Testmodus» er på.",
           "tts_platform": "Samme verdi som tts_platform i chime_tts.say.",
-          "sovn_sensor": "Når denne er på, legges info og advarsler i nattkøen og spilles når den slås av, eller senest ved «Nattkø senest»."
-        },
-        "title": "TTS-soner",
-        "description": "Velg hvilke høyttalere som er felles, babyrom og gjesterom. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner»."
+          "language": "Valgfritt, f.eks. nb. Bare for plattformer som støtter det.",
+          "voice": "Valgfritt, f.eks. nb-NO-PernilleNeural for Edge TTS.",
+          "chime_info": "Navn på en Chime TTS-lyd eller lydsamling, eller sti til egen fil."
+        }
       }
     },
     "error": {
@@ -68,16 +130,16 @@
   },
   "services": {
     "say": {
-      "name": "Si (TTS-soner)",
-      "description": "Legger en melding i køen. Den spilles på høyttalerne reglene tillater, via Chime TTS. Sover du, havner den i nattkøen.",
+      "name": "Si",
+      "description": "Spill en melding på høyttalerne reglene tillater nå (uten push). Sover du, venter den i nattkøen.",
       "fields": {
         "message": {
           "name": "Melding",
-          "description": "Teksten som skal leses opp."
+          "description": "Teksten i varselet."
         },
         "prioritet": {
           "name": "Prioritet",
-          "description": "Alarm spiller på alle høyttalere som svarer, med alarmvolum."
+          "description": "Info, advarsel eller alarm."
         },
         "ignorer_sovn": {
           "name": "Spill selv om søvnmodus er på",
@@ -85,7 +147,53 @@
         },
         "vent": {
           "name": "Vent til meldingen er spilt",
-          "description": "Handlingen venter til meldingen er ferdig, og svaret viser hvor den ble spilt."
+          "description": "Svaret viser hvor den ble spilt."
+        }
+      }
+    },
+    "varsle": {
+      "name": "Varsle",
+      "description": "Alt i ett: push til mobil, høyttalere etter reglene, ekstra-høyttalere og varsellogg. Erstatter Smart Varsling (Master).",
+      "fields": {
+        "message": {
+          "name": "Melding",
+          "description": "Teksten i varselet."
+        },
+        "prioritet": {
+          "name": "Prioritet",
+          "description": "Info, advarsel eller alarm."
+        },
+        "ignorer_sovn": {
+          "name": "Spill selv om søvnmodus er på",
+          "description": "Hopp over nattkøen."
+        },
+        "varsle_tts": {
+          "name": "Spill av på høyttalere",
+          "description": "Advarsel spilles alltid. Ekstra-høyttalere får alle meldinger uansett."
+        },
+        "tts_melding": {
+          "name": "Egen tekst for høyttalere",
+          "description": "Valgfritt. Ellers leses meldingen."
+        },
+        "push": {
+          "name": "Send push",
+          "description": "Push til mottakerne."
+        },
+        "mottakere": {
+          "name": "Mottakere",
+          "description": "Tomt = alle i oppsettet. Ellers f.eks. mobile_app_sarah_sin_iphone."
+        },
+        "lagre": {
+          "name": "Lagre i varselloggen",
+          "description": "Vises i «Siste varsel»."
+        },
+        "tag": {
+          "name": "Tag",
+          "description": "Samme tag erstatter forrige push."
+        },
+        "tittel": {
+          "name": "Tittel",
+          "description": "Valgfritt. Ellers etter prioritet."
         }
       }
     }

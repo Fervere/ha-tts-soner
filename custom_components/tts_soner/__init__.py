@@ -1,4 +1,4 @@
-"""TTS-soner: bestemmer hvilke høyttalere som får spille TTS-varsler."""
+"""TTS-soner: varsler på mobil og høyttalere, med regler for hvor og hvor høyt."""
 
 from __future__ import annotations
 
@@ -18,14 +18,22 @@ from homeassistant.helpers.typing import ConfigType
 
 from .const import (
     ATTR_IGNORER_SOVN,
+    ATTR_LAGRE,
     ATTR_MESSAGE,
+    ATTR_MOTTAKERE,
     ATTR_PRIORITET,
+    ATTR_PUSH,
+    ATTR_TAG,
+    ATTR_TITTEL,
+    ATTR_TTS_MELDING,
+    ATTR_VARSLE_TTS,
     ATTR_VENT,
     DOMAIN,
     TJENESTE_SAY,
+    TJENESTE_VARSLE,
 )
 from .logic import PRIORITET_INFO, PRIORITETER
-from .manager import NattKo, TtsSonerManager
+from .manager import NattKo, TtsSonerManager, VarselLogg
 
 PLATFORMS: list[Platform] = [
     Platform.BUTTON,
@@ -40,42 +48,77 @@ CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
 
 type TtsSonerConfigEntry = ConfigEntry[TtsSonerManager]
 
+_PRIORITET = vol.All(vol.Lower, vol.In(PRIORITETER))
+
 SAY_SKJEMA = vol.Schema(
     {
         vol.Required(ATTR_MESSAGE): cv.string,
-        vol.Optional(ATTR_PRIORITET, default=PRIORITET_INFO): vol.In(PRIORITETER),
+        vol.Optional(ATTR_PRIORITET, default=PRIORITET_INFO): _PRIORITET,
         vol.Optional(ATTR_IGNORER_SOVN, default=False): cv.boolean,
         vol.Optional(ATTR_VENT, default=False): cv.boolean,
     }
 )
 
+VARSLE_SKJEMA = vol.Schema(
+    {
+        vol.Required(ATTR_MESSAGE): cv.string,
+        vol.Optional(ATTR_PRIORITET, default=PRIORITET_INFO): _PRIORITET,
+        vol.Optional(ATTR_VARSLE_TTS, default=False): cv.boolean,
+        vol.Optional(ATTR_TTS_MELDING): vol.Any(None, cv.string),
+        vol.Optional(ATTR_PUSH, default=True): cv.boolean,
+        vol.Optional(ATTR_MOTTAKERE): vol.Any(None, cv.ensure_list_csv),
+        vol.Optional(ATTR_LAGRE, default=True): cv.boolean,
+        vol.Optional(ATTR_TAG): vol.Any(None, cv.string),
+        vol.Optional(ATTR_TITTEL): vol.Any(None, cv.string),
+        vol.Optional(ATTR_IGNORER_SOVN, default=False): cv.boolean,
+    }
+)
+
+
+def _manager(hass: HomeAssistant) -> TtsSonerManager:
+    for entry in hass.config_entries.async_entries(DOMAIN):
+        if entry.state is ConfigEntryState.LOADED:
+            return entry.runtime_data
+    raise ServiceValidationError("TTS-soner er ikke satt opp")
+
 
 async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
-    """Registrer handlingen tts_soner.say."""
+    """Registrer handlingene tts_soner.say og tts_soner.varsle."""
 
     async def _say(call: ServiceCall) -> ServiceResponse:
-        entries = [
-            e
-            for e in hass.config_entries.async_entries(DOMAIN)
-            if e.state is ConfigEntryState.LOADED
-        ]
-        if not entries:
-            raise ServiceValidationError("TTS-soner er ikke satt opp")
-        manager: TtsSonerManager = entries[0].runtime_data
-        return await manager.async_say(
+        return await _manager(hass).async_say(
             call.data[ATTR_MESSAGE],
             call.data[ATTR_PRIORITET],
             ignorer_sovn=call.data[ATTR_IGNORER_SOVN],
             vent=call.data[ATTR_VENT],
         )
 
-    hass.services.async_register(
-        DOMAIN,
-        TJENESTE_SAY,
-        _say,
-        schema=SAY_SKJEMA,
-        supports_response=SupportsResponse.OPTIONAL,
-    )
+    async def _varsle(call: ServiceCall) -> ServiceResponse:
+        d = call.data
+        return await _manager(hass).async_varsle(
+            d[ATTR_MESSAGE],
+            d[ATTR_PRIORITET],
+            varsle_tts=d[ATTR_VARSLE_TTS],
+            tts_melding=d.get(ATTR_TTS_MELDING),
+            push=d[ATTR_PUSH],
+            mottakere=d.get(ATTR_MOTTAKERE),
+            lagre=d[ATTR_LAGRE],
+            tag=d.get(ATTR_TAG),
+            tittel=d.get(ATTR_TITTEL),
+            ignorer_sovn=d[ATTR_IGNORER_SOVN],
+        )
+
+    for navn, funksjon, skjema in (
+        (TJENESTE_SAY, _say, SAY_SKJEMA),
+        (TJENESTE_VARSLE, _varsle, VARSLE_SKJEMA),
+    ):
+        hass.services.async_register(
+            DOMAIN,
+            navn,
+            funksjon,
+            schema=skjema,
+            supports_response=SupportsResponse.OPTIONAL,
+        )
     return True
 
 
@@ -97,5 +140,6 @@ async def async_unload_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) ->
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None:
-    """Integrasjonen er slettet: fjern lagret nattkø."""
+    """Integrasjonen er slettet: fjern lagret nattkø og logg."""
     await NattKo(hass, entry.entry_id).async_slett_fil()
+    await VarselLogg(hass, entry.entry_id).async_slett_fil()

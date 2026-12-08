@@ -16,7 +16,9 @@ async def async_setup_entry(
     entry: TtsSonerConfigEntry,
     async_add_entities: AddConfigEntryEntitiesCallback,
 ) -> None:
-    async_add_entities([SpillNattKo(entry.runtime_data)])
+    async_add_entities(
+        [SpillNattKo(entry.runtime_data), GjentaSiste(entry.runtime_data)]
+    )
 
 
 class SpillNattKo(TtsSonerEntitet, ButtonEntity):
@@ -30,3 +32,16 @@ class SpillNattKo(TtsSonerEntitet, ButtonEntity):
 
     async def async_press(self) -> None:
         self.manager.spill_nattko()
+
+
+class GjentaSiste(TtsSonerEntitet, ButtonEntity):
+    """Spill forrige melding på nytt, der reglene tillater det nå."""
+
+    _attr_name = "Gjenta siste"
+    _attr_icon = "mdi:replay"
+
+    def __init__(self, manager: TtsSonerManager) -> None:
+        super().__init__(manager, "gjenta_siste")
+
+    async def async_press(self) -> None:
+        self.manager.gjenta_siste()

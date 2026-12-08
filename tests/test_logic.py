@@ -14,78 +14,97 @@ _spec.loader.exec_module(logic)
 FELLES = ["media_player.kjokken", "media_player.stue"]
 BABY = "media_player.soverom"
 GJEST = "media_player.gjesterom"
+EKSTRA = "media_player.verksted"
 TEST = "media_player.respeaker"
 
 
 def _h(**kw):
     return logic.Hoyttalere(
         felles=list(FELLES), babyrom=[BABY], gjesterom=[GJEST],
-        testhoyttaler=TEST, **kw,
+        ekstra=[EKSTRA], testhoyttaler=TEST, **kw,
     )
 
 
-def _plan(na, tilstand=None, prioritet="info", tilgjengelig=lambda _: True):
+def _plan(na, tilstand=None, prioritet="info", tilgjengelig=lambda _: True, **kw):
     return logic.lag_plan(_h(), tilstand or logic.Tilstand(), na,
-                          prioritet, tilgjengelig)
+                          prioritet, tilgjengelig, **kw)
 
 
-def test_formiddag_alle_spiller():
+def _grunn(plan):
+    return {d.entity_id: d.grunn for d in plan.detaljer}
+
+
+def test_formiddag_alle_spiller_med_volum_per_rolle():
     plan = _plan(time(10, 0))
-    assert plan.maal == FELLES + [BABY, GJEST]
+    assert plan.maal == FELLES + [BABY, GJEST, EKSTRA]
     assert plan.modus == logic.MODUS_NORMAL
-    assert plan.volum_niva == 0.40
+    assert plan.volumer == {
+        "media_player.kjokken": 40, "media_player.stue": 40,
+        BABY: 30, GJEST: 40, EKSTRA: 80,
+    }
+    niva = plan.volum_niva()
+    assert niva[BABY] == 0.30 and niva[EKSTRA] == 0.80
 
 
-def test_baby_sover_tar_ut_babyrom_og_senker_volum():
+def test_like_volum_gir_ett_tall_til_chime():
+    t = logic.Tilstand(volum_babyrom=40, volum_ekstra=40)
+    assert _plan(time(10, 0), t).volum_niva() == 0.40
+
+
+def test_baby_sover_tar_ut_babyrom_og_setter_tak():
     plan = _plan(time(10, 0), logic.Tilstand(baby_sover=True))
     assert BABY not in plan.maal
-    assert GJEST in plan.maal
+    assert _grunn(plan)[BABY] == "baby sover"
     assert plan.modus == logic.MODUS_BABY
-    assert plan.volum == 25
-    grunn = {d.entity_id: d.grunn for d in plan.detaljer}
-    assert grunn[BABY] == "baby sover"
+    assert plan.volumer["media_player.kjokken"] == 25
+    assert plan.volumer[EKSTRA] == 80  # Verkstedet påvirkes ikke.
 
 
 def test_kveld_uten_babyrom():
     plan = _plan(time(18, 0))
-    assert plan.maal == FELLES + [GJEST]
-    assert plan.modus == logic.MODUS_NORMAL
+    assert plan.maal == FELLES + [GJEST, EKSTRA]
 
 
-def test_natt_bare_felles():
+def test_natt_bare_felles_med_nattvolum():
     plan = _plan(time(23, 0))
-    assert plan.maal == FELLES
+    assert plan.maal == FELLES + [EKSTRA]
     assert plan.modus == logic.MODUS_NATT
-    assert plan.volum == 25
+    assert plan.volumer["media_player.stue"] == 25
 
 
 def test_gjester_tar_ut_gjesterom():
     plan = _plan(time(10, 0), logic.Tilstand(gjester=True))
-    assert GJEST not in plan.maal
-    assert BABY in plan.maal
+    assert GJEST not in plan.maal and BABY in plan.maal
 
 
-def test_testmodus_bare_testhoyttaler():
+def test_testmodus_bare_testhoyttaler_og_ekstra():
     plan = _plan(time(10, 0), logic.Tilstand(testmodus=True))
-    assert plan.maal == [TEST]
-    assert plan.volum_niva == 0.20
+    assert plan.maal == [TEST, EKSTRA]
+    assert plan.volumer[TEST] == 20
 
 
-def test_varsler_av_stopper_alt_unntatt_alarm():
+def test_varsler_av_stopper_soner_men_ikke_ekstra_eller_alarm():
     av = logic.Tilstand(varsler_pa=False, baby_sover=True)
-    assert _plan(time(10, 0), av).maal == []
+    assert _plan(time(10, 0), av).maal == [EKSTRA]
+    assert _plan(time(10, 0), av, ekstra=False).grunn == "Høyttalervarsler er av"
     alarm = _plan(time(10, 0), av, prioritet="alarm")
-    assert alarm.maal == FELLES + [BABY, GJEST]
-    assert alarm.volum == 90
+    assert alarm.maal == FELLES + [BABY, GJEST, EKSTRA]
+    assert alarm.volum_niva() == 0.90
+
+
+def test_bare_ekstra_eller_bare_soner():
+    assert _plan(time(10, 0), soner=False).maal == [EKSTRA]
+    assert EKSTRA not in _plan(time(10, 0), ekstra=False).maal
 
 
 def test_avslatt_hoyttaler_og_utilgjengelig():
-    t = logic.Tilstand(avslatt={"media_player.stue"})
+    t = logic.Tilstand(avslatt={"media_player.stue", EKSTRA})
     plan = _plan(time(10, 0), t, tilgjengelig=lambda e: e != GJEST)
     assert plan.maal == ["media_player.kjokken", BABY]
-    grunn = {d.entity_id: d.grunn for d in plan.detaljer}
-    assert grunn["media_player.stue"] == "slått av"
-    assert grunn[GJEST] == "utilgjengelig"
+    g = _grunn(plan)
+    assert g["media_player.stue"] == "slått av"
+    assert g[EKSTRA] == "slått av"
+    assert g[GJEST] == "utilgjengelig"
 
 
 def test_tidsrom_over_midnatt():
@@ -95,5 +114,5 @@ def test_tidsrom_over_midnatt():
 
 
 def test_samme_hoyttaler_i_to_roller_telles_en_gang():
-    h = logic.Hoyttalere(felles=[BABY], babyrom=[BABY])
+    h = logic.Hoyttalere(felles=[BABY], babyrom=[BABY], ekstra=[BABY])
     assert h.alle() == [(BABY, logic.ROLLE_FELLES)]

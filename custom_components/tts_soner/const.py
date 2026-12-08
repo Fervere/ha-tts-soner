@@ -5,35 +5,91 @@ from __future__ import annotations
 DOMAIN = "tts_soner"
 NAVN = "TTS-soner"
 
-# Oppsett (config entry options)
+# Oppsett: høyttalere
 CONF_FELLES = "felles"
 CONF_BABYROM = "babyrom"
 CONF_GJESTEROM = "gjesterom"
+CONF_EKSTRA = "ekstra"
 CONF_TESTHOYTTALER = "testhoyttaler"
+CONF_SOVN_SENSOR = "sovn_sensor"
+
+# Oppsett: push
+CONF_MOTTAKERE = "mottakere"
+
+# Oppsett: lyd og stemme
 CONF_TTS_PLATFORM = "tts_platform"
+CONF_SPRAK = "language"
+CONF_STEMME = "voice"
+CONF_TONEHOYDE = "tts_pitch"
 CONF_CHIME_INFO = "chime_info"
 CONF_CHIME_ADVARSEL = "chime_advarsel"
 CONF_CHIME_ALARM = "chime_alarm"
 CONF_CHIME_ALARM_SLUTT = "chime_alarm_slutt"
-CONF_SOVN_SENSOR = "sovn_sensor"
+CONF_ALARM_GJENTA = "alarm_gjenta"
+CONF_ALARM_PAUSE = "alarm_pause"
 
 STANDARD_TTS_PLATFORM = "edge_tts_service_edge_tts"
 STANDARD_CHIME_INFO = "bright"
 STANDARD_CHIME_ADVARSEL = "drumroll"
 STANDARD_CHIME_ALARM = "dun_dun_dun"
 STANDARD_CHIME_ALARM_SLUTT = "error"
+STANDARD_ALARM_GJENTA = 2
+STANDARD_ALARM_PAUSE = 1000
 
 # Tempo per prioritet (Chime TTS tts_speed, prosent)
 TEMPO = {"info": 100, "advarsel": 95, "alarm": 85}
 
-# Handling
+# Handlinger og felter
 TJENESTE_SAY = "say"
+TJENESTE_VARSLE = "varsle"
 ATTR_MESSAGE = "message"
 ATTR_PRIORITET = "prioritet"
 ATTR_IGNORER_SOVN = "ignorer_sovn"
 ATTR_VENT = "vent"
+ATTR_VARSLE_TTS = "varsle_tts"
+ATTR_TTS_MELDING = "tts_melding"
+ATTR_PUSH = "push"
+ATTR_MOTTAKERE = "mottakere"
+ATTR_LAGRE = "lagre"
+ATTR_TAG = "tag"
+ATTR_TITTEL = "tittel"
 
 # Sekunder pause mellom to meldinger i køen
 PAUSE_MELLOM = 1.0
 
+# Hvor mange meldinger varselloggen husker
+LOGG_LENGDE = 50
+
 CHIME_TTS = "chime_tts"
+
+# Push per prioritet, samme som i det gamle Master-scriptet.
+# Feltene virker på både Android og iPhone; hver app bruker sine og ser bort fra resten.
+PUSH = {
+    "info": {
+        "tittel": "📢 Husvarsel",
+        "ttl": 3600,
+        "priority": "normal",
+        "importance": "default",
+        "notification_icon": "mdi:bell",
+        "channel": "Husvarsel",
+        "interruption-level": "active",
+    },
+    "advarsel": {
+        "tittel": "⚠️ Advarsel",
+        "ttl": 0,
+        "priority": "high",
+        "importance": "high",
+        "notification_icon": "mdi:alert-outline",
+        "channel": "Husadvarsel",
+        "interruption-level": "time-sensitive",
+    },
+    "alarm": {
+        "tittel": "🚨 ALARM",
+        "ttl": 0,
+        "priority": "high",
+        "importance": "high",
+        "notification_icon": "mdi:alert",
+        "channel": "alarm_stream",
+        "interruption-level": "critical",
+    },
+}

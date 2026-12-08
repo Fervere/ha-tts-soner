@@ -14,8 +14,8 @@ from homeassistant.helpers.restore_state import RestoreEntity
 from . import TtsSonerConfigEntry
 from .const import DOMAIN
 from .entity import TtsSonerEntitet
-from .logic import ROLLE_BABY, ROLLE_FELLES, ROLLE_GJEST
-from .manager import TtsSonerManager
+from .logic import ROLLE_BABY, ROLLE_EKSTRA, ROLLE_FELLES, ROLLE_GJEST
+from .manager import TtsSonerManager, mottaker_navn
 
 KONTROLLER: list[tuple[str, str, str]] = [
     # (felt i Tilstand, navn, ikon)
@@ -25,8 +25,14 @@ KONTROLLER: list[tuple[str, str, str]] = [
     ("testmodus", "Testmodus", "mdi:test-tube"),
 ]
 
-ROLLENAVN = {ROLLE_FELLES: "felles", ROLLE_BABY: "babyrom", ROLLE_GJEST: "gjesterom"}
+ROLLENAVN = {
+    ROLLE_FELLES: "felles",
+    ROLLE_BABY: "babyrom",
+    ROLLE_GJEST: "gjesterom",
+    ROLLE_EKSTRA: "ekstra",
+}
 HOYTTALER_PREFIKS = "hoyttaler_"
+PUSH_PREFIKS = "push_"
 
 
 async def async_setup_entry(
@@ -40,18 +46,23 @@ async def async_setup_entry(
     ]
     hoyttalere = manager.hoyttalere.alle()
     entiteter += [HoyttalerBryter(manager, e, rolle) for e, rolle in hoyttalere]
+    entiteter += [PushBryter(manager, m) for m in manager.mottakere]
     async_add_entities(entiteter)
 
-    # Rydd bort brytere for høyttalere som er fjernet fra oppsettet.
-    gyldige = {
-        f"{entry.entry_id}_{HOYTTALER_PREFIKS}{e}" for e, _ in hoyttalere
+    # Rydd bort brytere for høyttalere og mottakere som er fjernet fra oppsettet.
+    gyldige = {f"{entry.entry_id}_{HOYTTALER_PREFIKS}{e}" for e, _ in hoyttalere} | {
+        f"{entry.entry_id}_{PUSH_PREFIKS}{m}" for m in manager.mottakere
     }
+    prefikser = (
+        f"{entry.entry_id}_{HOYTTALER_PREFIKS}",
+        f"{entry.entry_id}_{PUSH_PREFIKS}",
+    )
     register = er.async_get(hass)
     for oppforing in er.async_entries_for_config_entry(register, entry.entry_id):
         if (
             oppforing.domain == "switch"
             and oppforing.platform == DOMAIN
-            and oppforing.unique_id.startswith(f"{entry.entry_id}_{HOYTTALER_PREFIKS}")
+            and oppforing.unique_id.startswith(prefikser)
             and oppforing.unique_id not in gyldige
         ):
             register.async_remove(oppforing.entity_id)
@@ -127,3 +138,32 @@ class HoyttalerBryter(TtsSonerEntitet, SwitchEntity, RestoreEntity):
         self.manager.tilstand.avslatt.add(self._hoyttaler)
         self.async_write_ha_state()
         self.manager.oppdatert()
+
+
+class PushBryter(TtsSonerEntitet, SwitchEntity, RestoreEntity):
+    """Slå push av eller på for én mottaker."""
+
+    _attr_icon = "mdi:cellphone-message"
+
+    def __init__(self, manager: TtsSonerManager, mottaker: str) -> None:
+        super().__init__(manager, f"{PUSH_PREFIKS}{mottaker}")
+        self._mottaker = mottaker
+        self._attr_name = f"Push {mottaker_navn(mottaker)}"
+        self._attr_extra_state_attributes = {"notify": f"notify.{mottaker}"}
+
+    async def async_added_to_hass(self) -> None:
+        await super().async_added_to_hass()
+        if (siste := await self.async_get_last_state()) and siste.state == STATE_OFF:
+            self.manager.push_av.add(self._mottaker)
+
+    @property
+    def is_on(self) -> bool:
+        return self._mottaker not in self.manager.push_av
+
+    async def async_turn_on(self, **kwargs: Any) -> None:
+        self.manager.push_av.discard(self._mottaker)
+        self.async_write_ha_state()
+
+    async def async_turn_off(self, **kwargs: Any) -> None:
+        self.manager.push_av.add(self._mottaker)
+        self.async_write_ha_state()
