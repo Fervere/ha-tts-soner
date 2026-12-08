@@ -15,3 +15,11 @@ say:
             - info
             - advarsel
             - alarm
+    ignorer_sovn:
+      default: false
+      selector:
+        boolean:
+    vent:
+      default: false
+      selector:
+        boolean:

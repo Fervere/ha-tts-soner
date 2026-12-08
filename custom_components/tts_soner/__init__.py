@@ -16,15 +16,24 @@ from homeassistant.exceptions import ServiceValidationError
 from homeassistant.helpers import config_validation as cv
 from homeassistant.helpers.typing import ConfigType
 
-from .const import ATTR_MESSAGE, ATTR_PRIORITET, DOMAIN, TJENESTE_SAY
+from .const import (
+    ATTR_IGNORER_SOVN,
+    ATTR_MESSAGE,
+    ATTR_PRIORITET,
+    ATTR_VENT,
+    DOMAIN,
+    TJENESTE_SAY,
+)
 from .logic import PRIORITET_INFO, PRIORITETER
-from .manager import TtsSonerManager
+from .manager import NattKo, TtsSonerManager
 
 PLATFORMS: list[Platform] = [
+    Platform.BUTTON,
     Platform.SWITCH,
     Platform.NUMBER,
     Platform.TIME,
     Platform.SENSOR,
+    Platform.TODO,
 ]
 
 CONFIG_SCHEMA = cv.config_entry_only_config_schema(DOMAIN)
@@ -35,6 +44,8 @@ SAY_SKJEMA = vol.Schema(
     {
         vol.Required(ATTR_MESSAGE): cv.string,
         vol.Optional(ATTR_PRIORITET, default=PRIORITET_INFO): vol.In(PRIORITETER),
+        vol.Optional(ATTR_IGNORER_SOVN, default=False): cv.boolean,
+        vol.Optional(ATTR_VENT, default=False): cv.boolean,
     }
 )
 
@@ -52,7 +63,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             raise ServiceValidationError("TTS-soner er ikke satt opp")
         manager: TtsSonerManager = entries[0].runtime_data
         return await manager.async_say(
-            call.data[ATTR_MESSAGE], call.data[ATTR_PRIORITET]
+            call.data[ATTR_MESSAGE],
+            call.data[ATTR_PRIORITET],
+            ignorer_sovn=call.data[ATTR_IGNORER_SOVN],
+            vent=call.data[ATTR_VENT],
         )
 
     hass.services.async_register(
@@ -67,6 +81,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
 
 async def async_setup_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> bool:
     entry.runtime_data = TtsSonerManager(hass, entry)
+    await entry.runtime_data.async_start()
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     entry.async_on_unload(entry.add_update_listener(_last_pa_nytt))
     return True
@@ -79,3 +94,8 @@ async def _last_pa_nytt(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None
 
 async def async_unload_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> bool:
     return await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+
+
+async def async_remove_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None:
+    """Integrasjonen er slettet: fjern lagret nattkø."""
+    await NattKo(hass, entry.entry_id).async_slett_fil()

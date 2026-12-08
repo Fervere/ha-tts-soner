@@ -11,14 +11,16 @@
           "chime_info": "Chime before info",
           "chime_advarsel": "Chime before warning",
           "chime_alarm": "Chime before alarm",
-          "chime_alarm_slutt": "Chime after alarm"
+          "chime_alarm_slutt": "Chime after alarm",
+          "sovn_sensor": "Sleep sensor (night queue)"
         },
         "data_description": {
           "felles": "Always play, also at night (night volume).",
           "babyrom": "Only play during nursery hours, and not while 'Baby sover' is on.",
           "gjesterom": "Only play during daytime, and not while 'Gjester' is on.",
           "testhoyttaler": "The only speaker that plays while 'Testmodus' is on.",
-          "tts_platform": "Same value as tts_platform in chime_tts.say."
+          "tts_platform": "Same value as tts_platform in chime_tts.say.",
+          "sovn_sensor": "While this is on, info and warnings go to the night queue and play when it turns off, or at the latest at 'Nattkø senest'."
         },
         "title": "TTS-soner",
         "description": "Choose which speakers are common, nursery and guest room. Times, volume and switches are controlled from the 'TTS-soner' device afterwards."
@@ -44,14 +46,16 @@
           "chime_info": "Chime before info",
           "chime_advarsel": "Chime before warning",
           "chime_alarm": "Chime before alarm",
-          "chime_alarm_slutt": "Chime after alarm"
+          "chime_alarm_slutt": "Chime after alarm",
+          "sovn_sensor": "Sleep sensor (night queue)"
         },
         "data_description": {
           "felles": "Always play, also at night (night volume).",
           "babyrom": "Only play during nursery hours, and not while 'Baby sover' is on.",
           "gjesterom": "Only play during daytime, and not while 'Gjester' is on.",
           "testhoyttaler": "The only speaker that plays while 'Testmodus' is on.",
-          "tts_platform": "Same value as tts_platform in chime_tts.say."
+          "tts_platform": "Same value as tts_platform in chime_tts.say.",
+          "sovn_sensor": "While this is on, info and warnings go to the night queue and play when it turns off, or at the latest at 'Nattkø senest'."
         },
         "title": "TTS-soner",
         "description": "Choose which speakers are common, nursery and guest room. Times, volume and switches are controlled from the 'TTS-soner' device afterwards."
@@ -65,7 +69,7 @@
   "services": {
     "say": {
       "name": "Say (TTS-soner)",
-      "description": "Plays a message on the speakers the rules allow right now, via Chime TTS.",
+      "description": "Queues a message. It plays on the speakers the rules allow, via Chime TTS. If you are asleep it goes to the night queue.",
       "fields": {
         "message": {
           "name": "Message",
@@ -74,6 +78,14 @@
         "prioritet": {
           "name": "Priority",
           "description": "Alarm plays on every reachable speaker at alarm volume."
+        },
+        "ignorer_sovn": {
+          "name": "Play even while asleep",
+          "description": "Skip the night queue."
+        },
+        "vent": {
+          "name": "Wait until played",
+          "description": "The action waits until the message has played, and the response shows where."
         }
       }
     }

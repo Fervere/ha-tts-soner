@@ -15,6 +15,13 @@ Bestemmer hvilke høyttalere som får spille TTS-varsler, og hvor høyt, og spil
 - **Alarm** → alle høyttalere som svarer, med alarmvolum, uansett regler.
 - En høyttaler som er **utilgjengelig** hoppes over, så avspillingen ikke henger.
 
+## Kø og nattkø
+
+- Meldinger spilles **én om gangen**, i rekkefølge, så de ikke snakker i munnen på hverandre. Alle høyttalerne for én melding spiller samtidig.
+- **Alarm** går foran alt som venter (men avbryter ikke en melding som allerede spilles).
+- Velg en **søvnsensor** i oppsettet (f.eks. søvnmodus fra klokka). Mens den er på, legges info og advarsler i **Nattkø**, en vanlig huskeliste du kan se og rydde i. Den spilles når sensoren slås av, eller senest ved *Nattkø senest* (standard 12:00). Mister sensoren kontakt, ventes det.
+- Testmodus og alarm hopper alltid over nattkøen.
+
 Volumet velges slik: alarm → *Volum alarm*, utenfor dagtid → *Volum natt*, baby sover → *Volum når baby sover*, ellers *Volum*.
 
 ## Entiteter (enheten «TTS-soner»)
@@ -23,8 +30,10 @@ Volumet velges slik: alarm → *Volum alarm*, utenfor dagtid → *Volum natt*, b
 |---|---|
 | Brytere | Høyttalervarsler, Baby sover, Gjester, Testmodus, og én «Høyttaler …» per høyttaler |
 | Volum | Volum, Volum når baby sover, Volum natt, Volum alarm, Volum test |
-| Klokkeslett | Babyrom fra/til, Dagtid fra/til |
+| Klokkeslett | Babyrom fra/til, Dagtid fra/til, Nattkø senest |
 | Sensorer | Aktive høyttalere (med `detaljer`: hvem spiller og hvorfor ikke), Modus |
+| Huskeliste | Nattkø |
+| Knapp | Spill nattkø nå |
 
 Alt huskes over omstart.
 
@@ -34,11 +43,13 @@ Alt huskes over omstart.
 action: tts_soner.say
 data:
   message: "Vaskemaskinen er ferdig"
-  prioritet: info   # info | advarsel | alarm
-response_variable: svar   # valgfritt
+  prioritet: info        # info | advarsel | alarm
+  ignorer_sovn: false    # true = hopp over nattkøen
+  vent: false            # true = vent til meldingen er spilt
+response_variable: svar  # valgfritt
 ```
 
-Svaret forteller om meldingen ble spilt, hvor, med hvilket volum, og eventuelt hvorfor ikke.
+Uten `vent` svarer handlingen med en gang (`status: i_ko` eller `nattko`). Med `vent: true` venter den, og svaret viser om meldingen ble spilt, hvor, med hvilket volum, og eventuelt hvorfor ikke.
 
 ## Installasjon (HACS)
 

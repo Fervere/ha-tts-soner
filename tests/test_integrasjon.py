@@ -1,5 +1,6 @@
 """Tester integrasjonen inne i en ekte (test-)Home Assistant."""
 
+import asyncio
 from datetime import datetime
 
 from freezegun.api import FrozenDateTimeFactory
@@ -25,6 +26,7 @@ OPPSETT = {
     "chime_advarsel": "drumroll",
     "chime_alarm": "dun_dun_dun",
     "chime_alarm_slutt": "error",
+    "sovn_sensor": "binary_sensor.sover",
 }
 
 
@@ -55,6 +57,7 @@ async def _sett_opp(hass: HomeAssistant, freezer: FrozenDateTimeFactory, klokke:
     )
     for e in ["kjokken", "stue", "soverom", "gjesterom", "respeaker"]:
         hass.states.async_set(f"media_player.{e}", "idle", {"friendly_name": e.title()})
+    hass.states.async_set("binary_sensor.sover", "off")
     entry = MockConfigEntry(domain=DOMAIN, title="TTS-soner", data={}, options=OPPSETT)
     entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(entry.entry_id)
@@ -63,9 +66,10 @@ async def _sett_opp(hass: HomeAssistant, freezer: FrozenDateTimeFactory, klokke:
     return entry
 
 
-async def _si(hass, melding="Hei", prioritet="info"):
+async def _si(hass, melding="Hei", prioritet="info", vent=True, **ekstra):
     return await hass.services.async_call(
-        DOMAIN, "say", {"message": melding, "prioritet": prioritet},
+        DOMAIN, "say",
+        {"message": melding, "prioritet": prioritet, "vent": vent, **ekstra},
         blocking=True, return_response=True,
     )
 
@@ -80,7 +84,7 @@ async def test_entiteter_og_formiddag(hass, freezer, chime_kall):
     assert hass.states.get("switch.tts_soner_hoyttaler_kjokken") is not None
 
     svar = await _si(hass)
-    assert svar["spilt"] is True
+    assert svar["status"] == "spilt"
     assert len(chime_kall) == 1
     data = chime_kall[0].data
     assert data["volume_level"] == 0.4
@@ -142,7 +146,7 @@ async def test_varsler_av_spiller_ikke(hass, freezer, chime_kall):
         blocking=True,
     )
     svar = await _si(hass)
-    assert svar["spilt"] is False
+    assert svar["status"] == "ikke_spilt"
     assert chime_kall == []
 
 
@@ -179,3 +183,88 @@ async def test_endre_oppsett_fjerner_gamle_brytere(hass, freezer, chime_kall):
     await hass.async_block_till_done()
     assert hass.states.get("switch.tts_soner_hoyttaler_gjesterom") is None
     assert hass.states.get("sensor.tts_soner_aktive_hoyttalere").state == "3"
+
+
+async def test_nattko_ved_sovn_og_avspilling_ved_oppvaakning(hass, freezer, chime_kall):
+    await _sett_opp(hass, freezer, "06:00:00")
+    hass.states.async_set("binary_sensor.sover", "on")
+    await hass.async_block_till_done()
+
+    svar = await _si(hass, "Post i postkassa", vent=False)
+    assert svar["status"] == "nattko"
+    await _si(hass, "Vaskemaskin ferdig", prioritet="advarsel", vent=False)
+    assert hass.states.get("todo.tts_soner_nattko").state == "2"
+    assert chime_kall == []
+
+    # Alarm venter aldri.
+    await _si(hass, "Røykvarsler", prioritet="alarm")
+    assert len(chime_kall) == 1
+
+    # Klokka mister kontakt: ikke spill.
+    hass.states.async_set("binary_sensor.sover", "unavailable")
+    await hass.async_block_till_done()
+    assert hass.states.get("todo.tts_soner_nattko").state == "2"
+
+    freezer.move_to(dt_util.now().replace(hour=7, minute=30))
+    hass.states.async_set("binary_sensor.sover", "off")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert [k.data["message"] for k in chime_kall[1:]] == [
+        "Post i postkassa", "Vaskemaskin ferdig"
+    ]
+    assert chime_kall[2].data["chime_path"] == "drumroll"
+    assert hass.states.get("todo.tts_soner_nattko").state == "0"
+
+
+async def test_ignorer_sovn_og_knapp(hass, freezer, chime_kall):
+    await _sett_opp(hass, freezer, "10:00:00")
+    hass.states.async_set("binary_sensor.sover", "on")
+    await hass.async_block_till_done()
+    await _si(hass, "Nå", ignorer_sovn=True)
+    assert len(chime_kall) == 1
+
+    await _si(hass, "Senere", vent=False)
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.tts_soner_spill_nattko_na"},
+        blocking=True,
+    )
+    await _vent_paa_ko(hass)
+    assert chime_kall[-1].data["message"] == "Senere"
+
+
+async def test_alarm_gaar_foran_i_koen(hass, freezer):
+    await _sett_opp(hass, freezer, "10:00:00")
+    spilt: list[str] = []
+    slipp = asyncio.Event()
+
+    async def _treg_say(call: ServiceCall) -> None:
+        spilt.append(call.data["message"])
+        await slipp.wait()
+
+    hass.services.async_register("chime_tts", "say", _treg_say)
+    for m in ("en", "to", "tre"):
+        await _si(hass, m, vent=False)
+    for _ in range(50):  # La «en» begynne å spille før alarmen kommer.
+        if spilt:
+            break
+        await asyncio.sleep(0)
+    await _si(hass, "ALARM", prioritet="alarm", vent=False)
+    slipp.set()
+    await _vent_paa_ko(hass)
+    assert spilt == ["en", "ALARM", "to", "tre"]
+
+
+async def _vent_paa_ko(hass: HomeAssistant) -> None:
+    """Vent til køarbeideren er ferdig (pausen mellom meldinger er slått av)."""
+    manager = hass.config_entries.async_entries(DOMAIN)[0].runtime_data
+    for _ in range(200):
+        await asyncio.sleep(0)
+        if not manager.antall_i_ko and manager.spiller_na is None:
+            await hass.async_block_till_done()
+            return
+    raise AssertionError("Køen ble aldri tom")
+
+
+@pytest.fixture(autouse=True)
+def ingen_pause(monkeypatch):
+    monkeypatch.setattr("custom_components.tts_soner.manager.PAUSE_MELLOM", 0)

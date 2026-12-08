@@ -71,6 +71,7 @@ class Tilstand:
     baby_til: time = time(17, 0)
     dag_fra: time = time(7, 0)
     dag_til: time = time(21, 0)
+    nattko_senest: time = time(12, 0)
 
 
 @dataclass

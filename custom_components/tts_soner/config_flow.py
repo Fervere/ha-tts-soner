@@ -27,6 +27,7 @@ from .const import (
     CONF_CHIME_INFO,
     CONF_FELLES,
     CONF_GJESTEROM,
+    CONF_SOVN_SENSOR,
     CONF_TESTHOYTTALER,
     CONF_TTS_PLATFORM,
     DOMAIN,
@@ -40,6 +41,9 @@ from .const import (
 
 _FLERE = EntitySelector(EntitySelectorConfig(domain="media_player", multiple=True))
 _EN = EntitySelector(EntitySelectorConfig(domain="media_player"))
+_SOVN = EntitySelector(
+    EntitySelectorConfig(domain=["binary_sensor", "input_boolean", "switch"])
+)
 
 SKJEMA = vol.Schema(
     {
@@ -47,6 +51,7 @@ SKJEMA = vol.Schema(
         vol.Optional(CONF_BABYROM, default=[]): _FLERE,
         vol.Optional(CONF_GJESTEROM, default=[]): _FLERE,
         vol.Optional(CONF_TESTHOYTTALER): _EN,
+        vol.Optional(CONF_SOVN_SENSOR): _SOVN,
         vol.Required(CONF_TTS_PLATFORM, default=STANDARD_TTS_PLATFORM): TextSelector(),
         vol.Required(CONF_CHIME_INFO, default=STANDARD_CHIME_INFO): TextSelector(),
         vol.Required(

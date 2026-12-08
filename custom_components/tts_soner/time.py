@@ -19,6 +19,7 @@ KLOKKESLETT: list[tuple[str, str, str]] = [
     ("baby_til", "Babyrom til", "mdi:baby-face-outline"),
     ("dag_fra", "Dagtid fra", "mdi:weather-sunny"),
     ("dag_til", "Dagtid til", "mdi:weather-night"),
+    ("nattko_senest", "Nattkø senest", "mdi:playlist-clock"),
 ]
 
 

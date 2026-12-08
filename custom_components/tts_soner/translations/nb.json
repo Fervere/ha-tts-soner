@@ -11,14 +11,16 @@
           "chime_info": "Lyd før info",
           "chime_advarsel": "Lyd før advarsel",
           "chime_alarm": "Lyd før alarm",
-          "chime_alarm_slutt": "Lyd etter alarm"
+          "chime_alarm_slutt": "Lyd etter alarm",
+          "sovn_sensor": "Søvnsensor (nattkø)"
         },
         "data_description": {
           "felles": "Spiller alltid, også om natta (med nattvolum).",
           "babyrom": "Spiller bare i babytid, og ikke når «Baby sover» er på.",
           "gjesterom": "Spiller bare på dagtid, og ikke når «Gjester» er på.",
           "testhoyttaler": "Eneste høyttaler som spiller når «Testmodus» er på.",
-          "tts_platform": "Samme verdi som tts_platform i chime_tts.say."
+          "tts_platform": "Samme verdi som tts_platform i chime_tts.say.",
+          "sovn_sensor": "Når denne er på, legges info og advarsler i nattkøen og spilles når den slås av, eller senest ved «Nattkø senest»."
         },
         "title": "TTS-soner",
         "description": "Velg hvilke høyttalere som er felles, babyrom og gjesterom. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner»."
@@ -44,14 +46,16 @@
           "chime_info": "Lyd før info",
           "chime_advarsel": "Lyd før advarsel",
           "chime_alarm": "Lyd før alarm",
-          "chime_alarm_slutt": "Lyd etter alarm"
+          "chime_alarm_slutt": "Lyd etter alarm",
+          "sovn_sensor": "Søvnsensor (nattkø)"
         },
         "data_description": {
           "felles": "Spiller alltid, også om natta (med nattvolum).",
           "babyrom": "Spiller bare i babytid, og ikke når «Baby sover» er på.",
           "gjesterom": "Spiller bare på dagtid, og ikke når «Gjester» er på.",
           "testhoyttaler": "Eneste høyttaler som spiller når «Testmodus» er på.",
-          "tts_platform": "Samme verdi som tts_platform i chime_tts.say."
+          "tts_platform": "Samme verdi som tts_platform i chime_tts.say.",
+          "sovn_sensor": "Når denne er på, legges info og advarsler i nattkøen og spilles når den slås av, eller senest ved «Nattkø senest»."
         },
         "title": "TTS-soner",
         "description": "Velg hvilke høyttalere som er felles, babyrom og gjesterom. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner»."
@@ -65,7 +69,7 @@
   "services": {
     "say": {
       "name": "Si (TTS-soner)",
-      "description": "Spiller en melding på høyttalerne reglene tillater akkurat nå, via Chime TTS.",
+      "description": "Legger en melding i køen. Den spilles på høyttalerne reglene tillater, via Chime TTS. Sover du, havner den i nattkøen.",
       "fields": {
         "message": {
           "name": "Melding",
@@ -74,6 +78,14 @@
         "prioritet": {
           "name": "Prioritet",
           "description": "Alarm spiller på alle høyttalere som svarer, med alarmvolum."
+        },
+        "ignorer_sovn": {
+          "name": "Spill selv om søvnmodus er på",
+          "description": "Hopp over nattkøen."
+        },
+        "vent": {
+          "name": "Vent til meldingen er spilt",
+          "description": "Handlingen venter til meldingen er ferdig, og svaret viser hvor den ble spilt."
         }
       }
     }
