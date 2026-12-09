@@ -21,7 +21,7 @@ TEST = "media_player.respeaker"
 def _h(**kw):
     return logic.Hoyttalere(
         felles=list(FELLES), babyrom=[BABY], gjesterom=[GJEST],
-        ekstra=[EKSTRA], testhoyttaler=TEST, **kw,
+        ekstra=[EKSTRA], testhoyttalere=[TEST], **kw,
     )
 
 

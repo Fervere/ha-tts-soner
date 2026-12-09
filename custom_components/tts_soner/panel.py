@@ -45,6 +45,7 @@ from .const import (
     CONF_SOVN_SENSOR,
     CONF_SOVN_SENSORER,
     CONF_TESTHOYTTALER,
+    CONF_TESTHOYTTALERE,
     DOMAIN,
     LOGG_MAKS,
 )
@@ -143,6 +144,9 @@ def _alle_felt() -> dict[str, Any]:
         for nokkel, felt in skjema.schema.items():
             ut[str(nokkel)] = felt
     ut[CONF_MOTTAKERE] = None  # Egen liste, se _mottakere.
+    ut[CONF_TESTHOYTTALER] = selector.EntitySelector(
+        selector.EntitySelectorConfig(domain="media_player")
+    )
     return ut
 
 
@@ -434,7 +438,9 @@ def ws_lagre(
 
     if CONF_SOVN_SENSORER in msg["endringer"]:
         nye.pop(CONF_SOVN_SENSOR, None)
-    if any(k in msg["endringer"] for k in (*ROLLE_NOKLER, CONF_TESTHOYTTALER)):
+    if CONF_TESTHOYTTALERE in msg["endringer"]:
+        nye.pop(CONF_TESTHOYTTALER, None)
+    if any(k in msg["endringer"] for k in ROLLE_NOKLER):
         if feil := _valider_hoyttalere(nye):
             tekst = {
                 "duplikat": "En høyttaler kan bare ha én rolle.",

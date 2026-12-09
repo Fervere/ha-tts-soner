@@ -231,7 +231,9 @@ async def async_setup_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> 
 
 
 async def _last_pa_nytt(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None:
-    """Oppsettet er endret: last integrasjonen på nytt (etter at svaret er sendt)."""
+    """Oppsettet er endret. Små endringer brukes med en gang, ellers lastes integrasjonen på nytt."""
+    if entry.runtime_data.oppdater_direkte(dict(entry.options)):
+        return
     hass.config_entries.async_schedule_reload(entry.entry_id)
 
 

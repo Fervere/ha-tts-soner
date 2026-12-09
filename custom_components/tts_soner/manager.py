@@ -55,6 +55,7 @@ from .const import (
     CONF_STEMME,
     CONF_STILLE_MIN,
     CONF_TESTHOYTTALER,
+    CONF_TESTHOYTTALERE,
     CONF_TONEHOYDE,
     CONF_TTS_PLATFORM,
     DAGTID_BEGGE,
@@ -131,6 +132,14 @@ def er_aktiv(tilstand: Any) -> bool:
         return False
 
 
+def les_testhoyttalere(opt: dict[str, Any]) -> list[str]:
+    """Lista over testhøyttalere, også fra den gamle enkelt-innstillingen."""
+    liste = list(opt.get(CONF_TESTHOYTTALERE) or [])
+    if (gammel := opt.get(CONF_TESTHOYTTALER)) and gammel not in liste:
+        liste.append(gammel)
+    return liste
+
+
 def _minutter(verdi: Any, standard: float) -> float:
     try:
         return max(0.0, float(verdi))
@@ -164,7 +173,7 @@ class TtsSonerManager:
             babyrom=list(opt.get(CONF_BABYROM, [])),
             gjesterom=list(opt.get(CONF_GJESTEROM, [])),
             ekstra=list(opt.get(CONF_EKSTRA, [])),
-            testhoyttaler=opt.get(CONF_TESTHOYTTALER) or None,
+            testhoyttalere=les_testhoyttalere(opt),
         )
         self.mottakere: list[str] = [mottaker_id(m) for m in opt.get(CONF_MOTTAKERE, [])]
         self.push_av: set[str] = set()
@@ -377,7 +386,7 @@ class TtsSonerManager:
     def alle_entiteter(self) -> list[str]:
         """Alle høyttalere integrasjonen følger med på."""
         ut = [e for e, _ in self.hoyttalere.alle()]
-        for ekstra in [self.hoyttalere.testhoyttaler, *self.alarm_liste]:
+        for ekstra in [*self.hoyttalere.testhoyttalere, *self.alarm_liste]:
             if ekstra and ekstra not in ut:
                 ut.append(ekstra)
         return ut
@@ -436,6 +445,22 @@ class TtsSonerManager:
             ):
                 return enhet.name_by_user or enhet.name or entity_id
         return entity_id.split(".", 1)[-1].replace("_", " ").capitalize()
+
+    # Innstillinger som kan endres uten at integrasjonen lastes på nytt.
+    DIREKTE = {CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE}
+
+    @callback
+    def oppdater_direkte(self, nye: dict[str, Any]) -> bool:
+        """Bruk nye innstillinger med en gang hvis det bare er testhøyttalerne som er endret."""
+        gamle = self.oppsett
+        nye = {**self.entry.data, **nye}
+        endret = {k for k in set(gamle) | set(nye) if gamle.get(k) != nye.get(k)}
+        if not endret or not endret <= self.DIREKTE:
+            return False
+        self.oppsett = nye
+        self.hoyttalere.testhoyttalere = les_testhoyttalere(nye)
+        self.oppdatert()
+        return True
 
     def borte(self) -> list[str]:
         """Høyttalere i oppsettet som ikke finnes i Home Assistant lenger."""

@@ -43,7 +43,7 @@ class Hoyttalere:
     babyrom: list[str] = field(default_factory=list)
     gjesterom: list[str] = field(default_factory=list)
     ekstra: list[str] = field(default_factory=list)
-    testhoyttaler: str | None = None
+    testhoyttalere: list[str] = field(default_factory=list)
 
     def soner(self) -> list[tuple[str, str]]:
         """Høyttalerne som følger sonereglene, i fast rekkefølge, uten duplikater."""
@@ -224,14 +224,17 @@ def lag_plan(
 
     # --- Sonehøyttalere -------------------------------------------------------
     if soner and tilstand.testmodus and not er_alarm:
-        test = hoyttalere.testhoyttaler
-        if test and tilgjengelig(test):
-            _spill(test, ROLLE_TEST, tilstand.volum_test, "testmodus")
-        elif test:
-            _ikke(test, ROLLE_TEST, "utilgjengelig")
+        test = hoyttalere.testhoyttalere
+        roller = dict(hoyttalere.soner())
+        for entity_id in test:
+            rolle = roller.get(entity_id, ROLLE_TEST)
+            if tilgjengelig(entity_id):
+                _spill(entity_id, rolle, tilstand.volum_test, "med i testen")
+            else:
+                _ikke(entity_id, rolle, "utilgjengelig")
         for entity_id, rolle in hoyttalere.soner():
-            if entity_id != test:
-                _ikke(entity_id, rolle, "testmodus")
+            if entity_id not in test:
+                _ikke(entity_id, rolle, "ikke med i testen")
     elif soner:
         for entity_id, rolle in hoyttalere.soner():
             grunn: str | None = None
@@ -284,10 +287,10 @@ def lag_plan(
 
     grunn_tom: str | None = None
     if not maal:
-        if soner and tilstand.testmodus and not er_alarm and not hoyttalere.testhoyttaler:
-            grunn_tom = "Testmodus er på, men ingen testhøyttaler er valgt"
+        if soner and tilstand.testmodus and not er_alarm and not hoyttalere.testhoyttalere:
+            grunn_tom = "Testmodus er på, men ingen høyttalere er valgt for testen"
         elif soner and tilstand.testmodus and not er_alarm:
-            grunn_tom = "Testmodus er på, men testhøyttaleren svarer ikke"
+            grunn_tom = "Testmodus er på, men ingen av testhøyttalerne svarer"
         elif soner and not tilstand.varsler_pa and not er_alarm:
             grunn_tom = "Høyttalervarsler er av"
         else:

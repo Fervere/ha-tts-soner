@@ -214,7 +214,9 @@ class TtsSonerPanel extends HTMLElement {
     const v = this._info.values;
     const roller = {};
     for (const [rolle] of ROLLER.slice(1)) for (const e of v[rolle] || []) roller[e] = rolle;
-    return { roller, test: v.testhoyttaler || "", alarm: new Set(v.alarm_liste || []) };
+    const tester = new Set(v.testhoyttalere || []);
+    if (v.testhoyttaler) tester.add(v.testhoyttaler);
+    return { roller, tester, alarm: new Set(v.alarm_liste || []) };
   }
 
   _state(nokkel) {
@@ -236,14 +238,14 @@ class TtsSonerPanel extends HTMLElement {
     }
   }
 
-  async _lagre(endringer, tekst = "Lagret") {
+  async _lagre(endringer, tekst = "Lagret", lasterPaNytt = true) {
     if (this._lagrer) return false;
     this._lagrer = true;
     this._planlegg(true);
     try {
       await this._hass.callWS({ type: "tts_soner/lagre", endringer });
-      this._vis(`${tekst}. Integrasjonen lastes på nytt …`);
-      setTimeout(() => this._hentInfo(), 1500);
+      this._vis(lasterPaNytt ? `${tekst}. Integrasjonen lastes på nytt …` : tekst);
+      setTimeout(() => this._hentInfo(), lasterPaNytt ? 1500 : 300);
       return true;
     } catch (err) {
       this._vis(err?.message || String(err), true);
@@ -352,7 +354,7 @@ class TtsSonerPanel extends HTMLElement {
       case "fjern-hoyttaler": {
         const r = this._roller;
         delete r.roller[d.entity];
-        if (r.test === d.entity) r.test = "";
+        r.tester.delete(d.entity);
         r.alarm.delete(d.entity);
         this._rollerEndret = true;
         this._planlegg(true);
@@ -434,11 +436,23 @@ class TtsSonerPanel extends HTMLElement {
         if (id) await this._kall("switch", el.checked ? "turn_on" : "turn_off", {}, { entity_id: id });
         break;
       }
+      case "med-i-test": {
+        const v = this._info.values;
+        const tester = new Set(v.testhoyttalere || []);
+        if (v.testhoyttaler) tester.add(v.testhoyttaler);
+        if (el.checked) tester.add(d.entity);
+        else tester.delete(d.entity);
+        v.testhoyttalere = [...tester];
+        v.testhoyttaler = null;
+        await this._lagre({ testhoyttalere: [...tester], testhoyttaler: "" }, "Testen er oppdatert", false);
+        break;
+      }
       case "rolle":
         this._settRolle(d.entity, el.value);
         break;
       case "test-hoyttaler":
-        this._roller.test = el.checked ? d.entity : "";
+        if (el.checked) this._roller.tester.add(d.entity);
+        else this._roller.tester.delete(d.entity);
         this._rollerEndret = true;
         this._planlegg(true);
         break;
@@ -525,7 +539,8 @@ class TtsSonerPanel extends HTMLElement {
     const r = this._roller;
     const endringer = { felles: [], babyrom: [], gjesterom: [], ekstra: [] };
     for (const [entity, rolle] of Object.entries(r.roller)) endringer[rolle].push(entity);
-    endringer.testhoyttaler = r.test || "";
+    endringer.testhoyttalere = [...r.tester];
+    endringer.testhoyttaler = "";
     endringer.alarm_liste = [...r.alarm];
     if (await this._lagre(endringer, "Høyttalerne er lagret")) this._rollerEndret = false;
   }
@@ -662,12 +677,15 @@ class TtsSonerPanel extends HTMLElement {
         <button class="knapp primar" data-action="fane" data-view="hoyttalere">Rydd opp</button></li>`);
     }
     if (this._state("testmodus")?.state === "on") {
-      const test = this._info.values.testhoyttaler;
-      const st = test ? this._hass.states[test] : null;
-      if (!test) {
-        linjer.push(`<li><span><b>Testmodus er på, men ingen testhøyttaler er valgt.</b> Da spiller ingenting.</span><button class="knapp" data-action="fane" data-view="hoyttalere">Velg</button></li>`);
-      } else if (!st || ["unavailable", "unknown"].includes(st.state)) {
-        linjer.push(`<li><span><b>Testmodus er på, men testhøyttaleren svarer ikke.</b> Da spiller ingenting.</span><button class="knapp" data-action="fane" data-view="hoyttalere">Velg en annen</button></li>`);
+      const tester = [...new Set([...(this._info.values.testhoyttalere || []), this._info.values.testhoyttaler].filter(Boolean))];
+      const svarer = tester.filter((id) => {
+        const st = this._hass.states[id];
+        return st && !["unavailable", "unknown"].includes(st.state);
+      });
+      if (!tester.length) {
+        linjer.push(`<li><span><b>Testmodus er på, men ingen høyttalere er med i testen.</b> Slå på de du vil teste under «Høyttalere i testen».</span></li>`);
+      } else if (!svarer.length) {
+        linjer.push(`<li><span><b>Testmodus er på, men ingen av testhøyttalerne svarer.</b> Da spiller ingenting.</span></li>`);
       }
     } else if (this._state("varsler_pa")?.state === "off") {
       linjer.push(`<li><span><b>Høyttalervarsler er av.</b> Bare alarmer og ekstra-høyttalere spiller.</span><button class="knapp" data-action="bryter" data-key="varsler_pa">Slå på</button></li>`);
@@ -726,8 +744,21 @@ class TtsSonerPanel extends HTMLElement {
   _hoyttalereNaKort() {
     const detaljer = this._state("aktive_hoyttalere")?.attributes?.detaljer || this._info.plan?.detaljer || [];
     if (!detaljer.length) return "";
+    const test = this._state("testmodus")?.state === "on";
+    const tester = new Set(this._info.values.testhoyttalere || []);
+    if (this._info.values.testhoyttaler) tester.add(this._info.values.testhoyttaler);
     const rader = detaljer
+      .filter((d) => !test || d.rolle !== "ekstra")
       .map((d) => {
+        if (test) {
+          const med = tester.has(d.entity_id);
+          const status = d.spiller
+            ? `<span class="ok"><ha-icon icon="mdi:check-circle"></ha-icon>${d.volum !== undefined ? `${d.volum} %` : "spiller"}</span>`
+            : `<span class="dempet">${esc(med ? d.grunn : "ikke med")}</span>`;
+          return `<li>
+            <div class="navn" data-action="mer" data-entity="${esc(d.entity_id)}"><b>${esc(d.navn || d.entity_id)}</b><span class="merke">${esc(ROLLE_NAVN[d.rolle] || d.rolle)}</span></div>
+            <div class="hoyre">${status}<label class="vippe" title="Med i testen"><input type="checkbox" data-change="med-i-test" data-entity="${esc(d.entity_id)}" ${med ? "checked" : ""}><span></span></label></div></li>`;
+        }
         const bryter = this._entity(`hoyttaler_${d.entity_id}`);
         const pa = bryter ? this._hass.states[bryter]?.state === "on" : true;
         const status = d.spiller
@@ -740,8 +771,11 @@ class TtsSonerPanel extends HTMLElement {
           }</div></li>`;
       })
       .join("");
-    return `<section class="kort"><header><ha-icon icon="mdi:speaker-multiple"></ha-icon><h2>Høyttalere nå</h2></header>
-      <p class="dempet liten">Hvem som får en vanlig melding akkurat nå, og hvorfor ikke. Bryteren slår TTS av for én høyttaler.</p>
+    const forklaring = test
+      ? "Testmodus er på: bare høyttalerne du slår på her, spiller. Endringen gjelder med en gang."
+      : "Hvem som får en vanlig melding akkurat nå, og hvorfor ikke. Bryteren slår TTS av for én høyttaler.";
+    return `<section class="kort ${test ? "testkort" : ""}"><header><ha-icon icon="${test ? "mdi:test-tube" : "mdi:speaker-multiple"}"></ha-icon><h2>${test ? "Høyttalere i testen" : "Høyttalere nå"}</h2></header>
+      <p class="dempet liten">${forklaring}</p>
       <ul class="liste">${rader}</ul></section>`;
   }
 
@@ -888,7 +922,7 @@ class TtsSonerPanel extends HTMLElement {
     const sok = this._sok.trim().toLowerCase();
     let liste = this._info.speakers || [];
     if (sok) liste = liste.filter((h) => `${h.navn} ${h.omrade || ""} ${h.entity_id}`.toLowerCase().includes(sok));
-    if (this._bareValgte) liste = liste.filter((h) => r.roller[h.entity_id] || r.test === h.entity_id || r.alarm.has(h.entity_id));
+    if (this._bareValgte) liste = liste.filter((h) => r.roller[h.entity_id] || r.tester.has(h.entity_id) || r.alarm.has(h.entity_id));
     const alarmValgte = this._info.values.alarm_modus === "valgte";
 
     let forrige = null;
@@ -898,7 +932,7 @@ class TtsSonerPanel extends HTMLElement {
         const overskrift = omrade !== forrige ? `<li class="omrade ${h.borte ? "advarsel" : ""}">${esc(omrade)}</li>` : "";
         forrige = omrade;
         if (h.borte) {
-          const bruk = [ROLLER.find(([v]) => v === r.roller[h.entity_id])?.[1], r.test === h.entity_id ? "Test" : "", r.alarm.has(h.entity_id) ? "Alarm" : ""]
+          const bruk = [ROLLER.find(([v]) => v === r.roller[h.entity_id])?.[1], r.tester.has(h.entity_id) ? "Test" : "", r.alarm.has(h.entity_id) ? "Alarm" : ""]
             .filter(Boolean).join(", ");
           return `${overskrift}<li class="borte-rad">
             <div class="navn"><b>${esc(h.navn)}</b><div class="dempet liten">${esc(h.entity_id)} · brukt som ${esc(bruk || "–")}</div></div>
@@ -911,7 +945,7 @@ class TtsSonerPanel extends HTMLElement {
           <div class="navn"><b>${esc(h.navn)}</b><div class="dempet liten">${esc(h.entity_id)}${h.plattform ? ` · ${esc(h.plattform)}` : ""}${borte ? " · utilgjengelig" : ""}</div></div>
           <div class="hoyre rolle-valg">
             <select data-change="rolle" data-entity="${esc(h.entity_id)}">${valg}</select>
-            <label class="hake" title="Eneste sonehøyttaler i testmodus"><input type="checkbox" data-change="test-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.test === h.entity_id ? "checked" : ""}>Test</label>
+            <label class="hake" title="Spiller når Testmodus er på"><input type="checkbox" data-change="test-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.tester.has(h.entity_id) ? "checked" : ""}>Test</label>
             <label class="hake ${alarmValgte ? "" : "dempet"}" title="Brukes når alarm er satt til «Bare valgte»"><input type="checkbox" data-change="alarm-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.alarm.has(h.entity_id) ? "checked" : ""}>Alarm</label>
           </div></li>`;
       })
@@ -931,7 +965,7 @@ class TtsSonerPanel extends HTMLElement {
         <dt>Babyrom</dt><dd>Spiller bare mellom «Babyrom fra» og «til», og aldri mens «Baby sover» er på.</dd>
         <dt>Gjesterom</dt><dd>Spiller bare mellom «Dagtid fra» og «til», og aldri mens «Gjester» er på.</dd>
         <dt>Ekstra</dt><dd>Får alle meldinger med en gang, uansett tid og søvn (f.eks. verkstedet).</dd>
-        <dt>Test</dt><dd>Eneste sonehøyttaler som spiller når Testmodus er på.</dd>
+        <dt>Test</dt><dd>Spiller når Testmodus er på (du kan velge flere). Kan også velges rett på Oversikt mens Testmodus er på.</dd>
         <dt>Alarm</dt><dd>Brukes når alarm er satt til «Bare valgte» under Innstillinger.</dd>
       </dl>
       <div class="chips">${sammendrag}</div>
@@ -1225,6 +1259,7 @@ h2 { font-size: 16px; font-weight: 500; margin: 0; }
 .kort.alarm header > ha-icon { color: var(--ts-bad); }
 .kort.feil { color: var(--ts-bad); }
 .kom-i-gang { border-color: var(--primary-color); }
+.testkort { border-color: var(--primary-color); }
 .advarsel-kort { border-color: color-mix(in srgb, var(--ts-warn) 60%, transparent); background: color-mix(in srgb, var(--ts-warn) 8%, var(--ts-kort)); }
 .advarsel-kort header > ha-icon { color: var(--ts-warn); }
 .advarsler { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }

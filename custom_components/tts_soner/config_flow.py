@@ -68,6 +68,7 @@ from .const import (
     CONF_SPRAK,
     CONF_STEMME,
     CONF_TESTHOYTTALER,
+    CONF_TESTHOYTTALERE,
     CONF_TONEHOYDE,
     CONF_TTS_PLATFORM,
     DOMAIN,
@@ -111,7 +112,7 @@ HOYTTALER_SKJEMA = vol.Schema(
         vol.Optional(CONF_BABYROM, default=[]): _FLERE,
         vol.Optional(CONF_GJESTEROM, default=[]): _FLERE,
         vol.Optional(CONF_EKSTRA, default=[]): _FLERE,
-        vol.Optional(CONF_TESTHOYTTALER): _EN,
+        vol.Optional(CONF_TESTHOYTTALERE, default=[]): _FLERE,
         vol.Optional(CONF_SOVN_SENSORER, default=[]): _SOVN,
         vol.Required(CONF_SOVN_MODUS, default=SOVN_NOEN): _valg(
             CONF_SOVN_MODUS, [SOVN_NOEN, SOVN_ALLE]
@@ -244,13 +245,18 @@ def _flett(
         ut.pop(str(nokkel), None)
     if skjema is HOYTTALER_SKJEMA:
         ut.pop(CONF_SOVN_SENSOR, None)  # Gammel enkeltsensor erstattes av lista.
+        ut.pop(CONF_TESTHOYTTALER, None)  # Gammel enkelt-testhøyttaler likeså.
     ut.update(nye)
     return ut
 
 
 def _med_gamle_sovn(oppsett: dict[str, Any]) -> dict[str, Any]:
-    """Vis gammel enkelt-søvnsensor i den nye lista."""
+    """Vis gammel enkelt-søvnsensor og enkelt-testhøyttaler i de nye listene."""
     oppsett = dict(oppsett)
+    if gammel_test := oppsett.get(CONF_TESTHOYTTALER):
+        tester = list(oppsett.get(CONF_TESTHOYTTALERE, []))
+        if gammel_test not in tester:
+            oppsett[CONF_TESTHOYTTALERE] = [*tester, gammel_test]
     if gammel := oppsett.get(CONF_SOVN_SENSOR):
         lista = list(oppsett.get(CONF_SOVN_SENSORER, []))
         if gammel not in lista:

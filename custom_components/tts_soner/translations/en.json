@@ -31,17 +31,17 @@
           "babyrom": "Nursery",
           "gjesterom": "Guest room",
           "ekstra": "Extra (gets every message)",
-          "testhoyttaler": "Test speaker",
           "sovn_sensorer": "Sleep sensors (night queue)",
-          "sovn_modus": "Night queue when"
+          "sovn_modus": "Night queue when",
+          "testhoyttalere": "Test speakers"
         },
         "data_description": {
           "felles": "Always play, at night with night volume.",
           "babyrom": "Only between 'Babyrom fra' and 'Babyrom til', and never while 'Baby sover' is on.",
           "gjesterom": "Only between 'Dagtid fra' and 'Dagtid til', and never while 'Gjester' is on.",
           "ekstra": "E.g. the workshop: gets every message right away, regardless of time and sleep.",
-          "testhoyttaler": "The only zone speaker while 'Testmodus' is on.",
-          "sovn_sensorer": "E.g. watch sleep mode, or the iPhone focus name (text like 'Sleep' counts as asleep)."
+          "sovn_sensorer": "E.g. watch sleep mode, or the iPhone focus name (text like 'Sleep' counts as asleep).",
+          "testhoyttalere": "The only speakers that play while test mode is on."
         }
       },
       "push": {

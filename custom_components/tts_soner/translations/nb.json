@@ -31,17 +31,17 @@
           "babyrom": "Babyrom",
           "gjesterom": "Gjesterom",
           "ekstra": "Ekstra (får alle meldinger)",
-          "testhoyttaler": "Testhøyttaler",
           "sovn_sensorer": "Søvnsensorer (nattkø)",
-          "sovn_modus": "Nattkø når"
+          "sovn_modus": "Nattkø når",
+          "testhoyttalere": "Testhøyttalere"
         },
         "data_description": {
           "felles": "Spiller alltid, om natta med nattvolum.",
           "babyrom": "Spiller bare mellom «Babyrom fra» og «Babyrom til», og aldri mens «Baby sover» er på.",
           "gjesterom": "Spiller bare mellom «Dagtid fra» og «Dagtid til», og aldri mens «Gjester» er på.",
           "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, uansett tid og søvn.",
-          "testhoyttaler": "Eneste sonehøyttaler som spiller når «Testmodus» er på.",
-          "sovn_sensorer": "F.eks. søvnmodus på klokka, eller fokusnavnet fra iPhone (tekst som «Søvn»/«Sleep» regnes som sover)."
+          "sovn_sensorer": "F.eks. søvnmodus på klokka, eller fokusnavnet fra iPhone (tekst som «Søvn»/«Sleep» regnes som sover).",
+          "testhoyttalere": "De eneste som spiller når «Testmodus» er på."
         }
       },
       "push": {

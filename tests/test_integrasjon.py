@@ -745,7 +745,7 @@ async def test_borte_testhoyttaler_vises_og_kan_tas_ut(hass, freezer, chime_kall
     )
     svar = await _si(hass)
     assert svar["status"] == "ikke_spilt"
-    assert svar["grunn"] == "Testmodus er på, men testhøyttaleren svarer ikke"
+    assert svar["grunn"] == "Testmodus er på, men ingen av testhøyttalerne svarer"
     attr = hass.states.get("sensor.tts_soner_aktive_hoyttalere").attributes
     grunn = {d["entity_id"]: d["grunn"] for d in attr["detaljer"]}
     assert grunn["media_player.gammel_respeaker"] == "finnes ikke lenger"
@@ -757,7 +757,33 @@ async def test_borte_testhoyttaler_vises_og_kan_tas_ut(hass, freezer, chime_kall
     borte = [h for h in info["speakers"] if h["borte"]]
     assert [h["entity_id"] for h in borte] == ["media_player.gammel_respeaker"]
 
-    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {"testhoyttaler": ""}})
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {
+        "testhoyttalere": [], "testhoyttaler": ""}})
     assert (await klient.receive_json())["success"]
     await hass.async_block_till_done()
     assert "testhoyttaler" not in entry.options
+    assert entry.options["testhoyttalere"] == []
+
+
+async def test_flere_testhoyttalere_endres_uten_omlasting(hass, freezer, chime_kall, hass_ws_client):
+    entry = await _sett_opp(hass, freezer, None, ekstra=[])
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.tts_soner_testmodus"}, blocking=True
+    )
+    # Gammel enkelt-testhøyttaler (respeaker) gjelder fortsatt.
+    assert (await _si(hass))["hoyttalere"] == ["media_player.respeaker"]
+
+    manager = entry.runtime_data
+    klient = await hass_ws_client(hass)
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {
+        "testhoyttalere": ["media_player.kjokken", "media_player.soverom"],
+        "testhoyttaler": ""}})
+    assert (await klient.receive_json())["success"]
+    await hass.async_block_till_done()
+    # Samme integrasjon kjører fortsatt (ingen omlasting), og testen er oppdatert.
+    assert entry.runtime_data is manager
+    svar = await _si(hass)
+    assert sorted(svar["hoyttalere"]) == ["media_player.kjokken", "media_player.soverom"]
+    grunn = {d["entity_id"]: d["grunn"] for d in
+             hass.states.get("sensor.tts_soner_aktive_hoyttalere").attributes["detaljer"]}
+    assert grunn["media_player.stue"] == "ikke med i testen"
