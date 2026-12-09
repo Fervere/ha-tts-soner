@@ -698,3 +698,41 @@ async def test_siden_far_beskjed_mens_integrasjonen_lastes_pa_nytt(hass, freezer
     await klient.send_json_auto_id({"type": "tts_soner/info"})
     svar = (await klient.receive_json())["result"]
     assert svar == {"entry": None, "reloading": True}
+
+
+# --- v0.7: dagtid fra søvnsensorer -------------------------------------------------
+
+
+async def test_dagtid_fra_sovnsensorer_og_fokusnavn(hass, freezer, chime_kall):
+    hass.states.async_set("binary_sensor.kv_klokke", "off")
+    hass.states.async_set("sensor.sarah_focus_name", "")
+    await _sett_opp(hass, freezer, "23:30:00", sovn_sensor=None,
+                    sovn_sensorer=["binary_sensor.kv_klokke", "sensor.sarah_focus_name"],
+                    dagtid_kilde="sovn")
+    dagtid = "binary_sensor.tts_soner_dagtid"
+    # Sent, men ingen sover: dagtid, gjesterommet spiller og vanlig volum.
+    assert hass.states.get(dagtid).state == "on"
+    svar = await _si(hass)
+    assert "media_player.gjesterom" in svar["hoyttalere"]
+    assert chime_kall[0].data["volume_level"]["media_player.kjokken"] == 0.4
+
+    # Sarah slår på Søvn-fokus: natt.
+    hass.states.async_set("sensor.sarah_focus_name", "Søvn")
+    await hass.async_block_till_done()
+    assert hass.states.get(dagtid).state == "off"
+    assert hass.states.get("sensor.tts_soner_modus").state == "Natt"
+    svar = await _si(hass, ignorer_sovn=True)
+    assert "media_player.gjesterom" not in svar["hoyttalere"]
+
+    # Jobb-fokus er ikke søvn.
+    hass.states.async_set("sensor.sarah_focus_name", "Jobb")
+    await hass.async_block_till_done()
+    assert hass.states.get(dagtid).state == "on"
+
+
+async def test_dagtid_begge(hass, freezer, chime_kall):
+    hass.states.async_set("binary_sensor.kv_klokke", "off")
+    await _sett_opp(hass, freezer, "23:30:00", sovn_sensor=None,
+                    sovn_sensorer=["binary_sensor.kv_klokke"], dagtid_kilde="begge")
+    # Ingen sover, men utenfor klokkeslettene: natt.
+    assert hass.states.get("binary_sensor.tts_soner_dagtid").state == "off"

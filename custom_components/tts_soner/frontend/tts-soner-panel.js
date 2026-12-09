@@ -760,14 +760,27 @@ class TtsSonerPanel extends HTMLElement {
 
     const dagFra = tid("dag_fra"), dagTil = tid("dag_til");
     const babyFra = tid("baby_fra"), babyTil = tid("baby_til");
-    const dag = innenfor(dagFra, dagTil);
+    const kilde = this._info.values.dagtid_kilde || "tid";
+    const harSovn = (this._info.values.sovn_sensorer || []).length > 0;
+    const brukSovn = harSovn && kilde !== "tid";
+    const dagSensor = this._state("dagtid");
+    const dag = dagSensor ? dagSensor.state === "on" : innenfor(dagFra, dagTil);
+    const sovende = (this._info.sleeping || []).map((id) => this._entitetNavn(id));
+    const sovTekst = sovende.length ? `Sover nå: ${sovende.join(", ")}` : "Ingen sover nå";
+    // Hvordan dagtid bestemmes, i klartekst under gjesterommet.
+    const dagRegel =
+      kilde === "sovn" && harSovn
+        ? `<div class="regel-tid">Dagtid: når ingen sover (søvnsensorer). ${esc(sovTekst)}.</div>`
+        : `<div class="regel-tid">Dagtid fra ${felt("dag_fra")} til ${felt("dag_til")}${
+            brukSovn ? `<span>og ingen sover</span>` : ""
+          }</div>${brukSovn ? `<div class="regel-tekst">${esc(sovTekst)}.</div>` : ""}`;
 
     const rader = [];
     // Felles: alltid, men med nattvolum utenfor dagtid.
     rader.push(`<div class="regel">
       <div class="regel-topp"><b>Felles</b><span class="status ok">Spiller${dag ? "" : " med nattvolum"}</span></div>
       ${linje([[0, 100]], false, "natt")}
-      <div class="dagdel">${linje(biter(dagFra, dagTil), false, "")}</div>
+      ${kilde === "sovn" && harSovn ? "" : `<div class="dagdel">${linje(biter(dagFra, dagTil), false, "")}</div>`}
       <div class="regel-tekst">Spiller alltid. Lysere grønt er natt: da er volumet høyst «Natt (maks)».</div>
     </div>`);
 
@@ -787,9 +800,9 @@ class TtsSonerPanel extends HTMLElement {
     const gjestGrunn = gjester ? "Stille: gjester" : !dag ? "Stille: natt" : "Spiller";
     rader.push(`<div class="regel">
       <div class="regel-topp"><b>Gjesterom</b><span class="status ${gjester || !dag ? "av" : "ok"}">${gjestGrunn}</span></div>
-      ${linje(biter(dagFra, dagTil), gjester, "")}
-      <div class="regel-tid">Dagtid fra ${felt("dag_fra")} til ${felt("dag_til")}</div>
-      <div class="regel-tekst">Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}. Dagtid styrer også nattvolumet for felles.</div>
+      ${kilde === "sovn" && harSovn ? linje([[0, 100]], gjester || !dag, "") : linje(biter(dagFra, dagTil), gjester, "")}
+      ${dagRegel}
+      <div class="regel-tekst">Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}. Dagtid styrer også nattvolumet for felles. Velg hva som bestemmer dagtid under Innstillinger → Automatikk.</div>
     </div>`);
 
     rader.push(`<div class="regel">

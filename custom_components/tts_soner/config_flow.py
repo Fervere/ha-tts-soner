@@ -33,7 +33,11 @@ from .const import (
     CONF_BABY_AV_MIN,
     CONF_BABY_PA_MIN,
     CONF_BABY_SENSORER,
+    CONF_DAGTID_KILDE,
     CONF_GJESTER_ENTITET,
+    DAGTID_BEGGE,
+    DAGTID_SOVN,
+    DAGTID_TID,
     STANDARD_BABY_AV_MIN,
     STANDARD_BABY_PA_MIN,
     CONF_ALARM_MODUS,
@@ -81,7 +85,7 @@ _FLERE = EntitySelector(EntitySelectorConfig(domain="media_player", multiple=Tru
 _EN = EntitySelector(EntitySelectorConfig(domain="media_player"))
 _SOVN = EntitySelector(
     EntitySelectorConfig(
-        domain=["binary_sensor", "input_boolean", "switch"], multiple=True
+        domain=["binary_sensor", "input_boolean", "switch", "sensor"], multiple=True
     )
 )
 
@@ -156,6 +160,9 @@ AUTOMATIKK_SKJEMA = vol.Schema(
         ),
         vol.Optional(CONF_GJESTER_ENTITET): EntitySelector(
             EntitySelectorConfig(domain=["input_boolean", "switch", "binary_sensor"])
+        ),
+        vol.Required(CONF_DAGTID_KILDE, default=DAGTID_TID): _valg(
+            CONF_DAGTID_KILDE, [DAGTID_TID, DAGTID_SOVN, DAGTID_BEGGE]
         ),
     }
 )

@@ -176,6 +176,7 @@ def lag_plan(
     ekstra: bool = True,
     alarm_modus: str = ALARM_ALLE,
     alarm_liste: list[str] | None = None,
+    dagtid: bool | None = None,
 ) -> Plan:
     """Regn ut hvilke høyttalere som skal spille, og med hvilket volum.
 
@@ -188,10 +189,11 @@ def lag_plan(
     if prioritet == PRIORITET_ALARM and alarm_modus != ALARM_ALLE:
         return _alarm_plan(
             hoyttalere, tilstand, na, tilgjengelig, soner, ekstra,
-            alarm_modus, alarm_liste or [],
+            alarm_modus, alarm_liste or [], dagtid,
         )
     er_alarm = prioritet == PRIORITET_ALARM
-    dagtid = i_tidsrom(na, tilstand.dag_fra, tilstand.dag_til)
+    if dagtid is None:
+        dagtid = i_tidsrom(na, tilstand.dag_fra, tilstand.dag_til)
     babytid = i_tidsrom(na, tilstand.baby_fra, tilstand.baby_til)
     detaljer: list[Detalj] = []
     maal: list[str] = []
@@ -249,8 +251,7 @@ def lag_plan(
             elif rolle == ROLLE_GJEST and tilstand.gjester:
                 grunn = "gjester på besøk"
             elif rolle == ROLLE_GJEST and not dagtid:
-                grunn = (f"utenfor dagtid "
-                         f"({_hhmm(tilstand.dag_fra)}–{_hhmm(tilstand.dag_til)})")
+                grunn = "natt"
 
             if grunn is not None:
                 _ikke(entity_id, rolle, grunn)
@@ -301,6 +302,7 @@ def _alarm_plan(
     ekstra: bool,
     alarm_modus: str,
     alarm_liste: list[str],
+    dagtid: bool | None = None,
 ) -> Plan:
     """Alarm som ikke skal ut på alle høyttalere."""
     if alarm_modus == ALARM_AV:
@@ -311,7 +313,7 @@ def _alarm_plan(
     if alarm_modus == ALARM_REGLER:
         # Som en vanlig melding, men med alarmvolum.
         vanlig = lag_plan(hoyttalere, tilstand, na, PRIORITET_ADVARSEL,
-                          tilgjengelig, soner=soner, ekstra=ekstra)
+                          tilgjengelig, soner=soner, ekstra=ekstra, dagtid=dagtid)
         volumer = {e: tilstand.volum_alarm for e in vanlig.maal}
         for d in vanlig.detaljer:
             if d.spiller:

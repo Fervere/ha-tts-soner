@@ -41,7 +41,7 @@
           "gjesterom": "Spiller bare mellom «Dagtid fra» og «Dagtid til», og aldri mens «Gjester» er på.",
           "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, uansett tid og søvn.",
           "testhoyttaler": "Eneste sonehøyttaler som spiller når «Testmodus» er på.",
-          "sovn_sensorer": "For eksempel søvnmodus på hver klokke. Info og advarsler venter i nattkøen."
+          "sovn_sensorer": "F.eks. søvnmodus på klokka, eller fokusnavnet fra iPhone (tekst som «Søvn»/«Sleep» regnes som sover)."
         }
       },
       "push": {
@@ -107,13 +107,15 @@
           "baby_sensorer": "Baby sover når en av disse er på",
           "baby_pa_min": "Vent før Baby sover slås på",
           "baby_av_min": "Vent før Baby sover slås av",
-          "gjester_entitet": "Gjester følger"
+          "gjester_entitet": "Gjester følger",
+          "dagtid_kilde": "Dagtid bestemmes av"
         },
         "data_description": {
           "baby_sensorer": "F.eks. trykksensor i senga eller Frigate-telling på krybbekameraet. Tall over 0 regnes som på. Tomt = bryteren styres bare for hånd.",
           "baby_pa_min": "Hindrer at et kort besøk i senga slår den på.",
           "baby_av_min": "Hindrer at den slås av når babyen snur seg.",
-          "gjester_entitet": "F.eks. input_boolean.gjeste_modus. Bryteren i TTS-soner styrer da den. Tomt = egen bryter."
+          "gjester_entitet": "F.eks. input_boolean.gjeste_modus. Bryteren i TTS-soner styrer da den. Tomt = egen bryter.",
+          "dagtid_kilde": "Dagtid styrer gjesterommet og nattvolumet. Søvnsensorene velges under «Søvn og nattkø»."
         }
       }
     },
@@ -300,6 +302,13 @@
         "regler": "Etter reglene (med alarmvolum)",
         "valgte": "Bare valgte",
         "av": "Ingen"
+      }
+    },
+    "dagtid_kilde": {
+      "options": {
+        "tid": "Klokkeslett (Dagtid fra/til)",
+        "sovn": "Søvnsensorer: dag når ingen sover",
+        "begge": "Begge: innenfor klokkeslett og ingen sover"
       }
     }
   }

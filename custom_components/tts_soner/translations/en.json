@@ -41,7 +41,7 @@
           "gjesterom": "Only between 'Dagtid fra' and 'Dagtid til', and never while 'Gjester' is on.",
           "ekstra": "E.g. the workshop: gets every message right away, regardless of time and sleep.",
           "testhoyttaler": "The only zone speaker while 'Testmodus' is on.",
-          "sovn_sensorer": "E.g. sleep mode on each watch. Info and warnings wait in the night queue."
+          "sovn_sensorer": "E.g. watch sleep mode, or the iPhone focus name (text like 'Sleep' counts as asleep)."
         }
       },
       "push": {
@@ -107,13 +107,15 @@
           "baby_sensorer": "Baby asleep when any of these is on",
           "baby_pa_min": "Wait before turning on",
           "baby_av_min": "Wait before turning off",
-          "gjester_entitet": "Guests follow"
+          "gjester_entitet": "Guests follow",
+          "dagtid_kilde": "Daytime is decided by"
         },
         "data_description": {
           "baby_sensorer": "E.g. a bed pressure sensor or a Frigate count. Numbers above 0 count as on. Empty = manual switch only.",
           "baby_pa_min": "Avoids short visits turning it on.",
           "baby_av_min": "Avoids turning off when the baby moves.",
-          "gjester_entitet": "E.g. input_boolean.guest_mode. Empty = own switch."
+          "gjester_entitet": "E.g. input_boolean.guest_mode. Empty = own switch.",
+          "dagtid_kilde": "Daytime controls the guest room and night volume. Sleep sensors are chosen under sleep settings."
         }
       }
     },
@@ -300,6 +302,13 @@
         "regler": "By the rules (alarm volume)",
         "valgte": "Only selected",
         "av": "None"
+      }
+    },
+    "dagtid_kilde": {
+      "options": {
+        "tid": "Clock times",
+        "sovn": "Sleep sensors: day when nobody sleeps",
+        "begge": "Both: within times and nobody sleeps"
       }
     }
   }

@@ -36,6 +36,7 @@ from .const import (
     CONF_BABY_SENSORER,
     CONF_BABYROM,
     CONF_CHIME_ADVARSEL,
+    CONF_DAGTID_KILDE,
     CONF_CHIME_ALARM,
     CONF_CHIME_ALARM_SLUTT,
     CONF_CHIME_INFO,
@@ -56,6 +57,9 @@ from .const import (
     CONF_TESTHOYTTALER,
     CONF_TONEHOYDE,
     CONF_TTS_PLATFORM,
+    DAGTID_BEGGE,
+    DAGTID_SOVN,
+    DAGTID_TID,
     DOMAIN,
     KNAPP_PREFIKS,
     PAUSE_MELLOM,
@@ -87,6 +91,7 @@ from .logic import (
     Hoyttalere,
     Plan,
     Tilstand,
+    i_tidsrom,
     lag_plan,
 )
 from .push import fjern_push, lag_actions, lag_push, normaliser_knapper, plattform
@@ -110,6 +115,8 @@ def mottaker_navn(mottaker: str) -> str:
 
 
 AKTIVE_TILSTANDER = {"on", "home", "detected", "occupied", "true", "open", "playing"}
+# Tekst som betyr søvn, f.eks. fokusnavnet fra iPhone («Søvn»/«Sleep»).
+SOVN_ORD = ("søvn", "sover", "sleep", "sleeping", "asleep", "bedtime", "natt")
 
 
 def er_aktiv(tilstand: Any) -> bool:
@@ -177,6 +184,8 @@ class TtsSonerManager:
         self.baby_pa_min = _minutter(opt.get(CONF_BABY_PA_MIN), STANDARD_BABY_PA_MIN)
         self.baby_av_min = _minutter(opt.get(CONF_BABY_AV_MIN), STANDARD_BABY_AV_MIN)
         self.gjester_entitet: str | None = opt.get(CONF_GJESTER_ENTITET) or None
+        kilde = opt.get(CONF_DAGTID_KILDE, DAGTID_TID)
+        self.dagtid_kilde: str = kilde if kilde in (DAGTID_TID, DAGTID_SOVN, DAGTID_BEGGE) else DAGTID_TID
         self.baby_venter: dict[str, Any] | None = None  # {"til": bool, "tid": iso}
         self._baby_maal: bool | None = None
         self._baby_timer: Callable[[], None] | None = None
@@ -381,11 +390,29 @@ class TtsSonerManager:
         )
 
     def sovende(self) -> list[str]:
-        """Søvnsensorene som er på nå."""
-        return [
-            e for e in self.sovn_sensorer
-            if (t := self.hass.states.get(e)) is not None and t.state == STATE_ON
-        ]
+        """Søvnsensorene som sier «sover» nå: på, eller tekst som «Søvn»."""
+        ut = []
+        for e in self.sovn_sensorer:
+            t = self.hass.states.get(e)
+            if t is None or t.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                continue
+            tekst = t.state.strip().lower()
+            if tekst == STATE_ON or (
+                e.startswith("sensor.") and any(o in tekst for o in SOVN_ORD)
+            ):
+                ut.append(e)
+        return ut
+
+    def er_dagtid(self) -> bool:
+        """Dagtid etter oppsettet: klokkeslett, søvnsensorer eller begge."""
+        etter_klokka = i_tidsrom(
+            dt_util.now().time(), self.tilstand.dag_fra, self.tilstand.dag_til
+        )
+        if self.dagtid_kilde == DAGTID_SOVN and self.sovn_sensorer:
+            return not self.sover()
+        if self.dagtid_kilde == DAGTID_BEGGE and self.sovn_sensorer:
+            return etter_klokka and not self.sover()
+        return etter_klokka
 
     def sover(self) -> bool:
         """«Noen sover» eller «alle sover», etter oppsettet."""
@@ -427,6 +454,7 @@ class TtsSonerManager:
             ekstra=ekstra,
             alarm_modus=alarm_modus or self.alarm_modus,
             alarm_liste=self.alarm_liste,
+            dagtid=self.er_dagtid(),
         )
 
     @property
