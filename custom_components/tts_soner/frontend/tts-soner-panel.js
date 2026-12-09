@@ -49,14 +49,6 @@ const VOLUM = [
   ["volum_test", "Test"],
 ];
 
-const TIDER = [
-  ["baby_fra", "Babyrom fra"],
-  ["baby_til", "Babyrom til"],
-  ["dag_fra", "Dagtid fra"],
-  ["dag_til", "Dagtid til"],
-  ["nattko_senest", "Nattkø senest"],
-];
-
 const SEKSJON_NAVN = {
   sovn: ["Søvn og nattkø", "mdi:sleep"],
   automatikk: ["Automatikk: Baby sover og Gjester", "mdi:robot-outline"],
@@ -736,15 +728,79 @@ class TtsSonerPanel extends HTMLElement {
   }
 
   _tidKort() {
-    const rader = TIDER.map(([key, navn]) => {
-      const st = this._state(key);
-      if (!st) return "";
-      const v = String(st.state || "").slice(0, 5);
-      return `<label class="tid">${navn}<input type="time" value="${esc(v)}" data-change="tid" data-key="${key}"></label>`;
-    }).join("");
-    return `<section class="kort"><header><ha-icon icon="mdi:clock-outline"></ha-icon><h2>Tider</h2></header>
-      <p class="dempet liten">Babyrommet spiller bare mellom «Babyrom fra» og «til». Gjesterommet bare mellom «Dagtid fra» og «til».</p>
-      <div class="tider">${rader}</div></section>`;
+    const tid = (key) => String(this._state(key)?.state || "").slice(0, 5);
+    const minutt = (hhmm) => {
+      const [h, m] = hhmm.split(":").map(Number);
+      return Number.isFinite(h) ? h * 60 + (m || 0) : null;
+    };
+    const na = new Date();
+    const naMin = na.getHours() * 60 + na.getMinutes();
+    const innenfor = (fra, til) => {
+      const f = minutt(fra), t = minutt(til);
+      if (f === null || t === null || f === t) return true;
+      return f < t ? naMin >= f && naMin < t : naMin >= f || naMin < t;
+    };
+    // Grønne biter av døgnet (i prosent), takler tidsrom over midnatt.
+    const biter = (fra, til) => {
+      const f = minutt(fra), t = minutt(til);
+      if (f === null || t === null || f === t) return [[0, 100]];
+      const p = (x) => (x / 1440) * 100;
+      return f < t ? [[p(f), p(t)]] : [[p(f), 100], [0, p(t)]];
+    };
+    const linje = (gronn, sperret, merke) => {
+      const deler = gronn
+        .map(([a, b]) => `<span class="del ${merke}" style="left:${a}%;width:${b - a}%"></span>`)
+        .join("");
+      return `<div class="dognlinje ${sperret ? "sperret" : ""}">${deler}
+        <span class="na" style="left:${(naMin / 1440) * 100}%"></span></div>`;
+    };
+    const felt = (key) =>
+      this._state(key) ? `<input type="time" value="${esc(tid(key))}" data-change="tid" data-key="${key}">` : "–";
+    const pa = (key) => this._state(key)?.state === "on";
+
+    const dagFra = tid("dag_fra"), dagTil = tid("dag_til");
+    const babyFra = tid("baby_fra"), babyTil = tid("baby_til");
+    const dag = innenfor(dagFra, dagTil);
+
+    const rader = [];
+    // Felles: alltid, men med nattvolum utenfor dagtid.
+    rader.push(`<div class="regel">
+      <div class="regel-topp"><b>Felles</b><span class="status ok">Spiller${dag ? "" : " med nattvolum"}</span></div>
+      ${linje([[0, 100]], false, "natt")}
+      <div class="dagdel">${linje(biter(dagFra, dagTil), false, "")}</div>
+      <div class="regel-tekst">Spiller alltid. Lysere grønt er natt: da er volumet høyst «Natt (maks)».</div>
+    </div>`);
+
+    // Babyrom.
+    const babytid = innenfor(babyFra, babyTil);
+    const babySover = pa("baby_sover");
+    const babyGrunn = babySover ? "Stille: baby sover" : !babytid ? "Stille: utenfor babytid" : "Spiller";
+    rader.push(`<div class="regel">
+      <div class="regel-topp"><b>Babyrom</b><span class="status ${babySover || !babytid ? "av" : "ok"}">${babyGrunn}</span></div>
+      ${linje(biter(babyFra, babyTil), babySover, "")}
+      <div class="regel-tid">Kan spille fra ${felt("baby_fra")} til ${felt("baby_til")}</div>
+      <div class="regel-tekst">Aldri mens <b>Baby sover</b> er på${babySover ? " (på nå)" : ""}.</div>
+    </div>`);
+
+    // Gjesterom.
+    const gjester = pa("gjester");
+    const gjestGrunn = gjester ? "Stille: gjester" : !dag ? "Stille: natt" : "Spiller";
+    rader.push(`<div class="regel">
+      <div class="regel-topp"><b>Gjesterom</b><span class="status ${gjester || !dag ? "av" : "ok"}">${gjestGrunn}</span></div>
+      ${linje(biter(dagFra, dagTil), gjester, "")}
+      <div class="regel-tid">Dagtid fra ${felt("dag_fra")} til ${felt("dag_til")}</div>
+      <div class="regel-tekst">Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}. Dagtid styrer også nattvolumet for felles.</div>
+    </div>`);
+
+    rader.push(`<div class="regel">
+      <div class="regel-topp"><b>Nattkø</b></div>
+      <div class="regel-tid">Spilles når ingen sover lenger, eller senest ${felt("nattko_senest")}</div>
+    </div>`);
+
+    const skala = `<div class="skala"><span>00</span><span>06</span><span>12</span><span>18</span><span>24</span></div>`;
+    return `<section class="kort"><header><ha-icon icon="mdi:clock-outline"></ha-icon><h2>Når spiller hvert rom?</h2></header>
+      <p class="dempet liten">Grønt = kan spille. Den loddrette streken er klokka nå. Ekstra-høyttalere (f.eks. verkstedet) får alle meldinger døgnet rundt.</p>
+      ${skala}${rader.join("")}</section>`;
   }
 
   _nattkoKort() {
@@ -1177,6 +1233,24 @@ p { margin: 4px 0 8px; }
 .volum { display: grid; grid-template-columns: 170px 1fr 54px; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; }
 .volum input { width: 100%; accent-color: var(--primary-color); }
 .verdi { text-align: right; font-variant-numeric: tabular-nums; }
+.regel { padding: 10px 0; border-bottom: 1px solid var(--ts-linje); }
+.regel:last-child { border-bottom: 0; }
+.regel-topp { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 6px; }
+.status { font-size: 12px; padding: 2px 8px; border-radius: 999px; }
+.status.ok { color: var(--ts-ok); background: color-mix(in srgb, var(--ts-ok) 12%, transparent); }
+.status.av { color: var(--ts-dempet); background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); }
+.dognlinje { position: relative; height: 12px; border-radius: 6px; background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); overflow: hidden; }
+.dognlinje .del { position: absolute; top: 0; bottom: 0; background: var(--ts-ok); opacity: .8; }
+.dognlinje .del.natt { background: color-mix(in srgb, var(--ts-ok) 45%, transparent); opacity: 1; }
+.dognlinje.sperret .del { background: repeating-linear-gradient(45deg, var(--ts-dempet) 0 4px, transparent 4px 8px); opacity: .5; }
+.dognlinje .na { position: absolute; top: -2px; bottom: -2px; width: 2px; background: var(--primary-text-color); }
+.dagdel { margin-top: -12px; position: relative; }
+.dagdel .dognlinje { background: transparent; }
+.dagdel .na { display: none; }
+.skala { display: flex; justify-content: space-between; font-size: 11px; color: var(--ts-dempet); margin: 8px 0 2px; }
+.regel-tid { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; font-size: 14px; margin-top: 8px; }
+.regel-tid input[type=time] { padding: 4px 8px; }
+.regel-tekst { font-size: 12px; color: var(--ts-dempet); margin-top: 4px; }
 .tider { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 10px; }
 .tid { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: var(--ts-dempet); }
 input[type=time], input[type=text], input[type=number], input[type=search], select, textarea {
