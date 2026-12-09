@@ -620,7 +620,13 @@ async def test_siden_registreres_i_menyen(hass, freezer, chime_kall):
         assert kwargs["frontend_url_path"] == "varsling"
         assert kwargs["sidebar_title"] == "Varsling"
         assert kwargs["module_url"].startswith("/tts_soner_static/tts-soner-panel.js?v=")
-        assert await hass.config_entries.async_unload(entry.entry_id)
+        # Omlasting (f.eks. etter Lagre) skal ikke fjerne siden.
+        assert await hass.config_entries.async_reload(entry.entry_id)
+        await hass.async_block_till_done()
+        fjern.assert_not_called()
+        # Sletting fjerner den.
+        assert await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
         fjern.assert_called_once()
 
 
@@ -683,3 +689,12 @@ async def test_gjester_folger_input_boolean_begge_veier(hass, freezer, chime_kal
     await hass.async_block_till_done()
     assert slatt and hass.states.get(bryter).state == "off"
     assert "media_player.gjesterom" in (await _si(hass))["hoyttalere"]
+
+
+async def test_siden_far_beskjed_mens_integrasjonen_lastes_pa_nytt(hass, freezer, chime_kall, hass_ws_client):
+    entry = await _sett_opp(hass, freezer, None)
+    klient = await hass_ws_client(hass)
+    assert await hass.config_entries.async_unload(entry.entry_id)
+    await klient.send_json_auto_id({"type": "tts_soner/info"})
+    svar = (await klient.receive_json())["result"]
+    assert svar == {"entry": None, "reloading": True}

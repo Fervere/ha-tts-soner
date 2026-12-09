@@ -291,7 +291,18 @@ async def ws_info(
     """Alt siden trenger som ikke står i tilstandene."""
     entry = _entry(hass, msg.get("entry_id"))
     if entry is None:
-        connection.send_result(msg["id"], {"entry": None})
+        # Finnes oppsettet, men lastes på nytt akkurat nå? Da prøver siden igjen.
+        laster = any(
+            e.state
+            in (
+                ConfigEntryState.NOT_LOADED,
+                ConfigEntryState.SETUP_IN_PROGRESS,
+                ConfigEntryState.UNLOAD_IN_PROGRESS,
+            )
+            and e.disabled_by is None
+            for e in hass.config_entries.async_entries(DOMAIN)
+        )
+        connection.send_result(msg["id"], {"entry": None, "reloading": laster})
         return
     manager = entry.runtime_data
     tekster = await _tekster(hass)

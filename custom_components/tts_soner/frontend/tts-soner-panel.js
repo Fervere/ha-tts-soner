@@ -172,6 +172,7 @@ class TtsSonerPanel extends HTMLElement {
 
   disconnectedCallback() {
     clearInterval(this._timer);
+    clearTimeout(this._provIgjen);
     this._timer = null;
     this._hass = null;
   }
@@ -182,6 +183,15 @@ class TtsSonerPanel extends HTMLElement {
     if (!this._hass) return;
     try {
       const svar = await this._hass.callWS({ type: "tts_soner/info" });
+      if (!svar.entry && svar.reloading) {
+        // Integrasjonen lastes på nytt (f.eks. etter Lagre). Behold det vi har og prøv igjen.
+        this._lasterPaNytt = true;
+        clearTimeout(this._provIgjen);
+        this._provIgjen = setTimeout(() => this._hentInfo(), 1000);
+        this._planlegg(true);
+        return;
+      }
+      this._lasterPaNytt = false;
       this._info = svar.entry;
       this._hentet = true;
       this._feil = null;
@@ -582,7 +592,9 @@ class TtsSonerPanel extends HTMLElement {
       : "";
     const melding = this._melding
       ? `<div class="toast ${this._melding.feil ? "feil" : ""}">${esc(this._melding.tekst)}</div>`
-      : "";
+      : this._lasterPaNytt
+        ? `<div class="toast">Laster på nytt …</div>`
+        : "";
     const html = `
       <div class="toolbar">
         <ha-menu-button></ha-menu-button>

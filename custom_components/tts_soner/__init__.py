@@ -231,18 +231,24 @@ async def async_setup_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> 
 
 
 async def _last_pa_nytt(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None:
-    """Oppsettet er endret: last integrasjonen på nytt."""
-    await hass.config_entries.async_reload(entry.entry_id)
+    """Oppsettet er endret: last integrasjonen på nytt (etter at svaret er sendt)."""
+    hass.config_entries.async_schedule_reload(entry.entry_id)
 
 
 async def async_unload_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> bool:
-    if lastet_ut := await hass.config_entries.async_unload_platforms(entry, PLATFORMS):
+    lastet_ut = await hass.config_entries.async_unload_platforms(entry, PLATFORMS)
+    # Siden i menyen blir stående når integrasjonen bare lastes på nytt (f.eks.
+    # etter Lagre). Å fjerne og legge den til igjen mens noen ser på den, får
+    # nettleseren (særlig Firefox) til å feile. Den fjernes når integrasjonen
+    # deaktiveres eller slettes.
+    if lastet_ut and entry.disabled_by is not None:
         async_fjern_panel_hvis_ubrukt(hass)
     return lastet_ut
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None:
-    """Integrasjonen er slettet: fjern lagret nattkø, logg og alarmer."""
+    """Integrasjonen er slettet: fjern siden, lagret nattkø, logg og alarmer."""
+    async_fjern_panel_hvis_ubrukt(hass)
     await NattKo(hass, entry.entry_id).async_slett_fil()
     await VarselLogg(hass, entry.entry_id, 0).async_slett_fil()
     await AktiveAlarmer(hass, entry.entry_id).async_slett_fil()
