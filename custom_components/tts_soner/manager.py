@@ -447,11 +447,11 @@ class TtsSonerManager:
         return entity_id.split(".", 1)[-1].replace("_", " ").capitalize()
 
     # Innstillinger som kan endres uten at integrasjonen lastes på nytt.
-    DIREKTE = {CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE}
+    DIREKTE = {CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE, CONF_ALARM_LISTE}
 
     @callback
     def oppdater_direkte(self, nye: dict[str, Any]) -> bool:
-        """Bruk nye innstillinger med en gang hvis det bare er testhøyttalerne som er endret."""
+        """Bruk nye innstillinger med en gang hvis bare test- eller alarmhøyttalere er endret."""
         gamle = self.oppsett
         nye = {**self.entry.data, **nye}
         endret = {k for k in set(gamle) | set(nye) if gamle.get(k) != nye.get(k)}
@@ -459,6 +459,7 @@ class TtsSonerManager:
             return False
         self.oppsett = nye
         self.hoyttalere.testhoyttalere = les_testhoyttalere(nye)
+        self.alarm_liste = list(nye.get(CONF_ALARM_LISTE) or [])
         self.oppdatert()
         return True
 

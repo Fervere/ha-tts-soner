@@ -7,13 +7,14 @@
 const INFO_HVERT = 30000;
 const MIN_PAUSE = 400;
 
-const VIEWS = { "": "oversikt", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/innstillinger": "innstillinger" };
-const STIER = { oversikt: "", hoyttalere: "/hoyttalere", varsler: "/varsler", innstillinger: "/innstillinger" };
+const VIEWS = { "": "oversikt", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/innstillinger": "innstillinger", "/info": "info" };
+const STIER = { oversikt: "", hoyttalere: "/hoyttalere", varsler: "/varsler", innstillinger: "/innstillinger", info: "/info" };
 const FANER = [
   ["oversikt", "Oversikt", "mdi:view-dashboard-outline"],
   ["hoyttalere", "Høyttalere", "mdi:speaker-multiple"],
   ["varsler", "Varsler", "mdi:history"],
   ["innstillinger", "Innstillinger", "mdi:cog-outline"],
+  ["info", "Info", "mdi:book-open-variant"],
 ];
 
 const PRIO = {
@@ -107,6 +108,7 @@ class TtsSonerPanel extends HTMLElement {
     this._bareValgte = false;
     this._send = { melding: "", prioritet: "info", tts: true, push: false, kvittering: false };
     this._apen = new Set();
+    this._infoApen = new Set(["slik"]);
     this._entSok = {};
     this._melding = null;
   }
@@ -360,6 +362,25 @@ class TtsSonerPanel extends HTMLElement {
         this._planlegg(true);
         break;
       }
+      case "mer-info":
+        this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: d.entity }, bubbles: true, composed: true }));
+        break;
+      case "info-del": {
+        if (this._infoApen.has(d.del)) this._infoApen.delete(d.del);
+        else this._infoApen.add(d.del);
+        this._planlegg(true);
+        break;
+      }
+      case "kopier": {
+        const tekst = this._eksempler?.[Number(d.nr)] ?? "";
+        try {
+          await navigator.clipboard.writeText(tekst);
+          this._vis("Kopiert");
+        } catch (_e) {
+          this._vis("Kunne ikke kopiere. Merk teksten og kopier selv.", true);
+        }
+        break;
+      }
       case "lagre-roller":
         await this._lagreRoller();
         break;
@@ -450,18 +471,25 @@ class TtsSonerPanel extends HTMLElement {
       case "rolle":
         this._settRolle(d.entity, el.value);
         break;
-      case "test-hoyttaler":
-        if (el.checked) this._roller.tester.add(d.entity);
-        else this._roller.tester.delete(d.entity);
-        this._rollerEndret = true;
-        this._planlegg(true);
+      case "test-hoyttaler": {
+        // Lagres med en gang, uten at integrasjonen lastes på nytt.
+        const r = this._roller;
+        if (el.checked) r.tester.add(d.entity);
+        else r.tester.delete(d.entity);
+        const v = this._info.values;
+        v.testhoyttalere = [...r.tester];
+        v.testhoyttaler = null;
+        await this._lagre({ testhoyttalere: [...r.tester], testhoyttaler: "" }, el.checked ? "Med i testen" : "Tatt ut av testen", false);
         break;
-      case "alarm-hoyttaler":
-        if (el.checked) this._roller.alarm.add(d.entity);
-        else this._roller.alarm.delete(d.entity);
-        this._rollerEndret = true;
-        this._planlegg(true);
+      }
+      case "alarm-hoyttaler": {
+        const r = this._roller;
+        if (el.checked) r.alarm.add(d.entity);
+        else r.alarm.delete(d.entity);
+        this._info.values.alarm_liste = [...r.alarm];
+        await this._lagre({ alarm_liste: [...r.alarm] }, el.checked ? "Brukes ved alarm" : "Tatt ut av alarm", false);
         break;
+      }
       case "bare-valgte":
         this._bareValgte = el.checked;
         this._planlegg(true);
@@ -598,6 +626,7 @@ class TtsSonerPanel extends HTMLElement {
     else if (this._view === "hoyttalere") innhold = this._hoyttalerFane();
     else if (this._view === "varsler") innhold = this._varselFane();
     else if (this._view === "innstillinger") innhold = this._innstillingFane();
+    else if (this._view === "info") innhold = this._infoFane();
     else innhold = this._oversikt();
 
     const faner = e
@@ -968,11 +997,226 @@ class TtsSonerPanel extends HTMLElement {
         <dt>Test</dt><dd>Spiller når Testmodus er på (du kan velge flere). Kan også velges rett på Oversikt mens Testmodus er på.</dd>
         <dt>Alarm</dt><dd>Brukes når alarm er satt til «Bare valgte» under Innstillinger.</dd>
       </dl>
+      <p class="dempet liten">Test og Alarm lagres med en gang. Bytter du rolle, må du trykke Lagre, og da lastes integrasjonen på nytt fordi hver høyttaler får sin egen bryter.</p>
       <div class="chips">${sammendrag}</div>
       <div class="sok-rad"><input type="search" placeholder="Søk etter høyttaler eller rom …" value="${esc(this._sok)}" data-input="sok-hoyttaler">
         <label class="hake"><input type="checkbox" data-change="bare-valgte" ${this._bareValgte ? "checked" : ""}>Bare valgte</label></div>
       <ul class="liste hoyttalere">${rader || `<li class="dempet">Ingen treff.</li>`}</ul>
     </section>${lagreLinje}`;
+  }
+
+  // ------------------------------------------------------------ fane: info
+
+  _infoFane() {
+    const v = this._info.values;
+    const ent = (n, reserve) => this._entity(n) || reserve;
+    const mottaker = (v.mottakere || [])[0] || "mobile_app_telefon";
+    const dagtid = ent("dagtid", "binary_sensor.tts_soner_dagtid");
+    const babySover = ent("baby_sover", "switch.tts_soner_baby_sover");
+    const aktivAlarm = ent("aktiv_alarm", "binary_sensor.tts_soner_aktiv_alarm");
+    this._eksempler = [];
+    const kode = (tekst) => {
+      const nr = this._eksempler.push(tekst.trim()) - 1;
+      return `<div class="kode"><button class="ikon-knapp kopier" data-action="kopier" data-nr="${nr}" title="Kopier"><ha-icon icon="mdi:content-copy"></ha-icon></button><pre>${esc(tekst.trim())}</pre></div>`;
+    };
+    const del = (id, ikon, tittel, innhold) => {
+      const apen = this._infoApen.has(id);
+      return `<section class="kort info-del ${apen ? "apen" : ""}">
+        <button class="info-topp" data-action="info-del" data-del="${id}"><ha-icon icon="${ikon}"></ha-icon><h2>${tittel}</h2><span class="mellom"></span><ha-icon class="pil" icon="${apen ? "mdi:chevron-up" : "mdi:chevron-down"}"></ha-icon></button>
+        ${apen ? `<div class="info-innhold">${innhold}</div>` : ""}</section>`;
+    };
+
+    const slik = `
+      <ol class="trinn">
+        <li><b>En automasjon sender et varsel</b> med <code>tts_soner.varsle</code> (push og/eller høyttalere) eller <code>tts_soner.say</code> (bare høyttalere).</li>
+        <li><b>Prioriteten</b> (info, advarsel eller alarm) bestemmer lyd og nivå på mobilen, og om høyttalerne spiller.</li>
+        <li><b>Reglene</b> bestemmer hvilke høyttalere som spiller og hvor høyt: rolle, klokkeslett, dagtid, Baby sover, Gjester og søvn. Kortet «Hvem får en melding nå?» på Oversikt viser resultatet akkurat nå.</li>
+        <li><b>Sover noen</b>, legges info og advarsler i <b>nattkøen</b> og spilles når dere står opp (eller senest ved «Nattkø senest»). Alarmer spilles alltid med en gang.</li>
+        <li><b>Meldingene står i kø</b> og spilles én etter én, så de ikke snakker i munnen på hverandre. Alt havner i loggen under Varsler.</li>
+      </ol>
+      <p class="dempet liten">Du trenger ikke kjenne til høyttalerne i automasjonene. Bytter du høyttaler eller rolle her, gjelder det alle automasjoner med en gang.</p>`;
+
+    const prio = `
+      <table class="info-tabell">
+        <thead><tr><th></th><th>Mobil</th><th>Høyttalere</th><th>Om natta</th></tr></thead>
+        <tbody>
+          <tr><td><span class="chip info">Info</span></td><td>Vanlig varsel</td><td>Bare med <code>varsle_tts: true</code></td><td>Nattkø</td></tr>
+          <tr><td><span class="chip warn">Advarsel</span></td><td>Høy prioritet, bryter gjennom «Fokus» på iPhone</td><td>Alltid</td><td>Nattkø</td></tr>
+          <tr><td><span class="chip bad">Alarm</span></td><td>Alarmlyd, også på lydløs. Kan kreve kvittering</td><td>${v.alarm_spill === "med_varsle_tts" ? "Bare med <code>varsle_tts: true</code>" : "Alltid"} (alarmvolum)</td><td>Spilles med en gang</td></tr>
+        </tbody>
+      </table>
+      <p class="dempet liten"><code>ignorer_sovn: true</code> hopper over nattkøen for én melding. Ekstra-høyttalerne får alt med en gang uansett.</p>`;
+
+    const handlinger = `
+      <dl class="forklaring">
+        <dt><code>tts_soner.say</code></dt><dd>Bare høyttalere. Raskest å skrive. <code>vent: true</code> får automasjonen til å vente til meldingen er spilt.</dd>
+        <dt><code>tts_soner.varsle</code></dt><dd>Alt i ett: push med bilde og knapper, høyttalere, alarm og logg.</dd>
+        <dt><code>tts_soner.kvitter</code></dt><dd>Kvitterer en alarm (<code>alarm_id</code>), eller alle hvis tom.</dd>
+        <dt><code>tts_soner.stille</code></dt><dd>Stopper lyden på høyttalerne en stund. Alarmen må fortsatt kvitteres.</dd>
+        <dt><code>tts_soner.hent_logg</code></dt><dd>Henter loggen til en variabel, med filter og søk.</dd>
+      </dl>
+      <h3>Bare høyttalere</h3>
+      ${kode(`
+action: tts_soner.say
+data:
+  message: "Vaskemaskinen er ferdig"`)}
+      <h3>Push og høyttalere</h3>
+      ${kode(`
+action: tts_soner.varsle
+data:
+  message: "Ytterdøra har stått åpen i 10 minutter"
+  prioritet: advarsel
+  tts_melding: "Ytterdøra er åpen"   # valgfritt: kortere tekst for høyttalerne
+  mottakere:                         # valgfritt: tomt = alle i oppsettet
+    - ${mottaker}
+  bilde: camera.inngang              # valgfritt: kamerabilde i varselet
+  tag: ytterdor                      # ny push med samme tag erstatter den gamle`)}
+      <h3>Hente loggen</h3>
+      ${kode(`
+action: tts_soner.hent_logg
+data:
+  prioritet: [alarm, advarsel]
+  sok: "dør"
+  antall: 20
+response_variable: logg`)}
+      <p class="dempet liten">Alle felt er forklart når du velger handlingen i automasjonsredigeringen (Utvikler-verktøy → Handlinger viser dem også).</p>`;
+
+    const knapper = `
+      <p>Knapper i push-varselet kan kjøre en handling, åpne en side, kvittere eller dempe. Android viser høyst 3 knapper.</p>
+      ${kode(`
+action: tts_soner.varsle
+data:
+  message: "Garasjeporten er åpen"
+  prioritet: advarsel
+  knapper:
+    - tittel: Lukk porten
+      handling: cover.close_cover
+      mal: cover.garasjeport
+    - tittel: Kjør et script
+      handling: script.turn_on
+      mal: script.god_natt
+    - tittel: Se kamera
+      uri: /lovelace/kamera`)}
+      <ul class="punkter">
+        <li><b>handling</b> + <b>mal</b>: kjører handlingen på entiteten. Bruk <code>data</code> for ekstra felt.</li>
+        <li><b>uri</b>: åpner en side i appen eller en nettadresse.</li>
+        <li>Lås, porter, ventiler og alarmsentral krever at telefonen er låst opp.</li>
+        <li>Knappene virker i 7 dager. Hvem som trykket, står i loggen.</li>
+      </ul>`;
+
+    const alarm = `
+      <p>En alarm med <code>kvittering: true</code> gjentas på mobil og høyttalere til noen trykker <b>Kvitter</b>, i varselet, på Oversikt eller med <code>tts_soner.kvitter</code>.</p>
+      ${kode(`
+action: tts_soner.varsle
+data:
+  message: "Vannlekkasje på badet!"
+  prioritet: alarm
+  kvittering: true
+  alarm_id: vann          # samme id erstatter en aktiv alarm
+  gjenta_hvert: 2         # minutter
+  maks_varighet: 60       # gi opp etter 60 min (0 = aldri)
+  alarm_hoyttalere: alle  # alle | regler | valgte | av
+  knapper:
+    - tittel: Steng vannet
+      handling: valve.close_valve
+      mal: valve.hovedkran`)}
+      <p>Kvitter automatisk når faren er over:</p>
+      ${kode(`
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.vannsensor_bad
+    to: "off"
+actions:
+  - action: tts_soner.kvitter
+    data:
+      alarm_id: vann`)}
+      <p class="dempet liten"><b>Stille</b> stopper bare lyden på høyttalerne en stund. Push fortsetter til alarmen er kvittert.</p>`;
+
+    const entiteter = [
+      ["dagtid", "Dagtid", "På når det er dagtid etter oppsettet ditt (klokke, søvnsensorer eller begge). Fin som betingelse."],
+      ["varsler_pa", "Høyttalervarsler", "Av = ingen meldinger på høyttalerne. Push går som vanlig."],
+      ["baby_sover", "Baby sover", "Babyrommet spiller ikke, og volumet tas ned. Kan slås av og på fra automasjoner."],
+      ["gjester", "Gjester", "Gjesterommet spiller ikke."],
+      ["testmodus", "Testmodus", "Alt spilles bare på testhøyttalerne."],
+      ["aktiv_alarm", "Aktiv alarm", "På så lenge en alarm venter på kvittering. Attributtet «alarmer» viser hvilke."],
+      ["modus", "Modus", "Dag, natt, baby sover osv. Tekst du kan vise på et dashbord."],
+      ["aktive_hoyttalere", "Aktive høyttalere", "Hvor mange som får neste melding. Attributtene viser hvilke og hvorfor."],
+      ["siste_varsel", "Siste varsel", "Teksten i siste varsel, med prioritet og tid."],
+      ["gjenta_siste", "Gjenta siste", "Knapp som spiller siste melding igjen. Fin på ESP-skjermen eller en fysisk knapp."],
+      ["spill_nattko", "Spill nattkø nå", "Spiller det som venter i nattkøen."],
+      ["kvitter_alarm", "Kvitter alarm", "Kvitterer alle aktive alarmer."],
+      ["stille_alarm", "Stille alarm", "Demper alarmlyden en stund."],
+    ];
+    const rader = entiteter
+      .map(([nokkel, navn, tekst]) => {
+        const id = this._entity(nokkel);
+        if (!id) return "";
+        const st = this._hass.states[id];
+        const verdi = st ? (st.state === "on" ? "på" : st.state === "off" ? "av" : st.state) : "–";
+        return `<li class="klikkbar" data-action="mer-info" data-entity="${esc(id)}">
+          <div class="navn"><b>${esc(navn)}</b><div class="dempet liten"><code>${esc(id)}</code></div><div class="liten">${esc(tekst)}</div></div>
+          <div class="hoyre">${id.startsWith("button.") ? "" : `<span class="chip">${esc(verdi.length > 24 ? verdi.slice(0, 22) + "…" : verdi)}</span>`}</div></li>`;
+      })
+      .join("");
+    const ent_del = `
+      <p class="dempet liten">Trykk på en for å se historikk og attributter. Volum og klokkeslett finnes også som egne entiteter (number og time) som automasjoner kan endre.</p>
+      <ul class="liste">${rader}</ul>`;
+
+    const eksempler = `
+      <h3>Bare si det på dagtid</h3>
+      ${kode(`
+conditions:
+  - condition: state
+    entity_id: ${dagtid}
+    state: "on"
+actions:
+  - action: tts_soner.say
+    data:
+      message: "Posten har kommet"`)}
+      <h3>Baby sover når barnevakt-kameraet ser babyen</h3>
+      ${kode(`
+triggers:
+  - trigger: state
+    entity_id: binary_sensor.krybbe_person
+    to: "on"
+    for: { minutes: 2 }
+actions:
+  - action: switch.turn_on
+    target:
+      entity_id: ${babySover}`)}
+      <p class="dempet liten">Det samme kan gjøres uten automasjon: velg sensoren under Innstillinger → Automatikk.</p>
+      <h3>Blink lyset mens en alarm er aktiv</h3>
+      ${kode(`
+triggers:
+  - trigger: state
+    entity_id: ${aktivAlarm}
+    to: "on"
+actions:
+  - action: light.turn_on
+    target:
+      entity_id: light.gang
+    data:
+      flash: long`)}`;
+
+    const tips = `
+      <ul class="punkter">
+        <li><b>Testmodus</b>: slå den på og velg testhøyttalere på Oversikt. Da spiller alt bare der, uten å forstyrre resten av huset.</li>
+        <li><b>Send et prøvevarsel</b> nederst på Oversikt for å se hvordan det blir, før du lager automasjonen.</li>
+        <li><b>Flytte høyttalere</b> gjør du i Høyttalere-fanen. Automasjonene trenger ikke endres.</li>
+        <li><b>Samme høyttaler to ganger</b> (f.eks. Cast og Music Assistant) gir ekko. Velg bare én av dem.</li>
+        <li><b>Chime TTS</b> må være installert, det er den som spiller lyden.</li>
+      </ul>`;
+
+    return [
+      del("slik", "mdi:information-outline", "Slik fungerer det", slik),
+      del("prio", "mdi:alert-circle-outline", "Info, advarsel og alarm", prio),
+      del("handlinger", "mdi:play-box-outline", "Bruk i automasjoner", handlinger),
+      del("knapper", "mdi:gesture-tap-button", "Knapper i push-varselet", knapper),
+      del("alarm", "mdi:alarm-light-outline", "Alarmer som må kvitteres", alarm),
+      del("entiteter", "mdi:format-list-bulleted", "Entiteter du kan bruke", ent_del),
+      del("eksempler", "mdi:lightbulb-on-outline", "Flere eksempler", eksempler),
+      del("tips", "mdi:star-outline", "Tips", tips),
+    ].join("");
   }
 
   // ------------------------------------------------------------ fane: varsler
@@ -1364,6 +1608,26 @@ textarea { width: 100%; resize: vertical; }
 .vippe span::before { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: .15s; }
 .vippe input:checked + span { background: var(--primary-color); }
 .vippe input:checked + span::before { transform: translateX(16px); }
+.kort.info-del { padding: 0; }
+.chip.info { background: color-mix(in srgb, var(--ts-info) 18%, transparent); }
+.chip.warn { background: color-mix(in srgb, var(--ts-warn) 22%, transparent); }
+.info-topp { display: flex; align-items: center; gap: 10px; width: 100%; padding: 14px 16px; background: none; border: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; --mdc-icon-size: 20px; }
+.info-topp > ha-icon:first-child { color: var(--primary-color); }
+.info-topp .pil { color: var(--ts-dempet); }
+.info-innhold { padding: 0 16px 14px; font-size: 14px; line-height: 1.5; }
+.info-innhold h3 { font-size: 14px; font-weight: 500; margin: 14px 0 4px; }
+.info-innhold p { margin: 6px 0; }
+.trinn, .punkter { margin: 4px 0 8px; padding-left: 20px; }
+.trinn li, .punkter li { margin: 4px 0; }
+code { font-family: var(--code-font-family, ui-monospace, monospace); font-size: 12.5px; background: color-mix(in srgb, var(--primary-text-color) 7%, transparent); padding: 1px 4px; border-radius: 4px; }
+.kode { position: relative; margin: 6px 0 10px; }
+.kode pre { margin: 0; padding: 10px 40px 10px 12px; overflow-x: auto; font-family: var(--code-font-family, ui-monospace, monospace); font-size: 12.5px; line-height: 1.45; background: color-mix(in srgb, var(--primary-text-color) 6%, transparent); border: 1px solid var(--ts-linje); border-radius: 8px; }
+.kode .kopier { position: absolute; top: 4px; right: 4px; }
+.info-tabell { width: 100%; border-collapse: collapse; font-size: 13px; margin: 4px 0 8px; }
+.info-tabell th, .info-tabell td { text-align: left; padding: 6px 8px 6px 0; border-bottom: 1px solid var(--ts-linje); vertical-align: top; }
+.info-tabell th { font-weight: 500; color: var(--ts-dempet); }
+li.klikkbar { cursor: pointer; }
+li.klikkbar:hover { background: color-mix(in srgb, var(--primary-color) 6%, transparent); }
 .forklaring { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; margin: 4px 0 12px; }
 .forklaring dt { font-weight: 500; } .forklaring dd { margin: 0; color: var(--ts-dempet); }
 .sok-rad { display: flex; gap: 10px; align-items: center; margin: 12px 0 4px; }

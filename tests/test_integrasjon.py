@@ -787,3 +787,16 @@ async def test_flere_testhoyttalere_endres_uten_omlasting(hass, freezer, chime_k
     grunn = {d["entity_id"]: d["grunn"] for d in
              hass.states.get("sensor.tts_soner_aktive_hoyttalere").attributes["detaljer"]}
     assert grunn["media_player.stue"] == "ikke med i testen"
+
+
+async def test_alarmhoyttalere_endres_uten_omlasting(hass, freezer, chime_kall, hass_ws_client):
+    entry = await _sett_opp(hass, freezer, None, ekstra=[])
+    manager = entry.runtime_data
+    klient = await hass_ws_client(hass)
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {
+        "alarm_liste": ["media_player.soverom"]}})
+    assert (await klient.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert entry.runtime_data is manager
+    assert manager.alarm_liste == ["media_player.soverom"]
+    assert entry.options["alarm_liste"] == ["media_player.soverom"]

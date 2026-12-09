@@ -4,12 +4,13 @@ Alt-i-ett varsling: push til Android og iPhone (med bilde og knapper), høyttale
 
 ## Egen side i menyen: «Varsling»
 
-Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har fire faner:
+Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har fem faner:
 
 - **Oversikt**: aktiv alarm med *Stille* og *Kvitter*, modus og brytere (Høyttalervarsler, Baby sover, Gjester, Testmodus), hvilke høyttalere som får en melding akkurat nå og hvorfor ikke, volum, tider, nattkø og et skjema for å sende et varsel.
-- **Høyttalere**: velg rolle for hver høyttaler fra en liste gruppert på rom, og hvilken som er test- og alarmhøyttaler.
+- **Høyttalere**: velg rolle for hver høyttaler fra en liste gruppert på rom, og hvilke som er test- og alarmhøyttalere. Test og Alarm lagres med en gang; nye roller krever Lagre (integrasjonen lastes da på nytt).
 - **Varsler**: loggen med filter på info, advarsel og alarm, periode og søk. Trykk på et varsel for detaljer og hvem som trykket på knapper.
 - **Innstillinger**: push-mottakere (med Android/iPhone og testknapp), søvnsensorer, alarm, lyd og stemme, og hvor lenge loggen beholdes.
+- **Info**: hvordan det henger sammen, og hvordan du bruker handlingene og entitetene i automasjoner, med eksempler du kan kopiere.
 
 Alt som lagres her, er det samme som under *Konfigurer* på integrasjonen.
 
