@@ -588,6 +588,18 @@ class TtsSonerPanel extends HTMLElement {
         this._planlegg(true);
         break;
       }
+      case "stemme-prio": {
+        const sett = new Set(this._verdi("reserve_direkte") || []);
+        if (el.value === "reserve") sett.add(d.prio);
+        else sett.delete(d.prio);
+        this._utkast.reserve_direkte = PRIO_REKKE.filter((p) => sett.has(p));
+        this._planlegg(true);
+        break;
+      }
+      case "reserve-treg":
+        this._utkast.reserve_sekunder = el.checked ? 8 : 0;
+        this._planlegg(true);
+        break;
       case "prov-pa":
         this._provPa = el.value;
         break;
@@ -1627,7 +1639,8 @@ actions:
       this._vis("Velg en høyttaler å prøve på", true);
       return;
     }
-    const rolle = d.rolle || "hoved";
+    let rolle = d.rolle || "hoved";
+    if (d.prioritet && this._verdi("tts_reserve") && (this._verdi("reserve_direkte") || []).includes(d.prioritet)) rolle = "reserve";
     const [mk, sk, vk] = rolle === "reserve" ? ["tts_reserve", "reserve_language", "reserve_voice"] : ["tts_platform", "language", "voice"];
     const melding = { type: "tts_soner/prov", entity_id: pa, prioritet: d.prioritet || "info" };
     const motor = this._verdi(mk);
@@ -1697,7 +1710,8 @@ actions:
       prove = `<button class="knapp" data-action="prov" data-rolle="${rolle}" ${this._prover ? "disabled" : ""}><ha-icon icon="mdi:play"></ha-icon>${this._prover === rolle ? "Spiller …" : "Prøv"}</button>`;
     }
     return `<div class="stemme-blokk">
-      <div class="stemme-topp"><h3>${reserve ? "Reservestemme" : "Hovedstemme"}</h3>${prove}</div>
+      <div class="stemme-topp"><div><h3>${reserve ? "Reservestemme" : "Hovedstemme"}</h3>
+        <div class="dempet liten">${reserve ? "Brukes for prioritetene du velger under, og når hovedstemmen ikke virker. Velg gjerne en lokal stemme som Piper." : "Brukes til alt annet."}</div></div>${prove}</div>
       <div class="skjema tre">
         <div class="felt ${endret(mk)}"><label>Motor</label><select data-change="lyd-motor" data-key="${mk}" data-sprak="${sk}" data-stemme="${vk}">${motorValg}</select></div>
         ${sprakFelt}${stemmeFelt}
@@ -1716,17 +1730,29 @@ actions:
 
     const harReserve = !!this._verdi("tts_reserve");
     const direkte = new Set(this._verdi("reserve_direkte") || []);
+    const sek = Number(this._verdi("reserve_sekunder") ?? 8);
+    const hovedNavn = motorNavn(this._verdi("tts_platform"));
+    const reserveNavn = harReserve ? motorNavn(this._verdi("tts_reserve")) : "";
     const regler = harReserve
       ? `<div class="reserve-regler">
-          <div class="dempet liten">Bruk reserven</div>
-          <label class="hake stor-hake ${endret("reserve_ved_feil")}"><input type="checkbox" data-change="felt" data-key="reserve_ved_feil" ${this._verdi("reserve_ved_feil") ? "checked" : ""}><span>når hovedstemmen feiler (f.eks. uten nett)</span></label>
-          <label class="hake stor-hake ${endret("reserve_sekunder")}"><span>når hovedstemmen bruker mer enn</span>
-            <input class="smal" type="number" min="0" max="30" step="1" value="${esc(this._verdi("reserve_sekunder") ?? 8)}" data-change="felt" data-key="reserve_sekunder"><span>sekunder (0 = vent)</span></label>
-          <div class="hake stor-hake ${endret("reserve_direkte")}"><span>alltid for</span>
-            ${PRIO_REKKE.map((p) => `<button class="chip knapp-chip ${PRIO[p].klasse} ${direkte.has(p) ? "pa" : ""}" data-action="multi" data-key="reserve_direkte" data-value="${p}">${PRIO[p].navn}</button>`).join("")}
-            <span class="dempet liten">– meldinger som haster</span></div>
+          <h3>Når hovedstemmen ikke virker</h3>
+          <label class="hake stor-hake ${endret("reserve_ved_feil")}"><input type="checkbox" data-change="felt" data-key="reserve_ved_feil" ${this._verdi("reserve_ved_feil") ? "checked" : ""}>
+            <span>Bruk ${esc(reserveNavn)} hvis ${esc(hovedNavn)} gir feil<div class="dempet liten">F.eks. uten internett, eller når tjenesten er nede.</div></span></label>
+          <label class="hake stor-hake ${endret("reserve_sekunder")}"><input type="checkbox" data-change="reserve-treg" ${sek > 0 ? "checked" : ""}>
+            <span>Bruk ${esc(reserveNavn)} hvis ${esc(hovedNavn)} bruker mer enn
+              <input class="smal" type="number" min="1" max="30" step="1" value="${esc(sek > 0 ? sek : 8)}" data-change="felt" data-key="reserve_sekunder" ${sek > 0 ? "" : "disabled"}> sekunder
+              <div class="dempet liten">Edge bruker ofte noen sekunder første gang en tekst leses. Uten haken venter vi så lenge det tar.</div></span></label>
+          <p class="dempet liten">Er ingen av disse på og ${esc(hovedNavn)} feiler, blir det ingen lyd for den meldingen. Push sendes som vanlig.</p>
         </div>`
-      : `<p class="dempet liten">Med en reservestemme, f.eks. Piper som går lokalt, spilles meldingen selv om Microsoft-stemmen er treg eller nettet er nede.</p>`;
+      : `<p class="dempet liten">Velg en reservestemme, f.eks. Piper som går lokalt i Home Assistant. Da kan du gi alarmer sin egen stemme under «Per prioritet», og meldinger spilles selv om Microsoft er treg eller nettet er nede.</p>`;
+
+    const stemmeValg = (p) => {
+      if (!harReserve) return `<span class="dempet liten">${esc(hovedNavn)}</span>`;
+      const reserve = direkte.has(p);
+      return `<select data-change="stemme-prio" data-prio="${p}">
+        <option value="hoved" ${!reserve ? "selected" : ""}>${esc(hovedNavn)}</option>
+        <option value="reserve" ${reserve ? "selected" : ""}>${esc(reserveNavn)}</option></select>`;
+    };
 
     const chimeValg = (k) => {
       const v = this._verdi(k) ?? "";
@@ -1740,14 +1766,16 @@ actions:
       const ck = `chime_${p}`, tk = `tempo_${p}`;
       return `<tr>
         <td><span class="chip ${PRIO[p].klasse}">${PRIO[p].navn}</span></td>
+        <td class="${endret("reserve_direkte")}">${stemmeValg(p)}</td>
         <td class="${endret(ck)}">${chimeValg(ck)}</td>
         <td class="${endret(tk)}"><div class="tall"><input class="smal" type="number" min="50" max="200" step="5" value="${esc(this._verdi(tk) ?? "")}" data-change="felt" data-key="${tk}"><span>%</span></div></td>
         <td><button class="knapp" data-action="prov" data-prioritet="${p}" data-id="p-${p}" ${this._prover ? "disabled" : ""}><ha-icon icon="mdi:play"></ha-icon>${this._prover === `p-${p}` ? "Spiller …" : "Prøv"}</button></td>
       </tr>`;
     }).join("");
     const prioTabell = `<h3>Per prioritet</h3>
-      <div class="tabell-rull"><table class="stat-tabell lyd-tabell"><thead><tr><th></th><th>Lyd før</th><th>Tempo</th><th></th></tr></thead><tbody>${rader}
-      <tr><td class="dempet liten">Etter alarm</td><td class="${endret("chime_alarm_slutt")}">${chimeValg("chime_alarm_slutt")}</td><td></td><td></td></tr></tbody></table></div>`;
+      <p class="dempet liten">Her bestemmer du hvilken stemme som leser info, advarsel og alarm. Gi f.eks. alarm den lokale stemmen, så starter den raskt og virker uten nett.</p>
+      <div class="tabell-rull"><table class="stat-tabell lyd-tabell"><thead><tr><th></th><th>Stemme</th><th>Lyd før</th><th>Tempo</th><th></th></tr></thead><tbody>${rader}
+      <tr><td class="dempet liten">Etter alarm</td><td></td><td class="${endret("chime_alarm_slutt")}">${chimeValg("chime_alarm_slutt")}</td><td></td><td></td></tr></tbody></table></div>`;
 
     const mer = ["tts_pitch", "pause_for", "senk_musikk"].filter((k) => felt[k]).map((k) => this._felt(felt[k])).join("");
     return `<section class="kort"><header><ha-icon icon="mdi:account-voice"></ha-icon><h2>Lyd og stemme</h2></header>
@@ -2116,7 +2144,9 @@ li.klikkbar:hover { background: color-mix(in srgb, var(--primary-color) 6%, tran
 .stemme-topp h3, .kort h3 { font-size: 14px; font-weight: 500; margin: 12px 0 6px; }
 .stemme-topp h3 { margin: 2px 0; }
 .skjema.tre { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
-.reserve-regler { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 4px; padding-left: 2px; }
+.reserve-regler { display: flex; flex-direction: column; gap: 10px; margin: 6px 0 4px; padding-left: 2px; }
+.reserve-regler h3 { margin-bottom: 0; }
+.reserve-regler input.smal { margin: 0 4px; }
 .reserve-regler .hake { flex-wrap: wrap; align-items: center; gap: 6px; }
 input.smal { width: 72px; }
 .lyd-tabell td { padding-right: 10px; }
