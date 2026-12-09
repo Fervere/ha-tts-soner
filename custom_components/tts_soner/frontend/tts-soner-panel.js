@@ -126,7 +126,7 @@ class TtsSonerPanel extends HTMLElement {
     this._send = { melding: "", prioritet: "info", tts: true, push: false, kvittering: false };
     this._apen = new Set();
     this._infoApen = new Set(["slik"]);
-    this._stat = { dager: 7, data: null, feil: null };
+    this._stat = { dager: 7, data: null, feil: null, prio: new Set(PRIO_REKKE) };
     this._tts = { motorer: null, henter: false, stemmer: {}, henterStemmer: new Set() };
     this._provPa = null;
     this._prover = null;
@@ -300,6 +300,7 @@ class TtsSonerPanel extends HTMLElement {
     if (!this._hass) return;
     try {
       const melding = { type: "tts_soner/statistikk", dager: this._stat.dager };
+      if (this._stat.prio.size < PRIO_REKKE.length) melding.prioritet = [...this._stat.prio];
       if (nullstill) melding.nullstill = true;
       this._stat.data = await this._hass.callWS(melding);
       this._stat.feil = null;
@@ -414,6 +415,13 @@ class TtsSonerPanel extends HTMLElement {
         this._stat.dager = Number(d.dager);
         this._hentStat();
         break;
+      case "stat-prio": {
+        const sett = this._stat.prio;
+        if (sett.has(d.prio) && sett.size > 1) sett.delete(d.prio);
+        else sett.add(d.prio);
+        this._hentStat();
+        break;
+      }
       case "stat-alle":
         this._stat.alle = !this._stat.alle;
         this._planlegg(true);
@@ -1092,10 +1100,13 @@ class TtsSonerPanel extends HTMLElement {
 
   _statistikkFane() {
     const st = this._stat;
-    const valg = [7, 30, 90]
-      .map((n) => `<button class="chip knapp-chip ${st.dager === n ? "pa" : ""}" data-action="stat-dager" data-dager="${n}">${n} dager</button>`)
+    const valg = [[1, "I dag"], [7, "7 dager"], [30, "30 dager"], [90, "90 dager"]]
+      .map(([n, tekst]) => `<button class="chip knapp-chip ${st.dager === n ? "pa" : ""}" data-action="stat-dager" data-dager="${n}">${tekst}</button>`)
       .join("");
-    const topp = `<div class="stat-topp"><div class="chips">${valg}</div><span class="mellom"></span>
+    const prioValg = PRIO_REKKE
+      .map((p) => `<button class="chip knapp-chip ${PRIO[p].klasse} ${st.prio.has(p) ? "pa" : ""}" data-action="stat-prio" data-prio="${p}">${PRIO[p].navn}</button>`)
+      .join("");
+    const topp = `<div class="stat-topp"><div class="chips">${valg}</div><div class="chips">${prioValg}</div><span class="mellom"></span>
       <button class="ikon-knapp" data-action="stat-dager" data-dager="${st.dager}" title="Oppdater"><ha-icon icon="mdi:refresh"></ha-icon></button></div>`;
     if (st.feil) return topp + `<div class="kort feil">${esc(st.feil)}</div>`;
     const s = st.data;
@@ -1209,7 +1220,20 @@ class TtsSonerPanel extends HTMLElement {
     const fra = s.forste_maling ? new Date(s.forste_maling).toLocaleDateString("nb-NO", { day: "numeric", month: "long" }) : null;
     const nullstill = `<p class="dempet liten midt">${fra ? `Målt siden ${fra}. ` : ""}Antall varsler kommer fra loggen.
       <button class="knapp liten-knapp-tekst" data-action="stat-nullstill">${st.bekreft ? "Trykk igjen for å nullstille" : "Nullstill målingene"}</button></p>`;
-    return topp + brikker + dagKort + timeKort + hKort + mKort + sisteKort + nullstill;
+    const pRader = (s.per_prioritet_tall || [])
+      .map((r) => `<tr class="${st.prio.has(r.prioritet) ? "" : "dempet"}">
+        <td><span class="chip ${PRIO[r.prioritet].klasse}">${PRIO[r.prioritet].navn}</span></td>
+        <td class="tall-kol">${r.antall}</td>
+        <td class="tall-kol">${sek(r.totalt.median)}</td>
+        <td class="tall-kol">${sek(r.generering.median)}</td>
+        <td>${r.motorer.map(([m, n]) => `<span class="chip liten-chip">${esc(motorNavn(m))} ${n}</span>`).join(" ") || "–"}</td>
+        <td class="tall-kol">${r.reserve}</td></tr>`)
+      .join("");
+    const pKort = `<section class="kort"><header><ha-icon icon="mdi:compare-horizontal"></ha-icon><h2>Info, advarsel og alarm</h2></header>
+      <p class="dempet liten">Sammenlign prioritetene, f.eks. om alarm med egen stemme kommer raskere ut. Gjelder alltid alle tre, uansett filter.</p>
+      <div class="tabell-rull"><table class="stat-tabell"><thead><tr><th></th><th class="tall-kol">Spilt</th><th class="tall-kol">Tid til lyd</th><th class="tall-kol">Lage talen</th><th>Stemme</th><th class="tall-kol">Reserve</th></tr></thead>
+      <tbody>${pRader}</tbody></table></div></section>`;
+    return topp + brikker + pKort + (st.dager > 1 ? dagKort : "") + timeKort + hKort + mKort + sisteKort + nullstill;
   }
 
   // ------------------------------------------------------------ fane: info
@@ -2057,7 +2081,7 @@ code { font-family: var(--code-font-family, ui-monospace, monospace); font-size:
 .info-tabell th { font-weight: 500; color: var(--ts-dempet); }
 li.klikkbar { cursor: pointer; }
 li.klikkbar:hover { background: color-mix(in srgb, var(--primary-color) 6%, transparent); }
-.stat-topp { display: flex; align-items: center; gap: 8px; }
+.stat-topp { display: flex; align-items: center; gap: 8px 16px; flex-wrap: wrap; }
 .stat-brikker { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
 .stat-brikke { background: var(--ts-kort); border: 1px solid var(--ts-linje); border-radius: var(--ts-radius); padding: 12px 14px; }
 .stat-brikke.advar { border-color: color-mix(in srgb, var(--ts-warn) 60%, transparent); }

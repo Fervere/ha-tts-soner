@@ -900,6 +900,13 @@ async def test_statistikk_maaler_tid_til_lyd(hass, freezer, hass_ws_client, monk
     assert {h["entity_id"] for h in stat["hoyttalere"]} == set(rad["hoyttalere"])
     assert stat["motorer"][0]["motor"] == "edge_tts_service_edge_tts"
     assert stat["motorer"][0]["median"] == 0.8
+    assert [r["antall"] for r in stat["per_prioritet_tall"]] == [1, 0, 0]
+
+    await klient.send_json_auto_id({"type": "tts_soner/statistikk", "dager": 1,
+                                    "prioritet": ["alarm"]})
+    svar = await klient.receive_json()
+    assert svar["result"]["antall"] == 0
+    assert svar["result"]["per_prioritet_tall"][0]["antall"] == 1
 
 
 async def test_lyd_endres_uten_omlasting(hass, freezer, chime_kall, hass_ws_client, monkeypatch):

@@ -72,6 +72,7 @@ def oppsummer(
     dager: int,
     navn: dict[str, str] | None = None,
     na: datetime | None = None,
+    prioriteter: list[str] | None = None,
 ) -> dict[str, Any]:
     """Regn ut alt Statistikk-fanen viser for de siste `dager` dagene."""
     navn = navn or {}
@@ -82,8 +83,29 @@ def oppsummer(
         t = _tid(e)
         return t if t and t.date() >= forste else None
 
-    spill = [(t, e) for e in avspillinger if (t := i_perioden(e))]
-    meld = [(t, e) for e in varsler if (t := i_perioden(e))]
+    alle = [(t, e) for e in avspillinger if (t := i_perioden(e))]
+    valgte = set(prioriteter or PRIORITETER)
+    spill = [(t, e) for t, e in alle if (e.get("prioritet") or "info") in valgte]
+    meld = [
+        (t, e) for e in varsler
+        if (t := i_perioden(e)) and (e.get("prioritet") or "info") in valgte
+    ]
+
+    # Sammenligning av prioritetene (alltid alle, uansett filter).
+    sammenlign = []
+    for p in PRIORITETER:
+        rader = [e for _t, e in alle if (e.get("prioritet") or "info") == p]
+        motorer_brukt: dict[str, int] = {}
+        for e in rader:
+            motorer_brukt[e.get("motor") or "?"] = motorer_brukt.get(e.get("motor") or "?", 0) + 1
+        sammenlign.append({
+            "prioritet": p,
+            "antall": len(rader),
+            "totalt": _tall([float(e["totalt_s"]) for e in rader if e.get("totalt_s") is not None]),
+            "generering": _tall([float(e["generering_s"]) for e in rader if e.get("generering_s") is not None]),
+            "motorer": sorted(motorer_brukt.items(), key=lambda m: -m[1]),
+            "reserve": sum(1 for e in rader if e.get("reserve")),
+        })
 
     per_dag: dict[date, dict[str, Any]] = {
         forste + timedelta(days=i): {"dato": (forste + timedelta(days=i)).isoformat(),
@@ -165,6 +187,8 @@ def oppsummer(
 
     return {
         "dager": dager,
+        "prioriteter": sorted(valgte, key=PRIORITETER.index),
+        "per_prioritet_tall": sammenlign,
         "antall": len(spill),
         "varsler": len(meld),
         "per_prioritet": per_prio,

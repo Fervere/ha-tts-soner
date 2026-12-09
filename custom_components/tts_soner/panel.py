@@ -487,6 +487,7 @@ def ws_lagre(
         vol.Optional("entry_id"): str,
         vol.Optional("dager", default=7): vol.All(vol.Coerce(int), vol.Range(1, 366)),
         vol.Optional("nullstill", default=False): bool,
+        vol.Optional("prioritet"): [vol.In(PRIORITETER)],
     }
 )
 @callback
@@ -507,7 +508,11 @@ def ws_statistikk(
         for rad in avspillinger for e in (rad.get("hoyttalere") or {})
     }
     connection.send_result(
-        msg["id"], oppsummer(avspillinger, manager.logg.elementer, msg["dager"], navn)
+        msg["id"],
+        oppsummer(
+            avspillinger, manager.logg.elementer, msg["dager"], navn,
+            prioriteter=msg.get("prioritet") or None,
+        ),
     )
 
 
