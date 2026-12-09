@@ -437,12 +437,29 @@ class TtsSonerManager:
                 return enhet.name_by_user or enhet.name or entity_id
         return entity_id.split(".", 1)[-1].replace("_", " ").capitalize()
 
+    def borte(self) -> list[str]:
+        """Høyttalere i oppsettet som ikke finnes i Home Assistant lenger."""
+        return [e for e in self.alle_entiteter() if self.hass.states.get(e) is None]
+
     def plan(
         self,
         prioritet: str = PRIORITET_INFO,
         soner: bool = True,
         ekstra: bool = True,
         alarm_modus: str | None = None,
+    ) -> Plan:
+        plan = self._plan(prioritet, soner, ekstra, alarm_modus)
+        for d in plan.detaljer:
+            if not d.spiller and self.hass.states.get(d.entity_id) is None:
+                d.grunn = "finnes ikke lenger"
+        return plan
+
+    def _plan(
+        self,
+        prioritet: str,
+        soner: bool,
+        ekstra: bool,
+        alarm_modus: str | None,
     ) -> Plan:
         return lag_plan(
             self.hoyttalere,

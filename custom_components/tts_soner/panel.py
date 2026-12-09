@@ -237,11 +237,15 @@ def _omrade(hass: HomeAssistant, entity_id: str) -> str | None:
 
 def _hoyttalere(hass: HomeAssistant, manager: Any) -> list[dict[str, Any]]:
     register = er.async_get(hass)
+    i_bruk = set(manager.alle_entiteter())
     ut = []
+    sett: set[str] = set()
     for tilstand in hass.states.async_all("media_player"):
         oppforing = register.async_get(tilstand.entity_id)
-        if oppforing and oppforing.hidden:
+        # Skjulte vises bare hvis de er i bruk, så de kan tas ut igjen.
+        if oppforing and oppforing.hidden and tilstand.entity_id not in i_bruk:
             continue
+        sett.add(tilstand.entity_id)
         ut.append(
             {
                 "entity_id": tilstand.entity_id,
@@ -249,9 +253,25 @@ def _hoyttalere(hass: HomeAssistant, manager: Any) -> list[dict[str, Any]]:
                 "omrade": _omrade(hass, tilstand.entity_id),
                 "tilstand": tilstand.state,
                 "plattform": oppforing.platform if oppforing else None,
+                "borte": False,
             }
         )
-    return sorted(ut, key=lambda h: ((h["omrade"] or "~").lower(), h["navn"].lower()))
+    # Høyttalere i oppsettet som ikke finnes lenger (slettet, deaktivert eller nytt navn).
+    for entity_id in sorted(i_bruk - sett):
+        ut.append(
+            {
+                "entity_id": entity_id,
+                "navn": manager.vennlig_navn(entity_id),
+                "omrade": None,
+                "tilstand": "borte",
+                "plattform": None,
+                "borte": True,
+            }
+        )
+    return sorted(
+        ut,
+        key=lambda h: (not h["borte"], (h["omrade"] or "~").lower(), h["navn"].lower()),
+    )
 
 
 def _mottakere(hass: HomeAssistant, valgte: list[str]) -> list[dict[str, Any]]:
@@ -343,6 +363,7 @@ async def ws_info(
                 },
                 "alarms": list(manager.alarmer.alarmer.values()),
                 "night_queue": manager.nattko.elementer,
+                "missing": manager.borte(),
                 "sleeping": manager.sovende(),
                 "asleep": manager.sover(),
                 "playing": manager.spiller_na,

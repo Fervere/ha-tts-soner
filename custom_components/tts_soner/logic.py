@@ -286,6 +286,8 @@ def lag_plan(
     if not maal:
         if soner and tilstand.testmodus and not er_alarm and not hoyttalere.testhoyttaler:
             grunn_tom = "Testmodus er på, men ingen testhøyttaler er valgt"
+        elif soner and tilstand.testmodus and not er_alarm:
+            grunn_tom = "Testmodus er på, men testhøyttaleren svarer ikke"
         elif soner and not tilstand.varsler_pa and not er_alarm:
             grunn_tom = "Høyttalervarsler er av"
         else:

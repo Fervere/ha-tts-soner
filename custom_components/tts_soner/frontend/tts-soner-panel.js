@@ -349,6 +349,15 @@ class TtsSonerPanel extends HTMLElement {
         this._planlegg(true);
         break;
       }
+      case "fjern-hoyttaler": {
+        const r = this._roller;
+        delete r.roller[d.entity];
+        if (r.test === d.entity) r.test = "";
+        r.alarm.delete(d.entity);
+        this._rollerEndret = true;
+        this._planlegg(true);
+        break;
+      }
       case "lagre-roller":
         await this._lagreRoller();
         break;
@@ -645,8 +654,30 @@ class TtsSonerPanel extends HTMLElement {
     return `<section class="kort kom-i-gang"><header><ha-icon icon="mdi:rocket-launch-outline"></ha-icon><h2>Kom i gang</h2></header><ol>${steg.join("")}</ol></section>`;
   }
 
+  _advarsler() {
+    const linjer = [];
+    const borte = this._info.missing || [];
+    if (borte.length) {
+      linjer.push(`<li><span><b>${borte.length === 1 ? "Én høyttaler" : `${borte.length} høyttalere`} finnes ikke lenger</b> (${esc(borte.join(", "))}). Kanskje har de fått nytt navn.</span>
+        <button class="knapp primar" data-action="fane" data-view="hoyttalere">Rydd opp</button></li>`);
+    }
+    if (this._state("testmodus")?.state === "on") {
+      const test = this._info.values.testhoyttaler;
+      const st = test ? this._hass.states[test] : null;
+      if (!test) {
+        linjer.push(`<li><span><b>Testmodus er på, men ingen testhøyttaler er valgt.</b> Da spiller ingenting.</span><button class="knapp" data-action="fane" data-view="hoyttalere">Velg</button></li>`);
+      } else if (!st || ["unavailable", "unknown"].includes(st.state)) {
+        linjer.push(`<li><span><b>Testmodus er på, men testhøyttaleren svarer ikke.</b> Da spiller ingenting.</span><button class="knapp" data-action="fane" data-view="hoyttalere">Velg en annen</button></li>`);
+      }
+    } else if (this._state("varsler_pa")?.state === "off") {
+      linjer.push(`<li><span><b>Høyttalervarsler er av.</b> Bare alarmer og ekstra-høyttalere spiller.</span><button class="knapp" data-action="bryter" data-key="varsler_pa">Slå på</button></li>`);
+    }
+    if (!linjer.length) return "";
+    return `<section class="kort advarsel-kort"><header><ha-icon icon="mdi:alert-circle-outline"></ha-icon><h2>Sjekk dette</h2></header><ul class="advarsler">${linjer.join("")}</ul></section>`;
+  }
+
   _oversikt() {
-    return [this._komIGang(), this._alarmKort(), this._naKort(), this._hoyttalereNaKort(), this._volumKort(), this._tidKort(), this._nattkoKort(), this._sendKort()]
+    return [this._advarsler(), this._komIGang(), this._alarmKort(), this._naKort(), this._hoyttalereNaKort(), this._volumKort(), this._tidKort(), this._nattkoKort(), this._sendKort()]
       .filter(Boolean)
       .join("");
   }
@@ -863,9 +894,16 @@ class TtsSonerPanel extends HTMLElement {
     let forrige = null;
     const rader = liste
       .map((h) => {
-        const omrade = h.omrade || "Uten område";
-        const overskrift = omrade !== forrige ? `<li class="omrade">${esc(omrade)}</li>` : "";
+        const omrade = h.borte ? "Finnes ikke lenger – ta dem ut" : h.omrade || "Uten område";
+        const overskrift = omrade !== forrige ? `<li class="omrade ${h.borte ? "advarsel" : ""}">${esc(omrade)}</li>` : "";
         forrige = omrade;
+        if (h.borte) {
+          const bruk = [ROLLER.find(([v]) => v === r.roller[h.entity_id])?.[1], r.test === h.entity_id ? "Test" : "", r.alarm.has(h.entity_id) ? "Alarm" : ""]
+            .filter(Boolean).join(", ");
+          return `${overskrift}<li class="borte-rad">
+            <div class="navn"><b>${esc(h.navn)}</b><div class="dempet liten">${esc(h.entity_id)} · brukt som ${esc(bruk || "–")}</div></div>
+            <div class="hoyre"><button class="knapp" data-action="fjern-hoyttaler" data-entity="${esc(h.entity_id)}"><ha-icon icon="mdi:delete-outline"></ha-icon>Ta ut</button></div></li>`;
+        }
         const rolle = r.roller[h.entity_id] || "";
         const valg = ROLLER.map(([v, n]) => `<option value="${v}" ${v === rolle ? "selected" : ""}>${n}</option>`).join("");
         const borte = ["unavailable", "unknown"].includes(h.tilstand);
@@ -873,7 +911,7 @@ class TtsSonerPanel extends HTMLElement {
           <div class="navn"><b>${esc(h.navn)}</b><div class="dempet liten">${esc(h.entity_id)}${h.plattform ? ` · ${esc(h.plattform)}` : ""}${borte ? " · utilgjengelig" : ""}</div></div>
           <div class="hoyre rolle-valg">
             <select data-change="rolle" data-entity="${esc(h.entity_id)}">${valg}</select>
-            <label class="hake" title="Eneste sonehøyttaler i testmodus"><input type="radio" name="test" data-change="test-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.test === h.entity_id ? "checked" : ""}>Test</label>
+            <label class="hake" title="Eneste sonehøyttaler i testmodus"><input type="checkbox" data-change="test-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.test === h.entity_id ? "checked" : ""}>Test</label>
             <label class="hake ${alarmValgte ? "" : "dempet"}" title="Brukes når alarm er satt til «Bare valgte»"><input type="checkbox" data-change="alarm-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.alarm.has(h.entity_id) ? "checked" : ""}>Alarm</label>
           </div></li>`;
       })
@@ -1187,6 +1225,13 @@ h2 { font-size: 16px; font-weight: 500; margin: 0; }
 .kort.alarm header > ha-icon { color: var(--ts-bad); }
 .kort.feil { color: var(--ts-bad); }
 .kom-i-gang { border-color: var(--primary-color); }
+.advarsel-kort { border-color: color-mix(in srgb, var(--ts-warn) 60%, transparent); background: color-mix(in srgb, var(--ts-warn) 8%, var(--ts-kort)); }
+.advarsel-kort header > ha-icon { color: var(--ts-warn); }
+.advarsler { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 10px; }
+.advarsler li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; font-size: 14px; }
+.advarsler li span { flex: 1; min-width: 200px; overflow-wrap: anywhere; }
+.liste li.omrade.advarsel { color: var(--ts-warn); }
+.liste li.borte-rad .navn b { text-decoration: line-through; color: var(--ts-dempet); }
 .kom-i-gang ol { margin: 4px 0 0; padding-left: 20px; display: flex; flex-direction: column; gap: 10px; }
 .kom-i-gang li { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
 .kom-i-gang li b { margin-right: 2px; }

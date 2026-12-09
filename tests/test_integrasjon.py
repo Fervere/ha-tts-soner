@@ -736,3 +736,28 @@ async def test_dagtid_begge(hass, freezer, chime_kall):
                     sovn_sensorer=["binary_sensor.kv_klokke"], dagtid_kilde="begge")
     # Ingen sover, men utenfor klokkeslettene: natt.
     assert hass.states.get("binary_sensor.tts_soner_dagtid").state == "off"
+
+
+async def test_borte_testhoyttaler_vises_og_kan_tas_ut(hass, freezer, chime_kall, hass_ws_client):
+    entry = await _sett_opp(hass, freezer, None, testhoyttaler="media_player.gammel_respeaker", ekstra=[])
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.tts_soner_testmodus"}, blocking=True
+    )
+    svar = await _si(hass)
+    assert svar["status"] == "ikke_spilt"
+    assert svar["grunn"] == "Testmodus er på, men testhøyttaleren svarer ikke"
+    attr = hass.states.get("sensor.tts_soner_aktive_hoyttalere").attributes
+    grunn = {d["entity_id"]: d["grunn"] for d in attr["detaljer"]}
+    assert grunn["media_player.gammel_respeaker"] == "finnes ikke lenger"
+
+    klient = await hass_ws_client(hass)
+    await klient.send_json_auto_id({"type": "tts_soner/info"})
+    info = (await klient.receive_json())["result"]["entry"]
+    assert info["missing"] == ["media_player.gammel_respeaker"]
+    borte = [h for h in info["speakers"] if h["borte"]]
+    assert [h["entity_id"] for h in borte] == ["media_player.gammel_respeaker"]
+
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {"testhoyttaler": ""}})
+    assert (await klient.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert "testhoyttaler" not in entry.options
