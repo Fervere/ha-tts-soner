@@ -197,7 +197,7 @@
         },
         "knapper": {
           "name": "Knapper",
-          "description": "Liste: {tittel, handling, mal} kjører en handling; {tittel, uri} åpner en side. Android viser 3."
+          "description": "Liste med knapper: tittel + handling + mal kjører en handling, tittel + uri åpner en side. Android viser 3."
         },
         "kvittering": {
           "name": "Må kvitteres",

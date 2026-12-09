@@ -197,7 +197,7 @@
         },
         "knapper": {
           "name": "Buttons",
-          "description": "List of {tittel, handling, mal} or {tittel, uri}. Android shows 3."
+          "description": "List of buttons: tittel + handling + mal runs an action, tittel + uri opens a page. Android shows 3."
         },
         "kvittering": {
           "name": "Requires acknowledgement",
