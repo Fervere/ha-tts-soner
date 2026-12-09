@@ -57,20 +57,37 @@
       "lyd": {
         "title": "TTS-soner – sound and voice",
         "data": {
-          "tts_platform": "TTS platform",
+          "tts_platform": "Voice engine",
           "language": "Language",
           "voice": "Voice",
+          "tts_reserve": "Backup engine",
+          "reserve_language": "Language (backup)",
+          "reserve_voice": "Voice (backup)",
+          "reserve_ved_feil": "Use the backup when the main voice fails",
+          "reserve_sekunder": "Use the backup when the main voice takes longer than",
+          "reserve_direkte": "Always use the backup for",
+          "tempo_info": "Speed info",
+          "tempo_advarsel": "Speed warning",
+          "tempo_alarm": "Speed alarm",
           "tts_pitch": "Pitch (semitones)",
-          "chime_info": "Chime before info",
-          "chime_advarsel": "Chime before warning",
-          "chime_alarm": "Chime before alarm",
-          "chime_alarm_slutt": "Chime after alarm"
+          "pause_for": "Silence before the message",
+          "senk_musikk": "Pause music and resume afterwards",
+          "chime_info": "Sound before info",
+          "chime_advarsel": "Sound before warning",
+          "chime_alarm": "Sound before alarm",
+          "chime_alarm_slutt": "Sound after alarm"
         },
         "data_description": {
-          "tts_platform": "Same as tts_platform in chime_tts.say.",
-          "language": "Optional, e.g. en.",
-          "voice": "Optional, e.g. en-GB-SoniaNeural.",
-          "chime_info": "A Chime TTS chime or chime set, or a file path."
+          "tts_platform": "The TTS engine in Home Assistant, e.g. tts.edge_tts_service_edge_tts or tts.piper.",
+          "language": "Empty = engine default.",
+          "voice": "Empty = engine default.",
+          "tts_reserve": "Used when the main engine fails, is slow, or for the priorities below. A local engine like Piper is fastest and works offline.",
+          "reserve_sekunder": "0 = wait as long as it takes.",
+          "reserve_direkte": "For urgent messages: a local voice starts faster.",
+          "tempo_info": "100% is normal speed.",
+          "pause_for": "Helps if the start of the message is cut off on some speakers (typically Cast).",
+          "senk_musikk": "If something is playing, it is paused while the message is read and resumed afterwards.",
+          "chime_info": "Pick from the list, or type the name of your own sound or a path to a file."
         }
       },
       "alarm": {
@@ -149,7 +166,7 @@
     },
     "varsle": {
       "name": "Notify",
-      "description": "All in one: push, speakers, extras and log. Can require acknowledgement.",
+      "description": "All in one: push, speakers by the rules and log. Push and acknowledgement fields are in their own groups you open when needed.",
       "fields": {
         "message": {
           "name": "Message",
@@ -165,7 +182,7 @@
         },
         "varsle_tts": {
           "name": "Announce on speakers",
-          "description": "Warnings always play. Alarm per setup."
+          "description": "Info only plays when this is on. Warnings always play; alarms follow the settings."
         },
         "tts_melding": {
           "name": "Speaker text",
@@ -201,23 +218,23 @@
         },
         "kvittering": {
           "name": "Requires acknowledgement",
-          "description": "Repeats until acknowledged."
+          "description": "Repeats on phones and speakers until someone presses Acknowledge. Mostly for alarms, but works for every priority."
         },
         "alarm_id": {
           "name": "Alarm id",
-          "description": "Same id replaces an active alarm."
+          "description": "Only with acknowledgement. The same id replaces an active alarm."
         },
         "gjenta_hvert": {
           "name": "Repeat every",
-          "description": "Minutes. Empty = setup."
+          "description": "Only with acknowledgement. Empty = settings."
         },
         "maks_varighet": {
           "name": "Give up after",
-          "description": "Minutes. Empty = setup."
+          "description": "Only with acknowledgement. 0 = never give up."
         },
         "alarm_hoyttalere": {
           "name": "Alarm speakers",
-          "description": "Override for this alarm."
+          "description": "Only for alarm priority. Empty = settings."
         },
         "lagre": {
           "name": "Save to log",
@@ -226,6 +243,20 @@
         "tag": {
           "name": "Tag",
           "description": "Same tag replaces previous push."
+        }
+      },
+      "sections": {
+        "hoyttalere": {
+          "name": "Speakers"
+        },
+        "push_felt": {
+          "name": "Push to phone (image, link and buttons)"
+        },
+        "kvittering_felt": {
+          "name": "Acknowledgement and alarm"
+        },
+        "annet": {
+          "name": "Other"
         }
       }
     },

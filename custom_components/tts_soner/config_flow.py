@@ -14,6 +14,7 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    BooleanSelector,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -24,8 +25,31 @@ from homeassistant.helpers.selector import (
     TextSelector,
 )
 
-from .logic import ALARM_ALLE, ALARM_AV, ALARM_REGLER, ALARM_VALGTE
+from .logic import (
+    ALARM_ALLE,
+    ALARM_AV,
+    ALARM_REGLER,
+    ALARM_VALGTE,
+    PRIORITET_ADVARSEL,
+    PRIORITET_ALARM,
+    PRIORITET_INFO,
+)
 from .const import (
+    CHIME_LYDER,
+    CONF_PAUSE_FOR,
+    CONF_RESERVE_DIREKTE,
+    CONF_RESERVE_SEKUNDER,
+    CONF_RESERVE_SPRAK,
+    CONF_RESERVE_STEMME,
+    CONF_RESERVE_VED_FEIL,
+    CONF_SENK_MUSIKK,
+    CONF_TEMPO_ADVARSEL,
+    CONF_TEMPO_ALARM,
+    CONF_TEMPO_INFO,
+    CONF_TTS_RESERVE,
+    STANDARD_PAUSE_FOR,
+    STANDARD_RESERVE_SEKUNDER,
+    TEMPO,
     ALARM_SPILL_ALLTID,
     ALARM_SPILL_MED_TTS,
     CONF_ALARM_GJENTA,
@@ -176,20 +200,39 @@ LOGG_SKJEMA = vol.Schema(
     }
 )
 
+_LYD = SelectSelector(
+    SelectSelectorConfig(options=CHIME_LYDER, custom_value=True, sort=True)
+)
+
 LYD_SKJEMA = vol.Schema(
     {
         vol.Required(CONF_TTS_PLATFORM, default=STANDARD_TTS_PLATFORM): TextSelector(),
         vol.Optional(CONF_SPRAK): TextSelector(),
         vol.Optional(CONF_STEMME): TextSelector(),
+        vol.Optional(CONF_TTS_RESERVE): TextSelector(),
+        vol.Optional(CONF_RESERVE_SPRAK): TextSelector(),
+        vol.Optional(CONF_RESERVE_STEMME): TextSelector(),
+        vol.Required(CONF_RESERVE_VED_FEIL, default=True): BooleanSelector(),
+        vol.Required(
+            CONF_RESERVE_SEKUNDER, default=STANDARD_RESERVE_SEKUNDER
+        ): _tall(0, 30, 1, "s"),
+        vol.Optional(CONF_RESERVE_DIREKTE, default=[]): SelectSelector(
+            SelectSelectorConfig(
+                options=[PRIORITET_INFO, PRIORITET_ADVARSEL, PRIORITET_ALARM],
+                multiple=True,
+                translation_key="prioritet",
+            )
+        ),
+        vol.Required(CONF_TEMPO_INFO, default=TEMPO["info"]): _tall(50, 200, 5, "%"),
+        vol.Required(CONF_TEMPO_ADVARSEL, default=TEMPO["advarsel"]): _tall(50, 200, 5, "%"),
+        vol.Required(CONF_TEMPO_ALARM, default=TEMPO["alarm"]): _tall(50, 200, 5, "%"),
         vol.Optional(CONF_TONEHOYDE, default=0): _tall(-12, 12, 1),
-        vol.Required(CONF_CHIME_INFO, default=STANDARD_CHIME_INFO): TextSelector(),
-        vol.Required(
-            CONF_CHIME_ADVARSEL, default=STANDARD_CHIME_ADVARSEL
-        ): TextSelector(),
-        vol.Required(CONF_CHIME_ALARM, default=STANDARD_CHIME_ALARM): TextSelector(),
-        vol.Required(
-            CONF_CHIME_ALARM_SLUTT, default=STANDARD_CHIME_ALARM_SLUTT
-        ): TextSelector(),
+        vol.Required(CONF_PAUSE_FOR, default=STANDARD_PAUSE_FOR): _tall(0, 3000, 100, "ms"),
+        vol.Required(CONF_SENK_MUSIKK, default=True): BooleanSelector(),
+        vol.Required(CONF_CHIME_INFO, default=STANDARD_CHIME_INFO): _LYD,
+        vol.Required(CONF_CHIME_ADVARSEL, default=STANDARD_CHIME_ADVARSEL): _LYD,
+        vol.Required(CONF_CHIME_ALARM, default=STANDARD_CHIME_ALARM): _LYD,
+        vol.Required(CONF_CHIME_ALARM_SLUTT, default=STANDARD_CHIME_ALARM_SLUTT): _LYD,
     }
 )
 

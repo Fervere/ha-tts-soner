@@ -41,81 +41,93 @@ varsle:
             - info
             - advarsel
             - alarm
-    varsle_tts:
-      default: false
-      selector:
-        boolean:
-    tts_melding:
-      selector:
-        text:
-          multiline: true
-    push:
-      default: true
-      selector:
-        boolean:
-    mottakere:
-      example: "mobile_app_kjell_vegar_mobil"
-      selector:
-        text:
-          multiple: true
-    tittel:
-      selector:
-        text:
-    undertittel:
-      selector:
-        text:
-    bilde:
-      example: "camera.innkjorsel"
-      selector:
-        text:
-    url:
-      example: "/lovelace/kamera"
-      selector:
-        text:
-    knapper:
-      example: '[{"tittel": "Lås døra", "handling": "lock.lock", "mal": "lock.ytterdor"}]'
-      selector:
-        object:
-    kvittering:
-      default: false
-      selector:
-        boolean:
-    alarm_id:
-      example: "vannlekkasje"
-      selector:
-        text:
-    gjenta_hvert:
-      selector:
-        number:
-          min: 0
-          max: 60
-          unit_of_measurement: min
-    maks_varighet:
-      selector:
-        number:
-          min: 0
-          max: 1440
-          unit_of_measurement: min
-    alarm_hoyttalere:
-      selector:
-        select:
-          translation_key: alarm_modus
-          options:
-            - alle
-            - regler
-            - valgte
-            - av
-    lagre:
-      default: true
-      selector:
-        boolean:
-    tag:
-      selector:
-        text:
-    ignorer_sovn:
-      default: false
-      selector:
-        boolean:
+    hoyttalere:
+      collapsed: false
+      fields:
+        varsle_tts:
+          default: false
+          selector:
+            boolean:
+        tts_melding:
+          selector:
+            text:
+              multiline: true
+        ignorer_sovn:
+          default: false
+          selector:
+            boolean:
+    push_felt:
+      collapsed: true
+      fields:
+        push:
+          default: true
+          selector:
+            boolean:
+        mottakere:
+          example: "mobile_app_kjell_vegar_mobil"
+          selector:
+            text:
+              multiple: true
+        tittel:
+          selector:
+            text:
+        undertittel:
+          selector:
+            text:
+        bilde:
+          example: "camera.innkjorsel"
+          selector:
+            text:
+        url:
+          example: "/lovelace/kamera"
+          selector:
+            text:
+        knapper:
+          example: '[{"tittel": "Lås døra", "handling": "lock.lock", "mal": "lock.ytterdor"}]'
+          selector:
+            object:
+        tag:
+          selector:
+            text:
+    kvittering_felt:
+      collapsed: true
+      fields:
+        kvittering:
+          default: false
+          selector:
+            boolean:
+        alarm_id:
+          example: "vannlekkasje"
+          selector:
+            text:
+        gjenta_hvert:
+          selector:
+            number:
+              min: 0
+              max: 60
+              unit_of_measurement: min
+        maks_varighet:
+          selector:
+            number:
+              min: 0
+              max: 1440
+              unit_of_measurement: min
+        alarm_hoyttalere:
+          selector:
+            select:
+              translation_key: alarm_modus
+              options:
+                - alle
+                - regler
+                - valgte
+                - av
+    annet:
+      collapsed: true
+      fields:
+        lagre:
+          default: true
+          selector:
+            boolean:
 
 kvitter:
   fields:

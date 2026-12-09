@@ -4,12 +4,13 @@ Alt-i-ett varsling: push til Android og iPhone (med bilde og knapper), høyttale
 
 ## Egen side i menyen: «Varsling»
 
-Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har fem faner:
+Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har seks faner:
 
 - **Oversikt**: aktiv alarm med *Stille* og *Kvitter*, modus og brytere (Høyttalervarsler, Baby sover, Gjester, Testmodus), hvilke høyttalere som får en melding akkurat nå og hvorfor ikke, volum, tider, nattkø og et skjema for å sende et varsel.
 - **Høyttalere**: velg rolle for hver høyttaler fra en liste gruppert på rom, og hvilke som er test- og alarmhøyttalere. Test og Alarm lagres med en gang; nye roller krever Lagre (integrasjonen lastes da på nytt).
 - **Varsler**: loggen med filter på info, advarsel og alarm, periode og søk. Trykk på et varsel for detaljer og hvem som trykket på knapper.
 - **Innstillinger**: push-mottakere (med Android/iPhone og testknapp), søvnsensorer, alarm, lyd og stemme, og hvor lenge loggen beholdes.
+- **Statistikk**: meldinger per dag og time, tid til lyd per høyttaler, hvor lang tid stemmen bruker, og når reservestemmen tok over.
 - **Info**: hvordan det henger sammen, og hvordan du bruker handlingene og entitetene i automasjoner, med eksempler du kan kopiere.
 
 Alt som lagres her, er det samme som under *Konfigurer* på integrasjonen.
@@ -91,6 +92,16 @@ data:
       handling: light.turn_on
       mal: light.utelys
 ```
+
+## Stemme og reservestemme
+
+Under *Lyd og stemme* velger du motor, språk og stemme fra lister, og kan trykke **Prøv** for å høre den på en høyttaler før du lagrer. En **reservestemme** (f.eks. Piper, som går lokalt) brukes:
+
+- når hovedstemmen feiler (f.eks. uten nett),
+- når den bruker mer enn et antall sekunder (standard 8),
+- og alltid for prioritetene du velger, for meldinger som haster.
+
+Talen lages før den sendes til Chime TTS, så det er dette som måles og som avgjør om reserven tar over. Tempo og lyd velges per prioritet, og du kan legge inn stillhet før meldingen hvis starten kuttes på Cast-høyttalere.
 
 ## Høyttalerregler
 

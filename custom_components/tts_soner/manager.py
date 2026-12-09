@@ -5,9 +5,10 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 import logging
+import time
 from typing import Any
 
 from homeassistant.config_entries import ConfigEntry
@@ -58,6 +59,17 @@ from .const import (
     CONF_TESTHOYTTALERE,
     CONF_TONEHOYDE,
     CONF_TTS_PLATFORM,
+    CONF_PAUSE_FOR,
+    CONF_RESERVE_DIREKTE,
+    CONF_RESERVE_SEKUNDER,
+    CONF_RESERVE_SPRAK,
+    CONF_RESERVE_STEMME,
+    CONF_RESERVE_VED_FEIL,
+    CONF_SENK_MUSIKK,
+    CONF_TTS_RESERVE,
+    STANDARD_PAUSE_FOR,
+    STANDARD_RESERVE_SEKUNDER,
+    TEMPO_NOKLER,
     DAGTID_BEGGE,
     DAGTID_SOVN,
     DAGTID_TID,
@@ -82,6 +94,7 @@ from .const import (
     TEMPO,
 )
 from .lagring import AktiveAlarmer, NattKo, VarselLogg, na_iso, ny_id
+from .statistikk import Avspillinger
 from .logic import (
     ALARM_ALLE,
     ALARM_MODUSER,
@@ -140,6 +153,10 @@ def les_testhoyttalere(opt: dict[str, Any]) -> list[str]:
     return liste
 
 
+def _rund(verdi: float | None) -> float | None:
+    return None if verdi is None else round(verdi, 2)
+
+
 def _minutter(verdi: Any, standard: float) -> float:
     try:
         return max(0.0, float(verdi))
@@ -158,6 +175,39 @@ class _Jobb:
     alarm_modus: str | None = None
     alarm_id: str | None = None
     fremtid: asyncio.Future[dict[str, Any]] | None = None
+    opprettet: float = field(default_factory=time.monotonic)
+
+
+@dataclass(frozen=True)
+class Stemme:
+    """Hvilken TTS-motor, språk og stemme som lager talen."""
+
+    motor: str
+    sprak: str | None = None
+    stemme: str | None = None
+
+
+@dataclass
+class _Maling:
+    """Når hver høyttaler begynte å spille, regnet fra kallet til Chime TTS."""
+
+    maal: list[str]
+    t0: float
+    startet: dict[str, float] = field(default_factory=dict)
+    stopp: Callable[[], None] | None = None
+    ferdig: Callable[[], None] | None = None
+    lagret: bool = False
+
+    @property
+    def alle_startet(self) -> bool:
+        return all(e in self.startet for e in self.maal)
+
+
+# Øvre grense for å lage talen når ingen reserve er valgt (bare for målingen).
+MAKS_GENERERING = 60
+# Hvor lenge vi venter på at høyttalere som ikke har startet, skal starte.
+MALING_ETTERPA = 10
+PROVE_VENT = 5
 
 
 class TtsSonerManager:
@@ -205,6 +255,9 @@ class TtsSonerManager:
             hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
         )
         self.alarmer = AktiveAlarmer(hass, entry.entry_id)
+        self.statistikk = Avspillinger(
+            hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
+        )
         self.spiller_na: str | None = None
         self.siste_spilt: tuple[str, str] | None = None
         self._spiller_jobb: _Jobb | None = None
@@ -213,6 +266,7 @@ class TtsSonerManager:
         self._lyttere: list[Callable[[], None]] = []
         self._ko: deque[_Jobb] = deque()
         self._signal = asyncio.Event()
+        self._malinger: set[Callable[[], None]] = set()
 
     # --- Oppstart og stopp ---------------------------------------------------
 
@@ -221,12 +275,14 @@ class TtsSonerManager:
         await self.nattko.async_last()
         await self.logg.async_last()
         await self.alarmer.async_last()
+        await self.statistikk.async_last()
         self.logg.rydd()
         self._sov_sist = self.sover()
         self.entry.async_create_background_task(
             self.hass, self._arbeider(), f"{DOMAIN}_ko"
         )
         self.entry.async_on_unload(self._avbryt_ventende)
+        self.entry.async_on_unload(self._stopp_malinger)
         self.entry.async_on_unload(
             async_track_time_change(self.hass, self._hvert_minutt, second=0)
         )
@@ -447,7 +503,15 @@ class TtsSonerManager:
         return entity_id.split(".", 1)[-1].replace("_", " ").capitalize()
 
     # Innstillinger som kan endres uten at integrasjonen lastes på nytt.
-    DIREKTE = {CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE, CONF_ALARM_LISTE}
+    # Lyd og stemme leses ved hver avspilling, så de trenger heller ingen omlasting.
+    DIREKTE = {
+        CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE, CONF_ALARM_LISTE,
+        CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
+        CONF_TTS_RESERVE, CONF_RESERVE_SPRAK, CONF_RESERVE_STEMME,
+        CONF_RESERVE_VED_FEIL, CONF_RESERVE_SEKUNDER, CONF_RESERVE_DIREKTE,
+        *TEMPO_NOKLER.values(), CONF_PAUSE_FOR, CONF_SENK_MUSIKK,
+        CONF_CHIME_INFO, CONF_CHIME_ADVARSEL, CONF_CHIME_ALARM, CONF_CHIME_ALARM_SLUTT,
+    }
 
     @callback
     def oppdater_direkte(self, nye: dict[str, Any]) -> bool:
@@ -966,24 +1030,135 @@ class TtsSonerManager:
             return self.oppsett.get(CONF_CHIME_ADVARSEL, STANDARD_CHIME_ADVARSEL)
         return self.oppsett.get(CONF_CHIME_INFO, STANDARD_CHIME_INFO)
 
-    def chime_data(self, melding: str, prioritet: str, plan: Plan) -> dict[str, Any]:
+    # --- Stemme og reserve -----------------------------------------------------
+
+    def hovedstemme(self) -> Stemme:
+        o = self.oppsett
+        return Stemme(
+            str(o.get(CONF_TTS_PLATFORM) or STANDARD_TTS_PLATFORM).strip(),
+            (o.get(CONF_SPRAK) or "").strip() or None,
+            (o.get(CONF_STEMME) or "").strip() or None,
+        )
+
+    def reservestemme(self) -> Stemme | None:
+        o = self.oppsett
+        motor = (o.get(CONF_TTS_RESERVE) or "").strip()
+        if not motor:
+            return None
+        reserve = Stemme(
+            motor,
+            (o.get(CONF_RESERVE_SPRAK) or "").strip() or None,
+            (o.get(CONF_RESERVE_STEMME) or "").strip() or None,
+        )
+        return None if reserve == self.hovedstemme() else reserve
+
+    def motor_id(self, motor: str) -> str:
+        """`edge_tts_x` og `tts.edge_tts_x` er samme motor; gamle motorer har ikke `tts.`."""
+        motor = motor.strip()
+        if motor.startswith("tts.") or self.hass.states.get(f"tts.{motor}") is None:
+            return motor
+        return f"tts.{motor}"
+
+    async def _lag_tale(self, stemme: Stemme, melding: str, grense: float | None) -> float:
+        """Lag talen på forhånd (havner i Home Assistants hurtigminne, så Chime TTS
+        slipper å vente). Gir sekundene det tok, og feiler eller går ut på tid."""
+        # Hentes her, så integrasjonen virker selv om TTS ikke er lastet.
+        from homeassistant.components.tts import (  # noqa: PLC0415
+            async_get_media_source_audio,
+        )
+        from homeassistant.components.tts.media_source import (  # noqa: PLC0415
+            generate_media_source_id,
+        )
+
+        start = time.monotonic()
+        kilde = generate_media_source_id(
+            self.hass,
+            melding,
+            engine=self.motor_id(stemme.motor),
+            language=stemme.sprak,
+            options={"voice": stemme.stemme} if stemme.stemme else {},
+            cache=True,
+        )
+        await asyncio.wait_for(
+            async_get_media_source_audio(self.hass, kilde), grense or MAKS_GENERERING
+        )
+        return time.monotonic() - start
+
+    async def _velg_stemme(self, jobb: _Jobb) -> dict[str, Any]:
+        """Bestem hvilken stemme som leser meldingen, og mål hvor lang tid talen tar.
+
+        Reserven brukes for valgte prioriteter («haster»), når hovedstemmen feiler,
+        eller når den bruker lengre tid enn grensen."""
+        hoved = self.hovedstemme()
+        reserve = self.reservestemme()
+        o = self.oppsett
+        ut: dict[str, Any] = {"stemme": hoved, "hovedmotor": hoved.motor, "reserve": None,
+                              "generering_s": None, "hoved_feil": None, "hoved_s": None}
+        if reserve and jobb.prioritet in (o.get(CONF_RESERVE_DIREKTE) or []):
+            ut.update(stemme=reserve, reserve="haster")
+            try:
+                ut["generering_s"] = await self._lag_tale(reserve, jobb.melding, None)
+            except Exception as err:  # noqa: BLE001 - Chime TTS prøver selv
+                _LOGGER.warning("Reservestemmen %s feilet: %s", reserve.motor, err)
+            return ut
+
+        grense = None
+        if reserve:
+            sek = _minutter(o.get(CONF_RESERVE_SEKUNDER), STANDARD_RESERVE_SEKUNDER)
+            grense = sek or None
+        start = time.monotonic()
+        try:
+            ut["generering_s"] = await self._lag_tale(hoved, jobb.melding, grense)
+            return ut
+        except TimeoutError:
+            ut.update(hoved_feil=f"brukte mer enn {grense or MAKS_GENERERING:g} s",
+                      hoved_s=time.monotonic() - start)
+            if not reserve:
+                return ut
+            ut["reserve"] = "treg"
+        except Exception as err:  # noqa: BLE001
+            ut.update(hoved_feil=str(err) or type(err).__name__,
+                      hoved_s=time.monotonic() - start)
+            if not reserve or not o.get(CONF_RESERVE_VED_FEIL, True):
+                _LOGGER.warning("Stemmen %s feilet: %s", hoved.motor, err)
+                return ut
+            ut["reserve"] = "feil"
+
+        _LOGGER.warning(
+            "Bruker reservestemmen %s fordi %s %s", reserve.motor, hoved.motor, ut["hoved_feil"]
+        )
+        ut["stemme"] = reserve
+        try:
+            ut["generering_s"] = await self._lag_tale(reserve, jobb.melding, None)
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.warning("Reservestemmen %s feilet også: %s", reserve.motor, err)
+        return ut
+
+    def chime_data(
+        self, melding: str, prioritet: str, plan: Plan, stemme: Stemme | None = None
+    ) -> dict[str, Any]:
         """Data til chime_tts.say."""
+        stemme = stemme or self.hovedstemme()
+        senk = bool(self.oppsett.get(CONF_SENK_MUSIKK, True))
         data: dict[str, Any] = {
             "message": melding,
-            "tts_platform": self.oppsett.get(CONF_TTS_PLATFORM, STANDARD_TTS_PLATFORM),
+            "tts_platform": stemme.motor,
             "chime_path": self._chime(prioritet),
             "volume_level": plan.volum_niva(),
-            "tts_speed": TEMPO.get(prioritet, 100),
-            "announce": True,
-            "fade_audio": True,
+            "tts_speed": self.tempo(prioritet),
+            "announce": senk,
+            "fade_audio": senk,
             "join_players": False,
             "cache": prioritet != PRIORITET_ALARM,
         }
-        for nokkel in (CONF_SPRAK, CONF_STEMME):
-            if verdi := (self.oppsett.get(nokkel) or "").strip():
-                data[nokkel] = verdi
+        if stemme.sprak:
+            data[CONF_SPRAK] = stemme.sprak
+        if stemme.stemme:
+            data[CONF_STEMME] = stemme.stemme
         if tonehoyde := self.oppsett.get(CONF_TONEHOYDE):
             data["tts_pitch"] = int(tonehoyde) if float(tonehoyde).is_integer() else tonehoyde
+        if pause := int(_minutter(self.oppsett.get(CONF_PAUSE_FOR), STANDARD_PAUSE_FOR)):
+            data["initial_delay"] = pause
         if prioritet == PRIORITET_ALARM:
             data["end_chime_path"] = self.oppsett.get(
                 CONF_CHIME_ALARM_SLUTT, STANDARD_CHIME_ALARM_SLUTT
@@ -994,6 +1169,73 @@ class TtsSonerManager:
                     self.oppsett.get(CONF_ALARM_PAUSE, STANDARD_ALARM_PAUSE)
                 )
         return data
+
+    def tempo(self, prioritet: str) -> int:
+        verdi = self.oppsett.get(TEMPO_NOKLER.get(prioritet, ""))
+        try:
+            return int(float(verdi)) if verdi not in (None, "") else TEMPO.get(prioritet, 100)
+        except (TypeError, ValueError):
+            return TEMPO.get(prioritet, 100)
+
+    def _start_maling(self, maal: list[str]) -> _Maling:
+        """Følg med på når hver høyttaler begynner å spille."""
+        maling = _Maling(maal=list(maal), t0=time.monotonic())
+
+        @callback
+        def _endret(event: Event) -> None:
+            ny = event.data.get("new_state")
+            gammel = event.data.get("old_state")
+            entity_id = event.data["entity_id"]
+            if (
+                ny is not None
+                and ny.state == "playing"
+                and (gammel is None or gammel.state != "playing")
+                and entity_id not in maling.startet
+            ):
+                maling.startet[entity_id] = time.monotonic() - maling.t0
+                if maling.ferdig and maling.alle_startet:
+                    maling.ferdig()
+
+        maling.stopp = async_track_state_change_event(self.hass, maal, _endret)
+        return maling
+
+    @callback
+    def _fullfor_maling(self, rad: dict[str, Any], maling: _Maling, opprettet: float) -> None:
+        """Lagre målingen når alle har startet, eller når vi har ventet lenge nok."""
+        avbryt: Callable[[], None] | None = None
+
+        @callback
+        def _lagre(_na: Any = None) -> None:
+            if maling.lagret:
+                return
+            maling.lagret = True
+            if avbryt is not None:
+                if _na is None:
+                    avbryt()
+                self._malinger.discard(avbryt)
+            if maling.stopp:
+                maling.stopp()
+            startet = maling.startet
+            rad["hoyttalere"] = {
+                e: (round(startet[e], 2) if e in startet else None) for e in maling.maal
+            }
+            rad["totalt_s"] = (
+                round(maling.t0 - opprettet + min(startet.values()), 2) if startet else None
+            )
+            self.statistikk.legg_til(rad)
+
+        if maling.alle_startet:
+            _lagre()
+            return
+        avbryt = async_call_later(self.hass, MALING_ETTERPA, _lagre)
+        self._malinger.add(avbryt)
+        maling.ferdig = _lagre
+
+    @callback
+    def _stopp_malinger(self) -> None:
+        for avbryt in list(self._malinger):
+            avbryt()
+        self._malinger.clear()
 
     async def _spill(self, jobb: _Jobb) -> dict[str, Any]:
         """Regn ut planen akkurat nå og spill av."""
@@ -1013,15 +1255,92 @@ class TtsSonerManager:
             _LOGGER.debug("Spiller ikke '%s': %s", jobb.melding, plan.grunn)
             return svar
 
-        _LOGGER.debug("Spiller '%s' på %s (%s)", jobb.melding, plan.maal, plan.modus)
         self._spiller_maal = list(plan.maal)
-        await self.hass.services.async_call(
-            CHIME_TTS,
-            "say",
-            self.chime_data(jobb.melding, jobb.prioritet, plan),
-            target={"entity_id": plan.maal},
-            blocking=True,
-        )
+        ko_s = time.monotonic() - jobb.opprettet
+        valg = await self._velg_stemme(jobb)
+        stemme: Stemme = valg["stemme"]
+        svar["stemme"] = stemme.motor
+        if valg["reserve"]:
+            svar["reserve"] = valg["reserve"]
+        rad: dict[str, Any] = {
+            "tid": na_iso(),
+            "melding": jobb.melding[:120],
+            "prioritet": jobb.prioritet,
+            "motor": stemme.motor,
+            "hovedmotor": valg["hovedmotor"],
+            "reserve": valg["reserve"],
+            "hoved_feil": valg["hoved_feil"],
+            "hoved_s": _rund(valg["hoved_s"]),
+            "ko_s": _rund(ko_s),
+            "generering_s": _rund(valg["generering_s"]),
+            "chime_feil": None,
+        }
+
+        _LOGGER.debug("Spiller '%s' på %s (%s, %s)", jobb.melding, plan.maal, plan.modus, stemme.motor)
+        maling = self._start_maling(list(plan.maal))
+        try:
+            await self.hass.services.async_call(
+                CHIME_TTS,
+                "say",
+                self.chime_data(jobb.melding, jobb.prioritet, plan, stemme),
+                target={"entity_id": plan.maal},
+                blocking=True,
+            )
+        except Exception as err:
+            rad["chime_feil"] = str(err) or type(err).__name__
+            raise
+        finally:
+            rad["lengde_s"] = _rund(time.monotonic() - maling.t0)
+            self._fullfor_maling(rad, maling, jobb.opprettet)
         if jobb.soner:
             self.siste_spilt = (jobb.melding, jobb.prioritet)
+        return svar
+
+    async def async_prov(
+        self,
+        entity_id: str,
+        prioritet: str = PRIORITET_INFO,
+        melding: str | None = None,
+        motor: str | None = None,
+        sprak: str | None = None,
+        stemme: str | None = None,
+        chime: str | None = None,
+        tempo: float | None = None,
+    ) -> dict[str, Any]:
+        """Spill en prøve på én høyttaler med valgt stemme, uten å lagre noe."""
+        self._sjekk_chime()
+        if prioritet not in PRIORITETER:
+            prioritet = PRIORITET_INFO
+        valgt = Stemme(motor.strip(), sprak or None, stemme or None) if motor else self.hovedstemme()
+        tekst = (melding or "").strip() or "Hei! Slik høres varslene ut med denne stemmen."
+        svar: dict[str, Any] = {"motor": valgt.motor}
+        try:
+            svar["generering_s"] = _rund(await self._lag_tale(valgt, tekst, 30))
+        except Exception as err:  # noqa: BLE001
+            raise HomeAssistantError(f"Stemmen {valgt.motor} feilet: {err or type(err).__name__}") from err
+        plan = Plan(maal=[entity_id], volumer={entity_id: self.tilstand.volum_test},
+                    modus="prøve", detaljer=[])
+        data = self.chime_data(tekst, prioritet, plan, valgt)
+        if chime is not None:
+            data["chime_path"] = chime
+        if tempo:
+            data["tts_speed"] = int(tempo)
+        data.pop("repeat", None)
+        maling = self._start_maling([entity_id])
+        try:
+            await self.hass.services.async_call(
+                CHIME_TTS, "say", data, target={"entity_id": [entity_id]}, blocking=True
+            )
+            # Noen høyttalere melder «playing» litt etter at Chime TTS er ferdig.
+            if not maling.alle_startet:
+                startet = self.hass.loop.create_future()
+                maling.ferdig = lambda: startet.done() or startet.set_result(True)
+                try:
+                    await asyncio.wait_for(startet, PROVE_VENT)
+                except TimeoutError:
+                    pass
+        finally:
+            if maling.stopp:
+                maling.stopp()
+        svar["start_s"] = _rund(maling.startet.get(entity_id))
         return svar

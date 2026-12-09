@@ -32,6 +32,17 @@ CONF_CHIME_ALARM = "chime_alarm"
 CONF_CHIME_ALARM_SLUTT = "chime_alarm_slutt"
 CONF_ALARM_GJENTA = "alarm_gjenta"
 CONF_ALARM_PAUSE = "alarm_pause"
+CONF_TTS_RESERVE = "tts_reserve"
+CONF_RESERVE_SPRAK = "reserve_language"
+CONF_RESERVE_STEMME = "reserve_voice"
+CONF_RESERVE_VED_FEIL = "reserve_ved_feil"
+CONF_RESERVE_SEKUNDER = "reserve_sekunder"
+CONF_RESERVE_DIREKTE = "reserve_direkte"
+CONF_TEMPO_INFO = "tempo_info"
+CONF_TEMPO_ADVARSEL = "tempo_advarsel"
+CONF_TEMPO_ALARM = "tempo_alarm"
+CONF_PAUSE_FOR = "pause_for"
+CONF_SENK_MUSIKK = "senk_musikk"
 
 STANDARD_TTS_PLATFORM = "edge_tts_service_edge_tts"
 STANDARD_CHIME_INFO = "bright"
@@ -40,6 +51,16 @@ STANDARD_CHIME_ALARM = "dun_dun_dun"
 STANDARD_CHIME_ALARM_SLUTT = "error"
 STANDARD_ALARM_GJENTA = 2
 STANDARD_ALARM_PAUSE = 1000
+STANDARD_RESERVE_SEKUNDER = 8
+STANDARD_PAUSE_FOR = 0
+
+# Lydene som følger med Chime TTS (brukes hvis mappen ikke kan leses).
+CHIME_LYDER = [
+    "airport", "ba_dum_tss", "bells", "bells_2", "bright", "chirp", "choir", "chord",
+    "classical", "crickets", "ding_dong", "doorbell", "drumroll", "dun_dun_dun", "error",
+    "fanfare", "glockenspiel", "hail", "knock", "marimba", "mario_coin", "microphone_tap",
+    "sad_trombone", "soft", "tada", "toast", "twenty_four", "whistle",
+]
 
 # Oppsett: alarm
 CONF_ALARM_SPILL = "alarm_spill"
@@ -73,6 +94,10 @@ LOGG_MAKS = 5000
 
 # Tempo per prioritet (Chime TTS tts_speed, prosent)
 TEMPO = {"info": 100, "advarsel": 95, "alarm": 85}
+TEMPO_NOKLER = {"info": CONF_TEMPO_INFO, "advarsel": CONF_TEMPO_ADVARSEL, "alarm": CONF_TEMPO_ALARM}
+
+# Statistikk over avspillinger
+STAT_MAKS = 5000
 
 # Handlinger og felter
 TJENESTE_SAY = "say"

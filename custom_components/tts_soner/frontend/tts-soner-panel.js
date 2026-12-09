@@ -7,12 +7,13 @@
 const INFO_HVERT = 30000;
 const MIN_PAUSE = 400;
 
-const VIEWS = { "": "oversikt", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/innstillinger": "innstillinger", "/info": "info" };
-const STIER = { oversikt: "", hoyttalere: "/hoyttalere", varsler: "/varsler", innstillinger: "/innstillinger", info: "/info" };
+const VIEWS = { "": "oversikt", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/statistikk": "statistikk", "/innstillinger": "innstillinger", "/info": "info" };
+const STIER = { oversikt: "", hoyttalere: "/hoyttalere", varsler: "/varsler", statistikk: "/statistikk", innstillinger: "/innstillinger", info: "/info" };
 const FANER = [
   ["oversikt", "Oversikt", "mdi:view-dashboard-outline"],
   ["hoyttalere", "Høyttalere", "mdi:speaker-multiple"],
   ["varsler", "Varsler", "mdi:history"],
+  ["statistikk", "Statistikk", "mdi:chart-bar"],
   ["innstillinger", "Innstillinger", "mdi:cog-outline"],
   ["info", "Info", "mdi:book-open-variant"],
 ];
@@ -91,6 +92,22 @@ const mottakerNavn = (id) => {
 
 const OS_NAVN = { android: "Android", ios: "iPhone" };
 
+const PRIO_REKKE = ["info", "advarsel", "alarm"];
+
+function lydNavn(lyd) {
+  const s = String(lyd).replace(/_/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+
+function motorNavn(motor) {
+  const m = String(motor || "").replace(/^tts\./, "");
+  if (m.startsWith("edge_tts")) return "Microsoft Edge";
+  if (m.startsWith("piper")) return "Piper (lokal)";
+  if (m.startsWith("google_translate")) return "Google Translate";
+  if (m.startsWith("home_assistant_cloud") || m === "cloud") return "Home Assistant Cloud";
+  return m || "?";
+}
+
 class TtsSonerPanel extends HTMLElement {
   constructor() {
     super();
@@ -109,6 +126,10 @@ class TtsSonerPanel extends HTMLElement {
     this._send = { melding: "", prioritet: "info", tts: true, push: false, kvittering: false };
     this._apen = new Set();
     this._infoApen = new Set(["slik"]);
+    this._stat = { dager: 7, data: null, feil: null };
+    this._tts = { motorer: null, henter: false, stemmer: {}, henterStemmer: new Set() };
+    this._provPa = null;
+    this._prover = null;
     this._entSok = {};
     this._melding = null;
   }
@@ -122,6 +143,7 @@ class TtsSonerPanel extends HTMLElement {
     if (forst) {
       this._hentInfo();
       if (this._view === "varsler") this._hentLogg();
+      if (this._view === "statistikk") this._hentStat();
       this._timer = setInterval(() => this._hentInfo(), INFO_HVERT);
     }
     // Hent på nytt når noe viktig endrer seg: nytt varsel, alarm, nattkø.
@@ -131,6 +153,11 @@ class TtsSonerPanel extends HTMLElement {
       if (id && gammel && gammel.states[id]?.last_updated !== hass.states[id]?.last_updated) {
         this._hentInfo();
         if (nokkel === "sist_varslet" && this._view === "varsler") this._hentLogg();
+        if (nokkel === "sist_varslet" && this._view === "statistikk") {
+          // Målingen lagres når høyttalerne har startet, litt etter selve varselet.
+          clearTimeout(this._statTimer);
+          this._statTimer = setTimeout(() => this._hentStat(), 12000);
+        }
         break;
       }
     }
@@ -156,6 +183,7 @@ class TtsSonerPanel extends HTMLElement {
       this._view = view;
       this._nyView = true;
       if (view === "varsler") this._hentLogg();
+      if (view === "statistikk") this._hentStat();
       this._planlegg(true);
     }
   }
@@ -268,6 +296,19 @@ class TtsSonerPanel extends HTMLElement {
     this._planlegg(true);
   }
 
+  async _hentStat(nullstill = false) {
+    if (!this._hass) return;
+    try {
+      const melding = { type: "tts_soner/statistikk", dager: this._stat.dager };
+      if (nullstill) melding.nullstill = true;
+      this._stat.data = await this._hass.callWS(melding);
+      this._stat.feil = null;
+    } catch (err) {
+      this._stat.feil = err?.message || String(err);
+    }
+    this._planlegg(true);
+  }
+
   _naviger(view) {
     if (view === this._view) return;
     const base = `/${this._panel?.url_path || "varsling"}`;
@@ -364,6 +405,28 @@ class TtsSonerPanel extends HTMLElement {
       }
       case "mer-info":
         this.dispatchEvent(new CustomEvent("hass-more-info", { detail: { entityId: d.entity }, bubbles: true, composed: true }));
+        break;
+      case "prov": {
+        await this._spillProve(d);
+        break;
+      }
+      case "stat-dager":
+        this._stat.dager = Number(d.dager);
+        this._hentStat();
+        break;
+      case "stat-alle":
+        this._stat.alle = !this._stat.alle;
+        this._planlegg(true);
+        break;
+      case "stat-nullstill":
+        if (this._stat.bekreft) {
+          this._stat.bekreft = false;
+          await this._hentStat(true);
+          this._vis("Statistikken er nullstilt");
+        } else {
+          this._stat.bekreft = true;
+          this._planlegg(true);
+        }
         break;
       case "info-del": {
         if (this._infoApen.has(d.del)) this._infoApen.delete(d.del);
@@ -502,6 +565,24 @@ class TtsSonerPanel extends HTMLElement {
         this._utkast[d.key] = el.type === "checkbox" ? el.checked : el.value;
         this._planlegg(true);
         break;
+      case "lyd-motor": {
+        // Ny motor: språk og stemme fra den gamle passer ikke lenger.
+        this._utkast[d.key] = el.value;
+        this._utkast[d.sprak] = "";
+        this._utkast[d.stemme] = "";
+        this._planlegg(true);
+        break;
+      }
+      case "lyd-stemme": {
+        this._utkast[d.key] = el.value;
+        // Stemmen hører til et språk: lagre språket vi viste stemmene for.
+        if (el.value && !this._verdi(d.sprak) && d.lista) this._utkast[d.sprak] = d.lista;
+        this._planlegg(true);
+        break;
+      }
+      case "prov-pa":
+        this._provPa = el.value;
+        break;
       case "send":
         this._send[d.key] = el.type === "checkbox" ? el.checked : el.value;
         break;
@@ -596,7 +677,8 @@ class TtsSonerPanel extends HTMLElement {
     const endringer = {};
     for (const k of this._seksjonNokler(navn)) if (k in this._utkast) endringer[k] = this._utkast[k];
     if (!Object.keys(endringer).length) return;
-    if (await this._lagre(endringer)) for (const k of Object.keys(endringer)) delete this._utkast[k];
+    const direkte = navn === "lyd";
+    if (await this._lagre(endringer, "Lagret", !direkte)) for (const k of Object.keys(endringer)) delete this._utkast[k];
   }
 
   _angreSeksjon(navn) {
@@ -627,6 +709,7 @@ class TtsSonerPanel extends HTMLElement {
     else if (this._view === "varsler") innhold = this._varselFane();
     else if (this._view === "innstillinger") innhold = this._innstillingFane();
     else if (this._view === "info") innhold = this._infoFane();
+    else if (this._view === "statistikk") innhold = this._statistikkFane();
     else innhold = this._oversikt();
 
     const faner = e
@@ -1005,6 +1088,130 @@ class TtsSonerPanel extends HTMLElement {
     </section>${lagreLinje}`;
   }
 
+  // ------------------------------------------------------------ fane: statistikk
+
+  _statistikkFane() {
+    const st = this._stat;
+    const valg = [7, 30, 90]
+      .map((n) => `<button class="chip knapp-chip ${st.dager === n ? "pa" : ""}" data-action="stat-dager" data-dager="${n}">${n} dager</button>`)
+      .join("");
+    const topp = `<div class="stat-topp"><div class="chips">${valg}</div><span class="mellom"></span>
+      <button class="ikon-knapp" data-action="stat-dager" data-dager="${st.dager}" title="Oppdater"><ha-icon icon="mdi:refresh"></ha-icon></button></div>`;
+    if (st.feil) return topp + `<div class="kort feil">${esc(st.feil)}</div>`;
+    const s = st.data;
+    if (!s) return topp + `<div class="laster">Laster …</div>`;
+
+    const sek = (v) => (v == null ? "–" : `${String(v.toFixed(1)).replace(".", ",")} s`);
+    const reserveSum = s.reserve.feil + s.reserve.treg + s.reserve.haster;
+    const brikke = (tittel, verdi, under, klasse = "") =>
+      `<div class="stat-brikke ${klasse}"><div class="dempet liten">${tittel}</div><div class="stat-tall">${verdi}</div><div class="dempet liten">${under}</div></div>`;
+    const problemer = s.ikke_startet + s.feilet;
+    const brikker = `<div class="stat-brikker">
+      ${brikke("Meldinger spilt", s.antall, `${s.varsler} varsler sendt`)}
+      ${brikke("Tid til lyd", sek(s.totalt.median), `typisk · 9 av 10: ${sek(s.totalt.p90)}`)}
+      ${brikke("Lage talen", sek(s.generering.median), `typisk · lengste ${sek(s.generering.maks)}`)}
+      ${brikke("Startet ikke", problemer, problemer ? `${s.ikke_startet} uten lyd · ${s.feilet} feilet` : "alle spilte", problemer ? "advar" : "")}
+      ${brikke("Reservestemme", reserveSum, reserveSum ? `${s.reserve.feil} feil · ${s.reserve.treg} treg · ${s.reserve.haster} haster` : "ikke brukt")}
+    </div>`;
+
+    if (!s.antall && !s.varsler) {
+      return topp + brikker + `<section class="kort"><p>Ingen målinger i perioden ennå. Hver melding som spilles fra nå av blir målt: hvor lang tid talen tar å lage, og når hver høyttaler begynner å spille.</p></section>`;
+    }
+
+    const prioFarger = [["info", "Info", "var(--ts-info)"], ["advarsel", "Advarsel", "var(--ts-warn)"], ["alarm", "Alarm", "var(--ts-bad)"]];
+    const forklaring = `<div class="stat-forklaring">${prioFarger
+      .map(([, navn, farge]) => `<span><i style="background:${farge}"></i>${navn}</span>`).join("")}</div>`;
+
+    // Søyler per dag, stablet etter prioritet (HTML, så teksten ikke skaleres).
+    const dager = s.per_dag;
+    const maksDag = Math.max(1, ...dager.map((d) => d.info + d.advarsel + d.alarm));
+    const hvert = dager.length > 14 ? Math.ceil(dager.length / 7) : 1;
+    const dagKolonner = dager
+      .map((d, i) => {
+        const sum = d.info + d.advarsel + d.alarm;
+        const dato = new Date(`${d.dato}T12:00:00`);
+        const tips = `${dato.toLocaleDateString("nb-NO", { weekday: "short", day: "numeric", month: "short" })}: ${sum} spilt (info ${d.info}, advarsel ${d.advarsel}, alarm ${d.alarm}) · ${d.varsler} varsler, ${d.push} med push`;
+        const deler = prioFarger
+          .filter(([k]) => d[k] > 0)
+          .map(([k, , farge]) => `<span style="height:${(d[k] / maksDag) * 100}%;background:${farge}"></span>`)
+          .reverse()
+          .join("");
+        const etikett = i % hvert === 0 || i === dager.length - 1
+          ? dato.toLocaleDateString("nb-NO", { day: "numeric", month: "numeric" }) : "";
+        return `<div class="kol" title="${esc(tips)}"><div class="stabel">${deler}</div><div class="kol-etikett">${etikett}</div></div>`;
+      })
+      .join("");
+    const dagKort = `<section class="kort"><header><ha-icon icon="mdi:calendar-blank-outline"></ha-icon><h2>Meldinger per dag</h2></header>
+      ${forklaring}<div class="kolonner" role="img" aria-label="Meldinger spilt per dag"><div class="y-maks">${maksDag}</div>${dagKolonner}</div></section>`;
+
+    // Når på døgnet.
+    const timer = s.per_time;
+    const maksT = Math.max(1, ...timer);
+    const timeKolonner = timer
+      .map((n, t) => `<div class="kol" title="kl. ${String(t).padStart(2, "0")}–${String((t + 1) % 24).padStart(2, "0")}: ${n} meldinger"><div class="stabel">${n ? `<span style="height:${(n / maksT) * 100}%;background:var(--primary-color)"></span>` : ""}</div><div class="kol-etikett">${t % 3 === 0 ? String(t).padStart(2, "0") : ""}</div></div>`)
+      .join("");
+    const timeKort = `<section class="kort"><header><ha-icon icon="mdi:clock-outline"></ha-icon><h2>Når på døgnet</h2></header>
+      <div class="kolonner lav" role="img" aria-label="Meldinger per time"><div class="y-maks">${maksT}</div>${timeKolonner}</div></section>`;
+
+    // Høyttalere: tid fra Chime TTS fikk beskjed til høyttaleren startet.
+    const maksMed = Math.max(0.1, ...s.hoyttalere.map((h) => h.p90 || h.median || 0));
+    const hRader = s.hoyttalere
+      .map((h) => {
+        const andel = h.median != null ? Math.max(2, (h.median / maksMed) * 100) : 0;
+        const p90 = h.p90 != null ? Math.min(100, (h.p90 / maksMed) * 100) : 0;
+        return `<tr>
+          <td><b>${esc(h.navn)}</b><div class="dempet liten">${esc(h.entity_id)}</div></td>
+          <td class="tall-kol">${h.antall}</td>
+          <td class="stolpe-kol"><div class="stolpe" title="typisk ${sek(h.median)}, 9 av 10 under ${sek(h.p90)}"><span class="p90" style="width:${p90}%"></span><span class="med" style="width:${andel}%"></span></div></td>
+          <td class="tall-kol">${sek(h.median)}</td>
+          <td class="tall-kol">${sek(h.p90)}</td>
+          <td class="tall-kol">${sek(h.maks)}</td>
+          <td class="tall-kol ${h.ikke_startet ? "advar-tekst" : "dempet"}">${h.ikke_startet ? `<ha-icon icon="mdi:alert-outline"></ha-icon>${h.ikke_startet}` : "0"}</td>
+        </tr>`;
+      })
+      .join("");
+    const hKort = `<section class="kort"><header><ha-icon icon="mdi:speaker-multiple"></ha-icon><h2>Høyttalere</h2></header>
+      <p class="dempet liten">Tid fra meldingen er klar til høyttaleren begynner å spille. Mørk del er typisk tid, lys del er 9 av 10.</p>
+      <div class="tabell-rull"><table class="stat-tabell"><thead><tr><th>Høyttaler</th><th class="tall-kol">Spilt</th><th></th><th class="tall-kol">Typisk</th><th class="tall-kol">9 av 10</th><th class="tall-kol">Lengste</th><th class="tall-kol">Startet ikke</th></tr></thead>
+      <tbody>${hRader || `<tr><td colspan="7" class="dempet">Ingen målinger ennå.</td></tr>`}</tbody></table></div></section>`;
+
+    // Stemmer.
+    const mRader = s.motorer
+      .map((m) => `<tr><td><b>${esc(motorNavn(m.motor))}</b><div class="dempet liten">${esc(m.motor)}</div></td>
+        <td class="tall-kol">${m.antall}</td><td class="tall-kol">${sek(m.median)}</td><td class="tall-kol">${sek(m.p90)}</td><td class="tall-kol">${sek(m.maks)}</td>
+        <td class="tall-kol ${m.feil ? "advar-tekst" : "dempet"}">${m.feil}</td></tr>`)
+      .join("");
+    const mKort = `<section class="kort"><header><ha-icon icon="mdi:account-voice"></ha-icon><h2>Stemmer</h2></header>
+      <p class="dempet liten">Hvor lang tid det tar å lage talen. Gjentatte meldinger går raskt fordi lyden ligger i hurtigminnet. «Feil» teller ganger stemmen feilet eller var for treg, så reserven tok over.</p>
+      <div class="tabell-rull"><table class="stat-tabell"><thead><tr><th>Stemme</th><th class="tall-kol">Brukt</th><th class="tall-kol">Typisk</th><th class="tall-kol">9 av 10</th><th class="tall-kol">Lengste</th><th class="tall-kol">Feil</th></tr></thead>
+      <tbody>${mRader || `<tr><td colspan="6" class="dempet">Ingen målinger ennå.</td></tr>`}</tbody></table></div></section>`;
+
+    // Siste avspillinger.
+    const RESERVE = { feil: "reserve: feil", treg: "reserve: treg", haster: "reserve: haster" };
+    const alleSiste = s.siste;
+    const siste = (st.alle ? alleSiste : alleSiste.slice(0, 8))
+      .map((r) => {
+        const tid = new Date(r.tid).toLocaleString("nb-NO", { day: "numeric", month: "short", hour: "2-digit", minute: "2-digit" });
+        const p = PRIO[r.prioritet] || PRIO.info;
+        const hoyt = Object.entries(r.hoyttalere || {})
+          .map(([e, v]) => `<span class="chip liten-chip ${v == null ? "advar" : ""}">${esc(r.navn?.[e] || e)} ${v == null ? "startet ikke" : sek(v)}</span>`)
+          .join("");
+        return `<li class="siste-rad"><div class="navn">
+          <div><span class="chip ${p.klasse}">${p.navn}</span> <b>${esc(r.melding || "")}</b></div>
+          <div class="dempet liten">${tid} · ${esc(motorNavn(r.motor))}${r.reserve ? ` · ${RESERVE[r.reserve]}` : ""} · kø ${sek(r.ko_s)} · tale ${sek(r.generering_s)} · til lyd ${sek(r.totalt_s)}${r.chime_feil ? ` · feil: ${esc(r.chime_feil)}` : ""}</div>
+          <div class="chips">${hoyt}</div></div></li>`;
+      })
+      .join("");
+    const sisteKort = `<section class="kort"><header><ha-icon icon="mdi:format-list-bulleted"></ha-icon><h2>Siste avspillinger</h2></header>
+      <ul class="liste">${siste || `<li class="dempet">Ingen ennå.</li>`}</ul>
+      ${alleSiste.length > 8 ? `<button class="knapp" data-action="stat-alle">${st.alle ? "Vis færre" : `Vis ${alleSiste.length - 8} til`}</button>` : ""}</section>`;
+
+    const fra = s.forste_maling ? new Date(s.forste_maling).toLocaleDateString("nb-NO", { day: "numeric", month: "long" }) : null;
+    const nullstill = `<p class="dempet liten midt">${fra ? `Målt siden ${fra}. ` : ""}Antall varsler kommer fra loggen.
+      <button class="knapp liten-knapp-tekst" data-action="stat-nullstill">${st.bekreft ? "Trykk igjen for å nullstille" : "Nullstill målingene"}</button></p>`;
+    return topp + brikker + dagKort + timeKort + hKort + mKort + sisteKort + nullstill;
+  }
+
   // ------------------------------------------------------------ fane: info
 
   _infoFane() {
@@ -1032,7 +1239,8 @@ class TtsSonerPanel extends HTMLElement {
         <li><b>Prioriteten</b> (info, advarsel eller alarm) bestemmer lyd og nivå på mobilen, og om høyttalerne spiller.</li>
         <li><b>Reglene</b> bestemmer hvilke høyttalere som spiller og hvor høyt: rolle, klokkeslett, dagtid, Baby sover, Gjester og søvn. Kortet «Hvem får en melding nå?» på Oversikt viser resultatet akkurat nå.</li>
         <li><b>Sover noen</b>, legges info og advarsler i <b>nattkøen</b> og spilles når dere står opp (eller senest ved «Nattkø senest»). Alarmer spilles alltid med en gang.</li>
-        <li><b>Meldingene står i kø</b> og spilles én etter én, så de ikke snakker i munnen på hverandre. Alt havner i loggen under Varsler.</li>
+        <li><b>Talen lages</b> av hovedstemmen. Feiler den eller er treg, eller meldingen haster, tar reservestemmen over (velges under Innstillinger → Lyd og stemme).</li>
+        <li><b>Meldingene står i kø</b> og spilles én etter én, så de ikke snakker i munnen på hverandre. Alt havner i loggen under Varsler, og tidene i Statistikk.</li>
       </ol>
       <p class="dempet liten">Du trenger ikke kjenne til høyttalerne i automasjonene. Bytter du høyttaler eller rolle her, gjelder det alle automasjoner med en gang.</p>`;
 
@@ -1050,7 +1258,7 @@ class TtsSonerPanel extends HTMLElement {
     const handlinger = `
       <dl class="forklaring">
         <dt><code>tts_soner.say</code></dt><dd>Bare høyttalere. Raskest å skrive. <code>vent: true</code> får automasjonen til å vente til meldingen er spilt.</dd>
-        <dt><code>tts_soner.varsle</code></dt><dd>Alt i ett: push med bilde og knapper, høyttalere, alarm og logg.</dd>
+        <dt><code>tts_soner.varsle</code></dt><dd>Alt i ett: push med bilde og knapper, høyttalere, alarm og logg. I automasjonsredigeringen ligger push- og kvitteringsfeltene i egne grupper, så et vanlig info-varsel bare trenger melding og prioritet.</dd>
         <dt><code>tts_soner.kvitter</code></dt><dd>Kvitterer en alarm (<code>alarm_id</code>), eller alle hvis tom.</dd>
         <dt><code>tts_soner.stille</code></dt><dd>Stopper lyden på høyttalerne en stund. Alarmen må fortsatt kvitteres.</dd>
         <dt><code>tts_soner.hent_logg</code></dt><dd>Henter loggen til en variabel, med filter og søk.</dd>
@@ -1204,6 +1412,7 @@ actions:
         <li><b>Send et prøvevarsel</b> nederst på Oversikt for å se hvordan det blir, før du lager automasjonen.</li>
         <li><b>Flytte høyttalere</b> gjør du i Høyttalere-fanen. Automasjonene trenger ikke endres.</li>
         <li><b>Samme høyttaler to ganger</b> (f.eks. Cast og Music Assistant) gir ekko. Velg bare én av dem.</li>
+        <li><b>Statistikk</b> viser hvor ofte det spilles, hvor lang tid talen tar, og hvor raskt hver høyttaler starter. Bruk den til å finne trege eller ustabile høyttalere.</li>
         <li><b>Chime TTS</b> må være installert, det er den som spiller lyden.</li>
       </ul>`;
 
@@ -1304,10 +1513,228 @@ actions:
   }
 
   _seksjon(s) {
+    if (s.name === "lyd") return this._lydSeksjon(s);
     const [tittel, ikon] = SEKSJON_NAVN[s.name] || [s.name, "mdi:cog"];
     const felt = s.fields.map((f) => this._felt(f)).join("");
     return `<section class="kort"><header><ha-icon icon="${ikon}"></ha-icon><h2>${tittel}</h2></header>
       <div class="skjema">${felt}</div>${this._lagreKnapper(s.name)}</section>`;
+  }
+
+  // ------------------------------------------------------------ lyd og stemme
+
+  async _hentMotorer() {
+    if (this._tts.motorer || this._tts.henter || !this._hass) return;
+    this._tts.henter = true;
+    try {
+      const svar = await this._hass.callWS({ type: "tts/engine/list" });
+      this._tts.motorer = svar.providers || [];
+    } catch (err) {
+      this._tts.motorer = [];
+    }
+    this._tts.henter = false;
+    this._planlegg(true);
+  }
+
+  _motor(id) {
+    if (!id) return null;
+    const bar = String(id).replace(/^tts\./, "");
+    return (this._tts.motorer || []).find((m) => m.engine_id === id || m.engine_id === `tts.${bar}` || m.engine_id === bar) || null;
+  }
+
+  _sprakNavn(kode) {
+    try {
+      const navn = new Intl.DisplayNames(["nb"], { type: "language" }).of(String(kode).replace("_", "-"));
+      return navn ? navn.charAt(0).toUpperCase() + navn.slice(1) : kode;
+    } catch (_e) {
+      return kode;
+    }
+  }
+
+  // Språk motoren kan; Edge blander stemmenavn inn i lista, de tas ut her.
+  _sprakListe(motor) {
+    const liste = (motor?.supported_languages || []).filter((l) => !/Neural$/.test(l) && l.split(/[-_]/).length <= 2);
+    const norsk = (l) => (/^(nb|no|nn)([-_]|$)/i.test(l) ? 0 : 1);
+    return [...new Set(liste)].sort((a, b) => norsk(a) - norsk(b) || this._sprakNavn(a).localeCompare(this._sprakNavn(b), "nb"));
+  }
+
+  _gjettSprak(motor) {
+    const liste = this._sprakListe(motor);
+    return liste.find((l) => /^nb[-_]/i.test(l)) || liste.find((l) => /^(nb|no)([-_]|$)/i.test(l)) || liste[0] || "";
+  }
+
+  _stemmer(motor, sprak) {
+    if (!motor || !sprak) return null;
+    const nokkel = `${motor.engine_id}|${sprak}`;
+    if (nokkel in this._tts.stemmer) return this._tts.stemmer[nokkel];
+    if (!this._tts.henterStemmer.has(nokkel)) {
+      this._tts.henterStemmer.add(nokkel);
+      this._hass
+        .callWS({ type: "tts/engine/voices", engine_id: motor.engine_id, language: sprak })
+        .then((svar) => {
+          let stemmer = (svar.voices || []).map((v) => ({ id: v.voice_id, navn: v.name }));
+          if (!stemmer.length) {
+            // Edge TTS: stemmene står i språklista (nb-NO-PernilleNeural).
+            stemmer = (motor.supported_languages || [])
+              .filter((l) => l.startsWith(`${sprak}-`) && /Neural$/.test(l))
+              .map((l) => ({ id: l, navn: l.slice(sprak.length + 1).replace(/Neural$/, "").replace(/Multilingual$/, " (flerspråklig)") }));
+          }
+          this._tts.stemmer[nokkel] = stemmer;
+        })
+        .catch(() => {
+          this._tts.stemmer[nokkel] = [];
+        })
+        .finally(() => this._planlegg(true));
+    }
+    return null;
+  }
+
+  _provHoyttalere() {
+    const v = this._info.values;
+    const brukt = new Set([...(v.testhoyttalere || []), v.testhoyttaler, ...["felles", "babyrom", "gjesterom", "ekstra"].flatMap((k) => v[k] || [])].filter(Boolean));
+    const liste = (this._info.speakers || []).filter((h) => brukt.has(h.entity_id) && !h.borte);
+    const forst = [...(v.testhoyttalere || []), v.testhoyttaler].filter(Boolean);
+    liste.sort((a, b) => (forst.includes(b.entity_id) ? 1 : 0) - (forst.includes(a.entity_id) ? 1 : 0));
+    return liste;
+  }
+
+  async _spillProve(d) {
+    const pa = this._provPa || this._provHoyttalere()[0]?.entity_id;
+    if (!pa) {
+      this._vis("Velg en høyttaler å prøve på", true);
+      return;
+    }
+    const rolle = d.rolle || "hoved";
+    const [mk, sk, vk] = rolle === "reserve" ? ["tts_reserve", "reserve_language", "reserve_voice"] : ["tts_platform", "language", "voice"];
+    const melding = { type: "tts_soner/prov", entity_id: pa, prioritet: d.prioritet || "info" };
+    const motor = this._verdi(mk);
+    if (!motor) {
+      this._vis("Velg en stemmemotor først", true);
+      return;
+    }
+    melding.motor = motor;
+    melding.sprak = this._verdi(sk) || null;
+    melding.stemme = this._verdi(vk) || null;
+    if (d.prioritet) {
+      const chimeNokkel = { info: "chime_info", advarsel: "chime_advarsel", alarm: "chime_alarm" }[d.prioritet];
+      melding.chime = this._verdi(chimeNokkel) ?? null;
+      const tempo = Number(this._verdi(`tempo_${d.prioritet}`));
+      if (tempo) melding.tempo = tempo;
+      melding.melding = { info: "Vaskemaskinen er ferdig.", advarsel: "Ytterdøra har stått åpen i ti minutter.", alarm: "Vannlekkasje på badet!" }[d.prioritet];
+    } else {
+      melding.chime = "";
+    }
+    this._prover = d.id || rolle;
+    this._planlegg(true);
+    try {
+      const svar = await this._hass.callWS(melding);
+      const sek = (v) => (v == null ? null : `${String(v.toFixed(1)).replace(".", ",")} s`);
+      const deler = [sek(svar.generering_s) && `talen tok ${sek(svar.generering_s)}`, sek(svar.start_s) && `høyttaleren startet etter ${sek(svar.start_s)}`].filter(Boolean);
+      this._vis(deler.length ? `Spilt: ${deler.join(", ")}` : "Spilt");
+    } catch (err) {
+      this._vis(err?.message || String(err), true);
+    }
+    this._prover = null;
+    this._planlegg(true);
+  }
+
+  _stemmeBlokk(rolle) {
+    const reserve = rolle === "reserve";
+    const [mk, sk, vk] = reserve ? ["tts_reserve", "reserve_language", "reserve_voice"] : ["tts_platform", "language", "voice"];
+    const motorId = this._verdi(mk) || "";
+    const motor = this._motor(motorId);
+    const motorer = this._tts.motorer || [];
+    const endret = (k) => (k in this._utkast ? "endret" : "");
+
+    const motorValg = [
+      reserve ? `<option value="" ${!motorId ? "selected" : ""}>Ingen reserve</option>` : "",
+      ...motorer.map((m) => `<option value="${esc(m.engine_id)}" ${motor?.engine_id === m.engine_id ? "selected" : ""}>${esc(motorNavn(m.engine_id))}</option>`),
+      motorId && !motor ? `<option value="${esc(motorId)}" selected>${esc(motorId)}</option>` : "",
+    ].join("");
+
+    let sprakFelt = "";
+    let stemmeFelt = "";
+    let prove = "";
+    if (motorId) {
+      const sprak = this._verdi(sk) || "";
+      const liste = this._sprakListe(motor);
+      const visSprak = sprak || this._gjettSprak(motor);
+      sprakFelt = `<div class="felt ${endret(sk)}"><label>Språk</label><select data-change="felt" data-key="${sk}">
+        <option value="" ${!sprak ? "selected" : ""}>Standard${visSprak ? ` (${esc(this._sprakNavn(visSprak))})` : ""}</option>
+        ${liste.map((l) => `<option value="${esc(l)}" ${l === sprak ? "selected" : ""}>${esc(this._sprakNavn(l))} · ${esc(l)}</option>`).join("")}
+        ${sprak && !liste.includes(sprak) ? `<option value="${esc(sprak)}" selected>${esc(sprak)}</option>` : ""}
+      </select></div>`;
+      const stemme = this._verdi(vk) || "";
+      const stemmer = motor ? this._stemmer(motor, visSprak) : [];
+      const valg = (stemmer || []).map((v) => `<option value="${esc(v.id)}" ${v.id === stemme ? "selected" : ""}>${esc(v.navn)}</option>`).join("");
+      stemmeFelt = `<div class="felt ${endret(vk)}"><label>Stemme</label><select data-change="lyd-stemme" data-key="${vk}" data-sprak="${sk}" data-lista="${esc(visSprak)}">
+        <option value="" ${!stemme ? "selected" : ""}>${stemmer === null ? "Henter stemmer …" : "Standard"}</option>${valg}
+        ${stemme && !(stemmer || []).some((v) => v.id === stemme) ? `<option value="${esc(stemme)}" selected>${esc(stemme)}</option>` : ""}
+      </select></div>`;
+      prove = `<button class="knapp" data-action="prov" data-rolle="${rolle}" ${this._prover ? "disabled" : ""}><ha-icon icon="mdi:play"></ha-icon>${this._prover === rolle ? "Spiller …" : "Prøv"}</button>`;
+    }
+    return `<div class="stemme-blokk">
+      <div class="stemme-topp"><h3>${reserve ? "Reservestemme" : "Hovedstemme"}</h3>${prove}</div>
+      <div class="skjema tre">
+        <div class="felt ${endret(mk)}"><label>Motor</label><select data-change="lyd-motor" data-key="${mk}" data-sprak="${sk}" data-stemme="${vk}">${motorValg}</select></div>
+        ${sprakFelt}${stemmeFelt}
+      </div></div>`;
+  }
+
+  _lydSeksjon(s) {
+    this._hentMotorer();
+    const felt = Object.fromEntries(s.fields.map((f) => [f.key, f]));
+    const endret = (k) => (k in this._utkast ? "endret" : "");
+    const hoyttalere = this._provHoyttalere();
+    const pa = this._provPa || hoyttalere[0]?.entity_id || "";
+    const provPa = `<div class="prov-pa"><ha-icon icon="mdi:speaker"></ha-icon><span>Prøv på</span>
+      <select data-change="prov-pa">${hoyttalere.map((h) => `<option value="${esc(h.entity_id)}" ${h.entity_id === pa ? "selected" : ""}>${esc(h.navn)}${h.omrade ? ` · ${esc(h.omrade)}` : ""}</option>`).join("")}</select>
+      <span class="dempet liten">med testvolum</span></div>`;
+
+    const harReserve = !!this._verdi("tts_reserve");
+    const direkte = new Set(this._verdi("reserve_direkte") || []);
+    const regler = harReserve
+      ? `<div class="reserve-regler">
+          <div class="dempet liten">Bruk reserven</div>
+          <label class="hake stor-hake ${endret("reserve_ved_feil")}"><input type="checkbox" data-change="felt" data-key="reserve_ved_feil" ${this._verdi("reserve_ved_feil") ? "checked" : ""}><span>når hovedstemmen feiler (f.eks. uten nett)</span></label>
+          <label class="hake stor-hake ${endret("reserve_sekunder")}"><span>når hovedstemmen bruker mer enn</span>
+            <input class="smal" type="number" min="0" max="30" step="1" value="${esc(this._verdi("reserve_sekunder") ?? 8)}" data-change="felt" data-key="reserve_sekunder"><span>sekunder (0 = vent)</span></label>
+          <div class="hake stor-hake ${endret("reserve_direkte")}"><span>alltid for</span>
+            ${PRIO_REKKE.map((p) => `<button class="chip knapp-chip ${PRIO[p].klasse} ${direkte.has(p) ? "pa" : ""}" data-action="multi" data-key="reserve_direkte" data-value="${p}">${PRIO[p].navn}</button>`).join("")}
+            <span class="dempet liten">– meldinger som haster</span></div>
+        </div>`
+      : `<p class="dempet liten">Med en reservestemme, f.eks. Piper som går lokalt, spilles meldingen selv om Microsoft-stemmen er treg eller nettet er nede.</p>`;
+
+    const chimeValg = (k) => {
+      const v = this._verdi(k) ?? "";
+      const liste = felt[k]?.options || [];
+      return `<select data-change="felt" data-key="${k}">
+        <option value="" ${!v ? "selected" : ""}>Ingen lyd</option>
+        ${liste.map((o) => `<option value="${esc(o)}" ${o === v ? "selected" : ""}>${esc(lydNavn(o))}</option>`).join("")}
+        ${v && !liste.includes(v) ? `<option value="${esc(v)}" selected>${esc(v)}</option>` : ""}</select>`;
+    };
+    const rader = PRIO_REKKE.map((p) => {
+      const ck = `chime_${p}`, tk = `tempo_${p}`;
+      return `<tr>
+        <td><span class="chip ${PRIO[p].klasse}">${PRIO[p].navn}</span></td>
+        <td class="${endret(ck)}">${chimeValg(ck)}</td>
+        <td class="${endret(tk)}"><div class="tall"><input class="smal" type="number" min="50" max="200" step="5" value="${esc(this._verdi(tk) ?? "")}" data-change="felt" data-key="${tk}"><span>%</span></div></td>
+        <td><button class="knapp" data-action="prov" data-prioritet="${p}" data-id="p-${p}" ${this._prover ? "disabled" : ""}><ha-icon icon="mdi:play"></ha-icon>${this._prover === `p-${p}` ? "Spiller …" : "Prøv"}</button></td>
+      </tr>`;
+    }).join("");
+    const prioTabell = `<h3>Per prioritet</h3>
+      <div class="tabell-rull"><table class="stat-tabell lyd-tabell"><thead><tr><th></th><th>Lyd før</th><th>Tempo</th><th></th></tr></thead><tbody>${rader}
+      <tr><td class="dempet liten">Etter alarm</td><td class="${endret("chime_alarm_slutt")}">${chimeValg("chime_alarm_slutt")}</td><td></td><td></td></tr></tbody></table></div>`;
+
+    const mer = ["tts_pitch", "pause_for", "senk_musikk"].filter((k) => felt[k]).map((k) => this._felt(felt[k])).join("");
+    return `<section class="kort"><header><ha-icon icon="mdi:account-voice"></ha-icon><h2>Lyd og stemme</h2></header>
+      ${provPa}
+      ${this._stemmeBlokk("hoved")}
+      ${this._stemmeBlokk("reserve")}
+      ${regler}
+      ${prioTabell}
+      <h3>Mer</h3><div class="skjema">${mer}</div>
+      ${this._lagreKnapper("lyd")}
+      <p class="dempet liten">Prøv bruker det som står i skjemaet, også før du lagrer. Lyd og stemme lagres uten at integrasjonen starter på nytt.</p></section>`;
   }
 
   _felt(f) {
@@ -1335,6 +1762,8 @@ actions:
       case "entities":
         kontroll = this._entitetVelger(f, v);
         break;
+      case "boolean":
+        return `<div class="felt ${endret}"><label class="hake stor-hake"><input type="checkbox" data-change="felt" data-key="${f.key}" ${v ? "checked" : ""}><span>${esc(f.label)}</span></label>${hjelp}</div>`;
       default:
         kontroll = `<input type="text" value="${esc(v ?? "")}" data-change="felt" data-key="${f.key}">`;
     }
@@ -1628,6 +2057,57 @@ code { font-family: var(--code-font-family, ui-monospace, monospace); font-size:
 .info-tabell th { font-weight: 500; color: var(--ts-dempet); }
 li.klikkbar { cursor: pointer; }
 li.klikkbar:hover { background: color-mix(in srgb, var(--primary-color) 6%, transparent); }
+.stat-topp { display: flex; align-items: center; gap: 8px; }
+.stat-brikker { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 12px; }
+.stat-brikke { background: var(--ts-kort); border: 1px solid var(--ts-linje); border-radius: var(--ts-radius); padding: 12px 14px; }
+.stat-brikke.advar { border-color: color-mix(in srgb, var(--ts-warn) 60%, transparent); }
+.stat-tall { font-size: 26px; font-weight: 500; margin: 2px 0; font-variant-numeric: tabular-nums; }
+.stat-svg { width: 100%; height: auto; display: block; overflow: visible; }
+.stat-svg .akse { font-size: 11px; fill: var(--ts-dempet); }
+.stat-svg .rutenett { stroke: var(--ts-linje); stroke-width: 1; vector-effect: non-scaling-stroke; }
+.stat-svg .treff { fill: transparent; }
+.stat-svg .treff:hover { fill: color-mix(in srgb, var(--primary-text-color) 6%, transparent); }
+.stat-forklaring { display: flex; gap: 14px; font-size: 12px; color: var(--ts-dempet); margin: 2px 0 8px; }
+.stat-forklaring i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
+.tabell-rull { overflow-x: auto; }
+.stat-tabell { width: 100%; border-collapse: collapse; font-size: 13px; }
+.stat-tabell th { text-align: left; font-weight: 500; color: var(--ts-dempet); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--ts-linje); white-space: nowrap; }
+.stat-tabell td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--ts-linje); vertical-align: middle; }
+.stat-tabell tr:last-child td { border-bottom: 0; }
+.tall-kol { text-align: right !important; font-variant-numeric: tabular-nums; white-space: nowrap; }
+.stolpe-kol { width: 30%; min-width: 90px; }
+.stolpe { position: relative; height: 10px; border-radius: 4px; background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); }
+.stolpe span { position: absolute; left: 0; top: 0; bottom: 0; border-radius: 4px; }
+.stolpe .p90 { background: color-mix(in srgb, var(--primary-color) 28%, transparent); }
+.stolpe .med { background: var(--primary-color); }
+.advar-tekst { color: var(--ts-warn); --mdc-icon-size: 15px; }
+.chip.advar, .chip.liten-chip.advar { background: color-mix(in srgb, var(--ts-warn) 22%, transparent); }
+.liten-chip { font-size: 11.5px; padding: 1px 8px; }
+.siste-rad .navn { display: flex; flex-direction: column; gap: 4px; }
+.liten-knapp-tekst { font-size: 12px; padding: 3px 10px; margin-left: 6px; }
+.prov-pa { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; margin: 4px 0 10px; --mdc-icon-size: 18px; }
+.prov-pa select { max-width: 260px; }
+.stemme-blokk { border: 1px solid var(--ts-linje); border-radius: 10px; padding: 10px 12px; margin: 8px 0; }
+.stemme-topp { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.stemme-topp h3, .kort h3 { font-size: 14px; font-weight: 500; margin: 12px 0 6px; }
+.stemme-topp h3 { margin: 2px 0; }
+.skjema.tre { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(180px, 1fr)); }
+.reserve-regler { display: flex; flex-direction: column; gap: 6px; margin: 6px 0 4px; padding-left: 2px; }
+.reserve-regler .hake { flex-wrap: wrap; align-items: center; gap: 6px; }
+input.smal { width: 72px; }
+.lyd-tabell td { padding-right: 10px; }
+.lyd-tabell select { min-width: 140px; }
+td.endret select, td.endret input { outline: 2px solid color-mix(in srgb, var(--primary-color) 45%, transparent); outline-offset: 1px; border-radius: 4px; }
+.hake.endret > span:first-child, .hake.endret > input + span { color: var(--primary-color); }
+.kolonner { position: relative; display: flex; align-items: stretch; gap: 2px; height: 150px; padding-top: 16px; border-bottom: 1px solid var(--ts-linje); margin-bottom: 20px; }
+.kolonner.lav { height: 90px; }
+.kolonner .y-maks { position: absolute; top: 0; left: 0; font-size: 11px; color: var(--ts-dempet); }
+.kolonner .kol { flex: 1; display: flex; flex-direction: column; justify-content: flex-end; align-items: center; position: relative; min-width: 0; }
+.kolonner .kol:hover { background: color-mix(in srgb, var(--primary-text-color) 5%, transparent); border-radius: 4px 4px 0 0; }
+.kolonner .stabel { width: min(24px, 80%); height: 100%; display: flex; flex-direction: column; justify-content: flex-end; gap: 2px; }
+.kolonner .stabel span { display: block; width: 100%; min-height: 2px; }
+.kolonner .stabel span:first-child { border-radius: 4px 4px 0 0; }
+.kolonner .kol-etikett { position: absolute; bottom: -18px; font-size: 11px; color: var(--ts-dempet); white-space: nowrap; }
 .forklaring { display: grid; grid-template-columns: max-content 1fr; gap: 4px 12px; font-size: 13px; margin: 4px 0 12px; }
 .forklaring dt { font-weight: 500; } .forklaring dd { margin: 0; color: var(--ts-dempet); }
 .sok-rad { display: flex; gap: 10px; align-items: center; margin: 12px 0 4px; }

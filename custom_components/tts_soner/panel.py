@@ -36,6 +36,11 @@ from .config_flow import (
     _valider_hoyttalere,
 )
 from .const import (
+    CHIME_LYDER,
+    CONF_CHIME_ADVARSEL,
+    CONF_CHIME_ALARM,
+    CONF_CHIME_ALARM_SLUTT,
+    CONF_CHIME_INFO,
     CONF_BABYROM,
     CONF_EKSTRA,
     CONF_FELLES,
@@ -50,6 +55,7 @@ from .const import (
     LOGG_MAKS,
 )
 from .logic import PRIORITETER
+from .statistikk import oppsummer
 from .push import plattform
 
 _LOGGER = logging.getLogger(__name__)
@@ -62,6 +68,9 @@ STATISK_URL = "/tts_soner_static"
 _NOKKEL = f"{DOMAIN}_panel"
 
 ROLLE_NOKLER = (CONF_FELLES, CONF_BABYROM, CONF_GJESTEROM, CONF_EKSTRA)
+CHIME_NOKLER = (CONF_CHIME_INFO, CONF_CHIME_ADVARSEL, CONF_CHIME_ALARM, CONF_CHIME_ALARM_SLUTT)
+# Lydene som faktisk er installert med Chime TTS (fylles ved oppstart).
+CHIME_VALG: list[str] = []
 
 # Seksjonene i Innstillinger-fanen. Høyttalerrollene har egen fane.
 SEKSJONER: list[tuple[str, vol.Schema, list[str] | None]] = [
@@ -78,6 +87,8 @@ async def async_setup_panel(hass: HomeAssistant, versjon: str) -> None:
     if "frontend" not in hass.config.components or hass.http is None:
         _LOGGER.debug("Frontend ikke lastet: siden i menyen registreres ikke")
         return
+    if not CHIME_VALG:
+        CHIME_VALG.extend(await hass.async_add_executor_job(_finn_chime_lyder, hass))
     tilstand = hass.data.setdefault(_NOKKEL, {"statisk": False, "panel": False})
     if not tilstand["statisk"]:
         await hass.http.async_register_static_paths(
@@ -95,6 +106,16 @@ async def async_setup_panel(hass: HomeAssistant, versjon: str) -> None:
             require_admin=False,
         )
         tilstand["panel"] = True
+
+
+def _finn_chime_lyder(hass: HomeAssistant) -> list[str]:
+    """Lydene i Chime TTS sin mappe, ellers lista vi kjenner."""
+    mappe = Path(hass.config.path("custom_components", "chime_tts", "mp3s"))
+    try:
+        lyder = sorted(f.stem for f in mappe.glob("*.mp3"))
+    except OSError:
+        lyder = []
+    return lyder or list(CHIME_LYDER)
 
 
 @callback
@@ -117,6 +138,8 @@ def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_info)
     websocket_api.async_register_command(hass, ws_logg)
     websocket_api.async_register_command(hass, ws_lagre)
+    websocket_api.async_register_command(hass, ws_statistikk)
+    websocket_api.async_register_command(hass, ws_prov)
 
 
 # --- Tekster fra oversettelsesfilen ---------------------------------------------
@@ -173,13 +196,18 @@ def _beskriv(nokkel: str, felt: Any, tekster: dict[str, Any]) -> dict[str, Any]:
         navn = navn or s.get("data", {}).get(nokkel)
         beskrivelse = beskrivelse or s.get("data_description", {}).get(nokkel)
     ut: dict[str, Any] = {"key": nokkel, "label": navn or nokkel, "help": beskrivelse}
-    if isinstance(felt, selector.NumberSelector):
+    if isinstance(felt, selector.BooleanSelector):
+        ut.update(type="boolean")
+    elif isinstance(felt, selector.NumberSelector):
         c = felt.config
         ut.update(type="number", min=c.get("min"), max=c.get("max"),
                   step=c.get("step"), unit=c.get("unit_of_measurement", ""))
     elif isinstance(felt, selector.SelectSelector):
         c = felt.config
         valg = [o if isinstance(o, str) else o["value"] for o in c["options"]]
+        if nokkel in CHIME_NOKLER:
+            valg = CHIME_VALG or valg
+            ut["custom"] = True
         etiketter = (
             tekster.get("selector", {}).get(c.get("translation_key") or "", {})
             .get("options", {})
@@ -451,3 +479,73 @@ def ws_lagre(
 
     hass.config_entries.async_update_entry(entry, options=nye)
     connection.send_result(msg["id"], {"ok": True})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/statistikk",
+        vol.Optional("entry_id"): str,
+        vol.Optional("dager", default=7): vol.All(vol.Coerce(int), vol.Range(1, 366)),
+        vol.Optional("nullstill", default=False): bool,
+    }
+)
+@callback
+def ws_statistikk(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Hvor ofte og hvor raskt det spilles, per høyttaler og stemme."""
+    entry = _entry(hass, msg.get("entry_id"))
+    if entry is None:
+        connection.send_error(msg["id"], "not_found", "TTS-soner er ikke satt opp")
+        return
+    manager = entry.runtime_data
+    if msg["nullstill"]:
+        manager.statistikk.nullstill()
+    avspillinger = manager.statistikk.elementer
+    navn = {
+        e: manager.vennlig_navn(e)
+        for rad in avspillinger for e in (rad.get("hoyttalere") or {})
+    }
+    connection.send_result(
+        msg["id"], oppsummer(avspillinger, manager.logg.elementer, msg["dager"], navn)
+    )
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/prov",
+        vol.Optional("entry_id"): str,
+        vol.Required("entity_id"): str,
+        vol.Optional("prioritet", default="info"): vol.In(PRIORITETER),
+        vol.Optional("melding"): str,
+        vol.Optional("motor"): str,
+        vol.Optional("sprak"): vol.Any(str, None),
+        vol.Optional("stemme"): vol.Any(str, None),
+        vol.Optional("chime"): vol.Any(str, None),
+        vol.Optional("tempo"): vol.Any(vol.All(vol.Coerce(float), vol.Range(10, 500)), None),
+    }
+)
+@websocket_api.async_response
+async def ws_prov(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Spill en prøve med valgt stemme eller lyd på én høyttaler."""
+    entry = _entry(hass, msg.get("entry_id"))
+    if entry is None:
+        connection.send_error(msg["id"], "not_found", "TTS-soner er ikke satt opp")
+        return
+    try:
+        svar = await entry.runtime_data.async_prov(
+            msg["entity_id"],
+            prioritet=msg["prioritet"],
+            melding=msg.get("melding"),
+            motor=msg.get("motor"),
+            sprak=msg.get("sprak"),
+            stemme=msg.get("stemme"),
+            chime=msg.get("chime"),
+            tempo=msg.get("tempo"),
+        )
+    except Exception as err:  # noqa: BLE001 - vis feilen på siden
+        connection.send_error(msg["id"], "feilet", str(err) or type(err).__name__)
+        return
+    connection.send_result(msg["id"], svar)

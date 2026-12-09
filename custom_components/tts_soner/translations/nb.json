@@ -57,20 +57,37 @@
       "lyd": {
         "title": "TTS-soner – lyd og stemme",
         "data": {
-          "tts_platform": "TTS-plattform",
+          "tts_platform": "Stemmemotor",
           "language": "Språk",
           "voice": "Stemme",
+          "tts_reserve": "Reservemotor",
+          "reserve_language": "Språk (reserve)",
+          "reserve_voice": "Stemme (reserve)",
+          "reserve_ved_feil": "Bruk reserven når hovedstemmen feiler",
+          "reserve_sekunder": "Bruk reserven når hovedstemmen bruker mer enn",
+          "reserve_direkte": "Bruk alltid reserven for",
+          "tempo_info": "Tempo info",
+          "tempo_advarsel": "Tempo advarsel",
+          "tempo_alarm": "Tempo alarm",
           "tts_pitch": "Tonehøyde (halvtoner)",
+          "pause_for": "Stillhet før meldingen",
+          "senk_musikk": "Pause musikken og fortsett etterpå",
           "chime_info": "Lyd før info",
           "chime_advarsel": "Lyd før advarsel",
           "chime_alarm": "Lyd før alarm",
           "chime_alarm_slutt": "Lyd etter alarm"
         },
         "data_description": {
-          "tts_platform": "Samme verdi som tts_platform i chime_tts.say.",
-          "language": "Valgfritt, f.eks. nb.",
-          "voice": "Valgfritt, f.eks. nb-NO-PernilleNeural for Edge TTS.",
-          "chime_info": "Navn på en Chime TTS-lyd eller lydsamling, eller sti til egen fil."
+          "tts_platform": "TTS-motoren i Home Assistant, f.eks. tts.edge_tts_service_edge_tts eller tts.piper.",
+          "language": "Tomt = motorens standard.",
+          "voice": "Tomt = motorens standard.",
+          "tts_reserve": "Brukes når hovedmotoren feiler, er treg, eller for prioritetene under. Lokal motor som Piper er raskest og virker uten nett.",
+          "reserve_sekunder": "0 = vent så lenge det tar.",
+          "reserve_direkte": "For meldinger som haster: lokal stemme starter raskere.",
+          "tempo_info": "100 % er normal fart.",
+          "pause_for": "Hjelper hvis starten av meldingen kuttes på noen høyttalere (typisk Cast).",
+          "senk_musikk": "Spiller noe allerede, pauses det mens meldingen leses, og fortsetter etterpå.",
+          "chime_info": "Velg fra listen, eller skriv navnet på en egen lyd eller en sti til en fil."
         }
       },
       "alarm": {
@@ -149,7 +166,7 @@
     },
     "varsle": {
       "name": "Varsle",
-      "description": "Alt i ett: push, høyttalere etter reglene, ekstra-høyttalere og logg. Kan kreve kvittering.",
+      "description": "Alt i ett: push, høyttalere etter reglene og logg. Felt for push og kvittering ligger i egne grupper du kan åpne ved behov.",
       "fields": {
         "message": {
           "name": "Melding",
@@ -165,7 +182,7 @@
         },
         "varsle_tts": {
           "name": "Spill av på høyttalere",
-          "description": "Advarsel spilles alltid. Alarm etter oppsettet."
+          "description": "Info spilles bare når denne er på. Advarsel spilles alltid; alarm etter oppsettet."
         },
         "tts_melding": {
           "name": "Egen tekst for høyttalere",
@@ -201,23 +218,23 @@
         },
         "kvittering": {
           "name": "Må kvitteres",
-          "description": "Gjentas til noen trykker Kvitter."
+          "description": "Gjentas på mobil og høyttalere til noen trykker Kvitter. Brukes mest med alarm, men virker for alle prioriteter."
         },
         "alarm_id": {
           "name": "Alarm-id",
-          "description": "Samme id erstatter en aktiv alarm, og kan kvitteres fra automasjoner."
+          "description": "Bare med kvittering. Samme id erstatter en aktiv alarm."
         },
         "gjenta_hvert": {
           "name": "Gjenta hvert",
-          "description": "Minutter. Tomt = oppsettet."
+          "description": "Bare med kvittering. Tomt = oppsettet."
         },
         "maks_varighet": {
           "name": "Gi opp etter",
-          "description": "Minutter. Tomt = oppsettet."
+          "description": "Bare med kvittering. 0 = aldri gi opp."
         },
         "alarm_hoyttalere": {
           "name": "Alarmhøyttalere",
-          "description": "Overstyr oppsettet for denne alarmen."
+          "description": "Bare for prioritet alarm. Tomt = oppsettet."
         },
         "lagre": {
           "name": "Lagre i loggen",
@@ -226,6 +243,20 @@
         "tag": {
           "name": "Tag",
           "description": "Samme tag erstatter forrige push."
+        }
+      },
+      "sections": {
+        "hoyttalere": {
+          "name": "Høyttalere"
+        },
+        "push_felt": {
+          "name": "Push til mobil (bilde, lenke og knapper)"
+        },
+        "kvittering_felt": {
+          "name": "Kvittering og alarm"
+        },
+        "annet": {
+          "name": "Annet"
         }
       }
     },

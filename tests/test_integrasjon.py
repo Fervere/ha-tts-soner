@@ -800,3 +800,136 @@ async def test_alarmhoyttalere_endres_uten_omlasting(hass, freezer, chime_kall, 
     assert entry.runtime_data is manager
     assert manager.alarm_liste == ["media_player.soverom"]
     assert entry.options["alarm_liste"] == ["media_player.soverom"]
+
+
+# --- Reservestemme og statistikk -------------------------------------------------
+
+
+def _falsk_tale(monkeypatch, hass, oppforsel: dict[str, object]):
+    """Bytt ut forhåndsgenereringen: «treg» = tidsavbrudd, «feil» = feil, ellers sekunder."""
+    kall: list[str] = []
+
+    async def _lag(self, stemme, melding, grense):
+        kall.append(stemme.motor)
+        hva = oppforsel.get(stemme.motor, 0.3)
+        if hva == "treg":
+            raise TimeoutError
+        if hva == "feil":
+            raise HomeAssistantError("Edge svarer ikke")
+        return hva
+
+    monkeypatch.setattr(
+        "custom_components.tts_soner.manager.TtsSonerManager._lag_tale", _lag
+    )
+    return kall
+
+
+async def test_reserve_naar_hovedstemmen_er_treg(hass, freezer, chime_kall, monkeypatch):
+    tale = _falsk_tale(monkeypatch, hass, {"edge_tts_service_edge_tts": "treg"})
+    entry = await _sett_opp(hass, freezer, "10:00:00", tts_reserve="tts.piper",
+                            reserve_voice="no_NO-talesyntese-medium", reserve_sekunder=5)
+    svar = await _si(hass, "Hei")
+    assert svar["reserve"] == "treg"
+    assert tale == ["edge_tts_service_edge_tts", "tts.piper"]
+    data = chime_kall[-1].data
+    assert data["tts_platform"] == "tts.piper"
+    assert data["voice"] == "no_NO-talesyntese-medium"
+
+    # Ingen høyttaler startet (falsk Chime), så målingen lagres etter ventetiden.
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    rad = entry.runtime_data.statistikk.elementer[0]
+    assert rad["reserve"] == "treg"
+    assert rad["motor"] == "tts.piper"
+    assert rad["hovedmotor"] == "edge_tts_service_edge_tts"
+    assert set(rad["hoyttalere"].values()) == {None}
+
+
+async def test_reserve_ved_feil_kan_slaas_av(hass, freezer, chime_kall, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {"edge_tts_service_edge_tts": "feil"})
+    await _sett_opp(hass, freezer, "10:00:00", tts_reserve="tts.piper",
+                    reserve_ved_feil=False)
+    svar = await _si(hass, "Hei")
+    assert "reserve" not in svar
+    assert chime_kall[-1].data["tts_platform"] == "edge_tts_service_edge_tts"
+
+
+async def test_reserve_brukes_alltid_for_alarm(hass, freezer, chime_kall, monkeypatch):
+    tale = _falsk_tale(monkeypatch, hass, {})
+    await _sett_opp(hass, freezer, "10:00:00", tts_reserve="tts.piper",
+                    reserve_direkte=["alarm"])
+    svar = await _si(hass, "Brann", prioritet="alarm")
+    assert svar["reserve"] == "haster"
+    assert tale == ["tts.piper"]
+    assert chime_kall[-1].data["tts_platform"] == "tts.piper"
+    await _si(hass, "Hei")
+    assert chime_kall[-1].data["tts_platform"] == "edge_tts_service_edge_tts"
+
+
+async def test_statistikk_maaler_tid_til_lyd(hass, freezer, hass_ws_client, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {"edge_tts_service_edge_tts": 0.8})
+    spilt: list[ServiceCall] = []
+
+    async def _say(call: ServiceCall) -> None:
+        spilt.append(call)
+        for e in call.data["entity_id"]:
+            hass.states.async_set(e, "playing")
+        await hass.async_block_till_done()
+        for e in call.data["entity_id"]:
+            hass.states.async_set(e, "idle")
+
+    hass.services.async_register("chime_tts", "say", _say)
+    entry = await _sett_opp(hass, None, None, ekstra=[])
+    await _si(hass, "Hei")
+    await hass.async_block_till_done()
+    rad = entry.runtime_data.statistikk.elementer[0]
+    assert rad["generering_s"] == 0.8
+    assert rad["totalt_s"] is not None
+    assert all(v is not None for v in rad["hoyttalere"].values())
+
+    klient = await hass_ws_client(hass)
+    await klient.send_json_auto_id({"type": "tts_soner/statistikk", "dager": 7})
+    svar = await klient.receive_json()
+    assert svar["success"]
+    stat = svar["result"]
+    assert stat["antall"] == 1
+    assert stat["per_prioritet"]["info"] == 1
+    assert stat["per_dag"][-1]["info"] == 1
+    assert {h["entity_id"] for h in stat["hoyttalere"]} == set(rad["hoyttalere"])
+    assert stat["motorer"][0]["motor"] == "edge_tts_service_edge_tts"
+    assert stat["motorer"][0]["median"] == 0.8
+
+
+async def test_lyd_endres_uten_omlasting(hass, freezer, chime_kall, hass_ws_client, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {})
+    entry = await _sett_opp(hass, None, None)
+    manager = entry.runtime_data
+    klient = await hass_ws_client(hass)
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {
+        "tempo_info": 120, "pause_for": 500, "senk_musikk": False, "chime_info": "tada"}})
+    assert (await klient.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert entry.runtime_data is manager
+    await _si(hass, "Hei")
+    data = chime_kall[-1].data
+    assert data["tts_speed"] == 120
+    assert data["initial_delay"] == 500
+    assert data["announce"] is False
+    assert data["chime_path"] == "tada"
+
+
+async def test_prov_stemme(hass, chime_kall, hass_ws_client, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {})
+    monkeypatch.setattr("custom_components.tts_soner.manager.PROVE_VENT", 0.05)
+    await _sett_opp(hass, None, None)
+    klient = await hass_ws_client(hass)
+    await klient.send_json_auto_id({"type": "tts_soner/prov", "entity_id": "media_player.stue",
+                                    "motor": "tts.piper", "stemme": "no_NO-nvcc-medium"})
+    svar = await klient.receive_json()
+    assert svar["success"], svar
+    data = chime_kall[-1].data
+    assert data["entity_id"] in ("media_player.stue", ["media_player.stue"])
+    assert data["tts_platform"] == "tts.piper"
+    assert data["voice"] == "no_NO-nvcc-medium"
