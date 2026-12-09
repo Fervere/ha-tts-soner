@@ -940,3 +940,39 @@ async def test_prov_stemme(hass, chime_kall, hass_ws_client, monkeypatch):
     assert data["entity_id"] in ("media_player.stue", ["media_player.stue"])
     assert data["tts_platform"] == "tts.piper"
     assert data["voice"] == "no_NO-nvcc-medium"
+
+
+async def test_hovedstemmen_brukes_naar_piper_feiler_for_alarm(hass, freezer, chime_kall, monkeypatch):
+    tale = _falsk_tale(monkeypatch, hass, {"tts.piper": "feil"})
+    entry = await _sett_opp(hass, freezer, "10:00:00", tts_reserve="tts.piper",
+                            reserve_direkte=["alarm"])
+    svar = await _si(hass, "Brann", prioritet="alarm")
+    assert "reserve" not in svar
+    assert tale == ["tts.piper", "edge_tts_service_edge_tts"]
+    assert chime_kall[-1].data["tts_platform"] == "edge_tts_service_edge_tts"
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(seconds=11))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    rad = entry.runtime_data.statistikk.elementer[0]
+    assert rad["reserve_feil"] == "Edge svarer ikke"
+    assert rad["motor"] == "edge_tts_service_edge_tts"
+
+
+async def test_vent_paa_treg_hovedstemme_naar_reserven_feiler(hass, freezer, chime_kall, monkeypatch):
+    kall: list[tuple[str, object]] = []
+
+    async def _lag(self, stemme, melding, grense):
+        kall.append((stemme.motor, grense))
+        if stemme.motor == "tts.piper":
+            raise HomeAssistantError("Piper er nede")
+        if grense:
+            raise TimeoutError
+        return 12.0
+
+    monkeypatch.setattr("custom_components.tts_soner.manager.TtsSonerManager._lag_tale", _lag)
+    await _sett_opp(hass, freezer, "10:00:00", tts_reserve="tts.piper", reserve_sekunder=5)
+    await _si(hass, "Hei")
+    assert kall == [("edge_tts_service_edge_tts", 5.0), ("tts.piper", None),
+                    ("edge_tts_service_edge_tts", None)]
+    assert chime_kall[-1].data["tts_platform"] == "edge_tts_service_edge_tts"

@@ -1084,54 +1084,72 @@ class TtsSonerManager:
         )
         return time.monotonic() - start
 
+    async def _forsok(self, stemme: Stemme, melding: str, grense: float | None) -> tuple[float | None, str | None]:
+        """Prøv å lage talen. Gir (sekunder, None) eller (sekunder brukt, feiltekst)."""
+        start = time.monotonic()
+        try:
+            return await self._lag_tale(stemme, melding, grense), None
+        except TimeoutError:
+            return time.monotonic() - start, f"brukte mer enn {grense or MAKS_GENERERING:g} s"
+        except Exception as err:  # noqa: BLE001 - alle feil fra TTS-motoren
+            return time.monotonic() - start, str(err) or type(err).__name__
+
     async def _velg_stemme(self, jobb: _Jobb) -> dict[str, Any]:
         """Bestem hvilken stemme som leser meldingen, og mål hvor lang tid talen tar.
 
-        Reserven brukes for valgte prioriteter («haster»), når hovedstemmen feiler,
-        eller når den bruker lengre tid enn grensen."""
+        Reserven brukes for prioritetene som er satt til den, når hovedstemmen feiler,
+        eller når den bruker lengre tid enn grensen. Virker ikke reserven heller,
+        går vi tilbake til hovedstemmen, så det blir lyd hvis en av dem virker."""
         hoved = self.hovedstemme()
         reserve = self.reservestemme()
         o = self.oppsett
-        ut: dict[str, Any] = {"stemme": hoved, "hovedmotor": hoved.motor, "reserve": None,
-                              "generering_s": None, "hoved_feil": None, "hoved_s": None}
+        melding = jobb.melding
+        ut: dict[str, Any] = {
+            "stemme": hoved, "hovedmotor": hoved.motor,
+            "reservemotor": reserve.motor if reserve else None, "reserve": None,
+            "generering_s": None, "hoved_feil": None, "hoved_s": None, "reserve_feil": None,
+        }
+
         if reserve and jobb.prioritet in (o.get(CONF_RESERVE_DIREKTE) or []):
-            ut.update(stemme=reserve, reserve="haster")
-            try:
-                ut["generering_s"] = await self._lag_tale(reserve, jobb.melding, None)
-            except Exception as err:  # noqa: BLE001 - Chime TTS prøver selv
-                _LOGGER.warning("Reservestemmen %s feilet: %s", reserve.motor, err)
+            sek, feil = await self._forsok(reserve, melding, None)
+            if feil is None:
+                ut.update(stemme=reserve, reserve="haster", generering_s=sek)
+                return ut
+            _LOGGER.warning(
+                "%s feilet (%s), bruker %s i stedet", reserve.motor, feil, hoved.motor
+            )
+            ut["reserve_feil"] = feil
+            sek, feil = await self._forsok(hoved, melding, None)
+            ut.update(generering_s=sek if feil is None else None, hoved_feil=feil)
             return ut
 
         grense = None
         if reserve:
-            sek = _minutter(o.get(CONF_RESERVE_SEKUNDER), STANDARD_RESERVE_SEKUNDER)
-            grense = sek or None
-        start = time.monotonic()
-        try:
-            ut["generering_s"] = await self._lag_tale(hoved, jobb.melding, grense)
+            grense = _minutter(o.get(CONF_RESERVE_SEKUNDER), STANDARD_RESERVE_SEKUNDER) or None
+        sek, feil = await self._forsok(hoved, melding, grense)
+        if feil is None:
+            ut["generering_s"] = sek
             return ut
-        except TimeoutError:
-            ut.update(hoved_feil=f"brukte mer enn {grense or MAKS_GENERERING:g} s",
-                      hoved_s=time.monotonic() - start)
-            if not reserve:
-                return ut
-            ut["reserve"] = "treg"
-        except Exception as err:  # noqa: BLE001
-            ut.update(hoved_feil=str(err) or type(err).__name__,
-                      hoved_s=time.monotonic() - start)
-            if not reserve or not o.get(CONF_RESERVE_VED_FEIL, True):
-                _LOGGER.warning("Stemmen %s feilet: %s", hoved.motor, err)
-                return ut
-            ut["reserve"] = "feil"
+        treg = feil.startswith("brukte mer enn")
+        ut.update(hoved_feil=feil, hoved_s=sek)
+        if not reserve or (not treg and not o.get(CONF_RESERVE_VED_FEIL, True)):
+            _LOGGER.warning("Stemmen %s: %s", hoved.motor, feil)
+            return ut
 
-        _LOGGER.warning(
-            "Bruker reservestemmen %s fordi %s %s", reserve.motor, hoved.motor, ut["hoved_feil"]
-        )
-        ut["stemme"] = reserve
-        try:
-            ut["generering_s"] = await self._lag_tale(reserve, jobb.melding, None)
-        except Exception as err:  # noqa: BLE001
-            _LOGGER.warning("Reservestemmen %s feilet også: %s", reserve.motor, err)
+        _LOGGER.warning("Bruker reservestemmen %s fordi %s %s", reserve.motor, hoved.motor, feil)
+        sek_r, feil_r = await self._forsok(reserve, melding, None)
+        if feil_r is None:
+            ut.update(stemme=reserve, reserve="treg" if treg else "feil", generering_s=sek_r)
+            return ut
+
+        # Reserven virker heller ikke.
+        _LOGGER.warning("Reservestemmen %s feilet også: %s", reserve.motor, feil_r)
+        ut["reserve_feil"] = feil_r
+        if treg:
+            # Hovedstemmen var bare treg: vent på den i stedet.
+            sek_h, feil_h = await self._forsok(hoved, melding, None)
+            if feil_h is None:
+                ut["generering_s"] = (sek or 0) + sek_h
         return ut
 
     def chime_data(
@@ -1268,7 +1286,9 @@ class TtsSonerManager:
             "prioritet": jobb.prioritet,
             "motor": stemme.motor,
             "hovedmotor": valg["hovedmotor"],
+            "reservemotor": valg["reservemotor"],
             "reserve": valg["reserve"],
+            "reserve_feil": valg["reserve_feil"],
             "hoved_feil": valg["hoved_feil"],
             "hoved_s": _rund(valg["hoved_s"]),
             "ko_s": _rund(ko_s),

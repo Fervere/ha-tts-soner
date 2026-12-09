@@ -161,8 +161,13 @@ def oppsummer(
             m["tider"].append(float(e["generering_s"]))
     for _t, e in spill:
         # Feil og treghet hos hovedmotoren telles på den, selv om reserven spilte.
-        if (hoved := e.get("hovedmotor")) and e.get("reserve") in ("feil", "treg"):
+        if (hoved := e.get("hovedmotor")) and (
+            e.get("reserve") in ("feil", "treg") or (e.get("hoved_feil") and e.get("motor") == hoved)
+        ):
             m = motorer.setdefault(hoved, {"tider": [], "antall": 0, "feil": 0})
+            m["feil"] += 1
+        if e.get("reserve_feil") and (reservemotor := e.get("reservemotor")):
+            m = motorer.setdefault(reservemotor, {"tider": [], "antall": 0, "feil": 0})
             m["feil"] += 1
     motor_liste = sorted(
         (
@@ -172,10 +177,12 @@ def oppsummer(
         key=lambda m: -m["antall"],
     )
 
-    reserve = {"feil": 0, "treg": 0, "haster": 0}
+    reserve = {"feil": 0, "treg": 0, "haster": 0, "reserve_feilet": 0}
     for _t, e in spill:
         if e.get("reserve") in reserve:
             reserve[e["reserve"]] += 1
+        if e.get("reserve_feil"):
+            reserve["reserve_feilet"] += 1
 
     totalt = [float(e["totalt_s"]) for _t, e in spill if e.get("totalt_s") is not None]
     generering = [float(e["generering_s"]) for _t, e in spill if e.get("generering_s") is not None]

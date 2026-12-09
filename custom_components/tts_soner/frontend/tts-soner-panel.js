@@ -1134,7 +1134,7 @@ class TtsSonerPanel extends HTMLElement {
       ${brikke("Tid til lyd", sek(s.totalt.median), `typisk · 9 av 10: ${sek(s.totalt.p90)}`)}
       ${brikke("Lage talen", sek(s.generering.median), `typisk · lengste ${sek(s.generering.maks)}`)}
       ${brikke("Startet ikke", problemer, problemer ? `${s.ikke_startet} uten lyd · ${s.feilet} feilet` : "alle spilte", problemer ? "advar" : "")}
-      ${brikke("Reservestemme", reserveSum, reserveSum ? `${s.reserve.feil} feil · ${s.reserve.treg} treg · ${s.reserve.haster} haster` : "ikke brukt")}
+      ${brikke("Reservestemme", reserveSum, reserveSum || s.reserve.reserve_feilet ? `${s.reserve.haster} valgt · ${s.reserve.feil} feil · ${s.reserve.treg} treg${s.reserve.reserve_feilet ? ` · ${s.reserve.reserve_feilet} feilet selv` : ""}` : "ikke brukt", s.reserve.reserve_feilet ? "advar" : "")}
     </div>`;
 
     if (!s.antall && !s.varsler) {
@@ -1210,7 +1210,7 @@ class TtsSonerPanel extends HTMLElement {
       <tbody>${mRader || `<tr><td colspan="6" class="dempet">Ingen målinger ennå.</td></tr>`}</tbody></table></div></section>`;
 
     // Siste avspillinger.
-    const RESERVE = { feil: "reserve: feil", treg: "reserve: treg", haster: "reserve: haster" };
+    const RESERVE = { feil: "reserve fordi hovedstemmen feilet", treg: "reserve fordi hovedstemmen var treg", haster: "valgt for prioriteten" };
     const alleSiste = s.siste;
     const siste = (st.alle ? alleSiste : alleSiste.slice(0, 8))
       .map((r) => {
@@ -1221,7 +1221,7 @@ class TtsSonerPanel extends HTMLElement {
           .join("");
         return `<li class="siste-rad"><div class="navn">
           <div><span class="chip ${p.klasse}">${p.navn}</span> <b>${esc(r.melding || "")}</b></div>
-          <div class="dempet liten">${tid} · ${esc(motorNavn(r.motor))}${r.reserve ? ` · ${RESERVE[r.reserve]}` : ""} · kø ${sek(r.ko_s)} · tale ${sek(r.generering_s)} · til lyd ${sek(r.totalt_s)}${r.chime_feil ? ` · feil: ${esc(r.chime_feil)}` : ""}</div>
+          <div class="dempet liten">${tid} · ${esc(motorNavn(r.motor))}${r.reserve ? ` · ${RESERVE[r.reserve]}` : ""}${r.reserve_feil ? ` · reservestemmen feilet: ${esc(r.reserve_feil)}` : ""}${r.hoved_feil && !r.reserve ? ` · ${esc(r.hoved_feil)}` : ""} · kø ${sek(r.ko_s)} · tale ${sek(r.generering_s)} · til lyd ${sek(r.totalt_s)}${r.chime_feil ? ` · feil: ${esc(r.chime_feil)}` : ""}</div>
           <div class="chips">${hoyt}</div></div></li>`;
       })
       .join("");
