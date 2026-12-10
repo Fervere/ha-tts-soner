@@ -51,6 +51,7 @@ Integrasjonen ser selv om mottakeren bruker Android eller iPhone, og sender de f
 | Undertittel | `subject` | `subtitle` |
 | Knapper | høyst 3 | opptil 10, med ikoner |
 | Alarm | kanal `alarm_stream`, `ttl: 0`, vedvarende til kvittert | `critical` med lyd selv på lydløs |
+| Levering | alle prioriteter sendes med `priority: high`, så de kommer med en gang også når telefonen er i strømsparing | – |
 
 Knapper som låser, åpner porter eller slår av alarm krever at telefonen er låst opp. Knappene virker i 7 dager, og hvem som trykket hva, lagres i loggen.
 

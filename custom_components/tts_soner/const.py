@@ -150,7 +150,7 @@ PUSH = {
     "info": {
         "tittel": "📢 Husvarsel",
         "ttl": 3600,
-        "priority": "normal",
+        "priority": "high",  # Leveres med en gang, også når telefonen er i strømsparing.
         "importance": "default",
         "notification_icon": "mdi:bell",
         "channel": "Husvarsel",
