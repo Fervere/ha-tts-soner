@@ -44,6 +44,8 @@ from .const import (
     CONF_BABYROM,
     CONF_EKSTRA,
     CONF_FELLES,
+    CONF_GRUPPE_MEDLEMMER,
+    CONF_GRUPPER,
     CONF_GJESTEROM,
     CONF_MOTTAKERE,
     CONF_SOVN_MODUS,
@@ -75,6 +77,7 @@ CHIME_VALG: list[str] = []
 # Seksjonene i Innstillinger-fanen. Høyttalerrollene har egen fane.
 SEKSJONER: list[tuple[str, vol.Schema, list[str] | None]] = [
     ("sovn", HOYTTALER_SKJEMA, [CONF_SOVN_SENSORER, CONF_SOVN_MODUS]),
+    ("gruppe", HOYTTALER_SKJEMA, [f for p in zip(CONF_GRUPPER, CONF_GRUPPE_MEDLEMMER, strict=True) for f in p]),
     ("automatikk", AUTOMATIKK_SKJEMA, None),
     ("alarm", ALARM_SKJEMA, None),
     ("lyd", LYD_SKJEMA, None),

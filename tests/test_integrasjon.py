@@ -574,7 +574,7 @@ async def test_side_info_logg_og_lagre(hass, freezer, chime_kall, push_kall, has
     info = (await klient.receive_json())["result"]["entry"]
     assert info["entities"]["baby_sover"] == "switch.tts_soner_baby_sover"
     assert info["values"]["felles"] == OPPSETT["felles"]
-    assert {s["name"] for s in info["sections"]} == {"sovn", "automatikk", "alarm", "lyd", "logg"}
+    assert {s["name"] for s in info["sections"]} == {"sovn", "gruppe", "automatikk", "alarm", "lyd", "logg"}
     alarm = next(s for s in info["sections"] if s["name"] == "alarm")
     modus = next(f for f in alarm["fields"] if f["key"] == "alarm_modus")
     assert modus["type"] == "select" and modus["labels"]["regler"].startswith("Etter")
@@ -976,3 +976,82 @@ async def test_vent_paa_treg_hovedstemme_naar_reserven_feiler(hass, freezer, chi
     assert kall == [("edge_tts_service_edge_tts", 5.0), ("tts.piper", None),
                     ("edge_tts_service_edge_tts", None)]
     assert chime_kall[-1].data["tts_platform"] == "edge_tts_service_edge_tts"
+
+
+async def test_grupper_spiller_i_takt_med_volum_per_hoyttaler(hass, freezer, chime_kall):
+    felles = "media_player.g_felles"
+    alle = "media_player.g_alle"
+    hass.states.async_set(
+        felles, "idle", {"group_members": ["media_player.kjokken", "media_player.stue"]}
+    )
+    # Det gruppen selv oppgir, stemmer ikke alltid: de valgte medlemmene gjelder
+    hass.states.async_set(alle, "idle", {"group_members": ["media_player.kjokken"]})
+    volum: list[tuple[str, float]] = []
+
+    async def _volum(call: ServiceCall) -> None:
+        ider = call.data["entity_id"]
+        for e in [ider] if isinstance(ider, str) else ider:
+            volum.append((e, call.data["volume_level"]))
+
+    hass.services.async_register("media_player", "volume_set", _volum)
+    await _sett_opp(hass, freezer, "10:00:00", gruppe_1=felles, gruppe_1_medlemmer=["media_player.kjokken", "media_player.stue"], gruppe_2=alle, gruppe_2_medlemmer=["media_player.kjokken", "media_player.stue", "media_player.gjesterom", "media_player.soverom"])
+    hass.states.async_set("media_player.kjokken", "idle", {"volume_level": 0.6})
+    aktive = hass.states.get("sensor.tts_soner_aktive_hoyttalere").attributes
+    assert aktive["grupper"] == [alle]
+    assert aktive["via_gruppe"]["media_player.soverom"] == alle
+
+    svar = await _si(hass)
+    assert svar["grupper"] == [alle]
+    kall = {tuple(_maal(k)): k.data for k in chime_kall}
+    assert set(kall) == {(alle,), (VERKSTED,)}
+    assert "volume_level" not in kall[(alle,)]  # volumet er satt på hver høyttaler
+    assert kall[(alle,)]["message"] == "Hei"
+    # Volum etter rollen før, og tilbake etterpå (bare kjøkken hadde volum å huske)
+    assert sorted(volum[:4]) == [
+        ("media_player.gjesterom", 0.4), ("media_player.kjokken", 0.4),
+        ("media_player.soverom", 0.3), ("media_player.stue", 0.4),
+    ]
+    assert volum[4:] == [("media_player.kjokken", 0.6)]
+
+    # Baby sover: soverom er ute, felles-gruppen brukes, gjesterom for seg
+    chime_kall.clear()
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.tts_soner_baby_sover"}, blocking=True
+    )
+    svar = await _si(hass)
+    assert svar["grupper"] == [felles]
+    assert {tuple(_maal(k)) for k in chime_kall} == {
+        (felles,), tuple(sorted(["media_player.gjesterom", VERKSTED]))
+    }
+
+    # Stue slått av: ingen gruppe uten stua, hver for seg som før
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.tts_soner_baby_sover"}, blocking=True
+    )
+    await hass.services.async_call(
+        "switch", "turn_off", {"entity_id": "switch.tts_soner_hoyttaler_stue"},
+        blocking=True,
+    )
+    chime_kall.clear()
+    svar = await _si(hass)
+    assert "grupper" not in svar
+    assert len(chime_kall) == 1 and "media_player.stue" not in _maal(chime_kall[0])
+
+    # Stue dratt ut (utilgjengelig): gruppen med alle brukes som vanlig
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.tts_soner_hoyttaler_stue"},
+        blocking=True,
+    )
+    hass.states.async_set("media_player.stue", "unavailable")
+    await hass.async_block_till_done()
+    chime_kall.clear()
+    svar = await _si(hass)
+    assert svar["grupper"] == [alle]
+
+
+async def test_gruppe_uten_medlemmer_brukes_ikke(hass, freezer, chime_kall):
+    gruppe = "media_player.cast_gruppe"
+    hass.states.async_set(gruppe, "idle", {})
+    await _sett_opp(hass, freezer, "10:00:00", gruppe_1=gruppe)
+    await _si(hass)
+    assert len(chime_kall) == 1 and gruppe not in _maal(chime_kall[0])

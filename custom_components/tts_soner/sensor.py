@@ -108,8 +108,11 @@ class AktiveHoyttalere(_PlanSensor):
 
     @property
     def extra_state_attributes(self) -> dict[str, Any]:
+        deling = self.manager.gruppe_deling(self._plan)
         return {
             "aktive": self._plan.maal,
+            "grupper": [g for g, _ms in deling[0]] if deling else [],
+            "via_gruppe": {m: g for g, ms in deling[0] for m in ms} if deling else {},
             "aktive_navn": [self.manager.vennlig_navn(e) for e in self._plan.maal],
             "volum": {e: round(v) for e, v in self._plan.volumer.items()},
             "modus": self._plan.modus,

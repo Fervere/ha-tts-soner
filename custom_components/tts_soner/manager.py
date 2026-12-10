@@ -43,6 +43,8 @@ from .const import (
     CONF_CHIME_INFO,
     CONF_EKSTRA,
     CONF_FELLES,
+    CONF_GRUPPE_MEDLEMMER,
+    CONF_GRUPPER,
     CONF_GJESTER_ENTITET,
     CONF_GJESTEROM,
     CONF_KVITTER_GJENTA,
@@ -104,6 +106,7 @@ from .logic import (
     PRIORITETER,
     Hoyttalere,
     Plan,
+    del_med_grupper,
     Tilstand,
     i_tidsrom,
     lag_plan,
@@ -111,6 +114,8 @@ from .logic import (
 from .push import fjern_push, lag_actions, lag_push, normaliser_knapper, plattform
 
 _LOGGER = logging.getLogger(__name__)
+# Sekunder vi venter på at gruppen blir ferdig før volumet settes tilbake
+GRUPPE_VENT = 30
 
 # Hvor lenge knapper i push virker etter at varselet ble sendt.
 KNAPP_LEVETID = timedelta(days=7)
@@ -511,6 +516,7 @@ class TtsSonerManager:
         CONF_RESERVE_VED_FEIL, CONF_RESERVE_SEKUNDER, CONF_RESERVE_DIREKTE,
         *TEMPO_NOKLER.values(), CONF_PAUSE_FOR, CONF_SENK_MUSIKK,
         CONF_CHIME_INFO, CONF_CHIME_ADVARSEL, CONF_CHIME_ALARM, CONF_CHIME_ALARM_SLUTT,
+        *CONF_GRUPPER, *CONF_GRUPPE_MEDLEMMER,
     }
 
     @callback
@@ -1152,6 +1158,106 @@ class TtsSonerManager:
                 ut["generering_s"] = (sek or 0) + sek_h
         return ut
 
+    def gruppe_deling(
+        self, plan: Plan
+    ) -> tuple[list[tuple[str, list[str]]], list[str]] | None:
+        """([(gruppe, medlemmer som spiller)], resten) når grupper kan brukes."""
+        grupper: dict[str, list[str]] = {}
+        for nokkel, med_nokkel in zip(CONF_GRUPPER, CONF_GRUPPE_MEDLEMMER, strict=True):
+            gruppe = self.oppsett.get(nokkel)
+            if not gruppe:
+                continue
+            tilstand = self.hass.states.get(gruppe)
+            if tilstand is None or tilstand.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
+                continue
+            grupper[gruppe] = list(self.oppsett.get(med_nokkel) or [])
+        if not grupper:
+            return None
+        valgt, rest = del_med_grupper(plan, grupper)
+        return (valgt, rest) if valgt else None
+
+    async def _si(
+        self,
+        data: dict[str, Any],
+        plan: Plan,
+        deling: tuple[list[tuple[str, list[str]]], list[str]] | None,
+    ) -> None:
+        """chime_tts.say på planen. Med grupper: gruppene og resten samtidig.
+
+        Volumet settes på hvert medlem før avspillingen og tilbake etterpå:
+        gruppevolum på Google-grupper endrer bare medlemmene i forhold til
+        hverandre, så rollevolum og nattvolum hadde ikke blitt riktig.
+        """
+        if deling is None:
+            await self.hass.services.async_call(
+                CHIME_TTS, "say", data, target={"entity_id": plan.maal}, blocking=True
+            )
+            return
+        valgt, rest = deling
+        spiller = [m for _g, ms in valgt for m in ms]
+        for_volum = {
+            m: v
+            for m in spiller
+            if (t := self.hass.states.get(m)) is not None
+            and isinstance(v := t.attributes.get("volume_level"), (int, float))
+        }
+        await self._sett_volum({m: round(plan.volumer[m] / 100, 2) for m in spiller})
+        uten_volum = {k: v for k, v in data.items() if k != "volume_level"}
+        kall = [
+            self.hass.services.async_call(
+                CHIME_TTS, "say", uten_volum, target={"entity_id": [g]}, blocking=True
+            )
+            for g, _ms in valgt
+        ]
+        if rest:
+            rest_plan = Plan(rest, {e: plan.volumer[e] for e in rest}, plan.modus, [])
+            kall.append(
+                self.hass.services.async_call(
+                    CHIME_TTS,
+                    "say",
+                    {**data, "volume_level": rest_plan.volum_niva()},
+                    target={"entity_id": rest},
+                    blocking=True,
+                )
+            )
+        try:
+            resultater = await asyncio.gather(*kall, return_exceptions=True)
+            await asyncio.gather(*(self._vent_til_ferdig(g) for g, _ms in valgt))
+        finally:
+            await self._sett_volum(for_volum)
+        for resultat in resultater:
+            if isinstance(resultat, BaseException):
+                raise resultat
+
+    async def _sett_volum(self, volumer: dict[str, float]) -> list[str]:
+        """Sett volum. Svarer med høyttalerne der det feilet."""
+
+        async def _en(entity_id: str, niva: float) -> str | None:
+            try:
+                await self.hass.services.async_call(
+                    "media_player",
+                    "volume_set",
+                    {"volume_level": niva},
+                    target={"entity_id": entity_id},
+                    blocking=True,
+                )
+            except Exception as err:  # noqa: BLE001 - én høyttaler skal ikke stoppe resten
+                _LOGGER.debug("Fikk ikke satt volum på %s: %s", entity_id, err)
+                return entity_id
+            return None
+
+        feil = await asyncio.gather(*(_en(e, n) for e, n in volumer.items()))
+        return [e for e in feil if e]
+
+    async def _vent_til_ferdig(self, entity_id: str) -> None:
+        """Vent til gruppen er ferdig før volumet settes tilbake (høyst GRUPPE_VENT)."""
+        slutt = time.monotonic() + GRUPPE_VENT
+        while time.monotonic() < slutt:
+            tilstand = self.hass.states.get(entity_id)
+            if tilstand is None or tilstand.state != "playing":
+                return
+            await asyncio.sleep(0.5)
+
     def chime_data(
         self, melding: str, prioritet: str, plan: Plan, stemme: Stemme | None = None
     ) -> dict[str, Any]:
@@ -1296,15 +1402,19 @@ class TtsSonerManager:
             "chime_feil": None,
         }
 
-        _LOGGER.debug("Spiller '%s' på %s (%s, %s)", jobb.melding, plan.maal, plan.modus, stemme.motor)
-        maling = self._start_maling(list(plan.maal))
+        deling = self.gruppe_deling(plan)
+        grupper = [g for g, _ms in deling[0]] if deling else []
+        if grupper:
+            svar["grupper"] = grupper
+            rad["grupper"] = grupper
+        _LOGGER.debug(
+            "Spiller '%s' på %s (%s, %s, grupper %s)", jobb.melding, plan.maal,
+            plan.modus, stemme.motor, grupper,
+        )
+        maling = self._start_maling([*grupper, *deling[1]] if deling else list(plan.maal))
         try:
-            await self.hass.services.async_call(
-                CHIME_TTS,
-                "say",
-                self.chime_data(jobb.melding, jobb.prioritet, plan, stemme),
-                target={"entity_id": plan.maal},
-                blocking=True,
+            await self._si(
+                self.chime_data(jobb.melding, jobb.prioritet, plan, stemme), plan, deling
             )
         except Exception as err:
             rad["chime_feil"] = str(err) or type(err).__name__

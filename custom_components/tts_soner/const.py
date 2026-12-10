@@ -7,6 +7,11 @@ NAVN = "TTS-soner"
 
 # Oppsett: høyttalere
 CONF_FELLES = "felles"
+# Høyttalergrupper (f.eks. Google Home-grupper) som brukes når alle i en gruppe skal spille.
+# Medlemmene velges selv: det gruppen oppgir (group_members), stemmer ikke alltid.
+GRUPPE_PLASSER = (1, 2, 3, 4, 5, 6)
+CONF_GRUPPER = tuple(f"gruppe_{n}" for n in GRUPPE_PLASSER)
+CONF_GRUPPE_MEDLEMMER = tuple(f"gruppe_{n}_medlemmer" for n in GRUPPE_PLASSER)
 CONF_BABYROM = "babyrom"
 CONF_GJESTEROM = "gjesterom"
 CONF_EKSTRA = "ekstra"

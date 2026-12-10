@@ -115,6 +115,33 @@ Talen lages før den sendes til Chime TTS, så det er dette som måles og som av
 - Utenfor dagtid er volumet høyst *Volum natt (maks)*. Når babyen sover, er det høyst *Volum når baby sover (maks)*.
 - **Alarm** kan spilles alltid eller bare med `varsle_tts`, på alle høyttalere, etter reglene (med alarmvolum), på valgte høyttalere eller ingen. Det velges i oppsettet og kan overstyres per varsel.
 
+### Høyttalergrupper (spill i takt)
+
+Høyttalere som spilles hver for seg, starter ikke helt samtidig. Under **Innstillinger → Høyttalergrupper** kan du
+velge opptil seks grupper, for eksempel Google Home-grupper for *felles*, *felles + gjesterom* og *alle*, og hvilke
+høyttalere hver av dem har. For hver
+melding brukes den største gruppen der alle høyttalerne skal spille, og høyttalerne utenfor (f.eks. en
+Voice-satellitt) spilles samtidig som før.
+
+| Situasjon | Gruppe som brukes |
+|---|---|
+| Dagtid, alle spiller | *alle* |
+| Baby sover (babyrom er ute) | *felles + gjesterom* |
+| Gjesterom er ute (gjester, eller utenfor dagtid) mens babyrom spiller | *felles + babyrom* |
+| Natt, eller gjester (gjesterom er ute) | *felles* |
+| En høyttaler er slått av med bryteren | en gruppe uten den, ellers hver for seg |
+| En høyttaler er utilgjengelig (f.eks. dratt ut) | samme gruppe som ellers (den spiller ikke uansett) |
+
+- En gruppe spiller på alle høyttalerne sine. Er en av dem slått av eller ute på grunn av reglene (baby sover,
+  gjester, natt), brukes derfor den største gruppen uten den. Lag gjerne en gruppe for de vanligste tilfellene.
+- Volumet settes på hver høyttaler etter rollen før meldingen, og tilbake etterpå. Derfor kan høyttalere med
+  forskjellig volum være i samme gruppe. Gruppevolumet på Google-grupper endrer bare høyttalerne i forhold til
+  hverandre, så det brukes ikke.
+- Velg nøyaktig de høyttalerne som er i gruppen i Google Home-appen. Det gruppen selv oppgir i Home Assistant
+  (`group_members`), stemmer ikke alltid, og en høyttaler for lite i listen kan gjøre at gruppen spiller i babyrommet
+  når babyen sover. Oversikten sier fra om en gruppe ikke kan brukes, og merker høyttalerne som spilles i takt.
+- Chime TTS sitt `join_players` brukes ikke: det virker bare på systemer som kan koble sammen høyttalere selv.
+
 ## Automatikk: Baby sover og Gjester
 
 - **Baby sover** kan styres av sensorer, f.eks. en trykksensor i senga eller Frigate-tellingen på krybbekameraet (tall over 0 regnes som på). Den slås på etter *Vent før på* (standard 1 min) og av etter *Vent før av* (standard 15 min), så et kort besøk eller en baby som snur seg ikke slår den av og på. Trykker du på bryteren selv, gjelder det til sensoren endrer seg neste gang. En sensor som mister kontakt, endrer ingenting.

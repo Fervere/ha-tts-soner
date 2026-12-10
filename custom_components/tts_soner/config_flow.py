@@ -86,6 +86,8 @@ from .const import (
     CONF_CHIME_INFO,
     CONF_EKSTRA,
     CONF_FELLES,
+    CONF_GRUPPE_MEDLEMMER,
+    CONF_GRUPPER,
     CONF_GJESTEROM,
     CONF_MOTTAKERE,
     CONF_SOVN_SENSOR,
@@ -133,6 +135,11 @@ def _tall(minst: float, mest: float, steg: float, enhet: str | None = None):
 HOYTTALER_SKJEMA = vol.Schema(
     {
         vol.Optional(CONF_FELLES, default=[]): _FLERE,
+        **{
+            felt: valg
+            for gruppe, medlemmer in zip(CONF_GRUPPER, CONF_GRUPPE_MEDLEMMER, strict=True)
+            for felt, valg in ((vol.Optional(gruppe), _EN), (vol.Optional(medlemmer), _FLERE))
+        },
         vol.Optional(CONF_BABYROM, default=[]): _FLERE,
         vol.Optional(CONF_GJESTEROM, default=[]): _FLERE,
         vol.Optional(CONF_EKSTRA, default=[]): _FLERE,

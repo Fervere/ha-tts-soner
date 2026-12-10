@@ -345,3 +345,51 @@ def _alarm_plan(
     volumer = {e: tilstand.volum_alarm for e in maal}
     grunn = None if maal else "Ingen av alarmhøyttalerne svarer"
     return Plan(maal, volumer, MODUS_ALARM, detaljer, grunn)
+
+
+# En utilgjengelig høyttaler (f.eks. dratt ut av kontakten) spiller ikke uansett,
+# så den hindrer ikke gruppen. Alle andre grunner gjør det.
+GRUPPE_UTILGJENGELIG = "utilgjengelig"
+
+
+def del_med_grupper(
+    plan: Plan, grupper: dict[str, list[str]]
+) -> tuple[list[tuple[str, list[str]]], list[str]]:
+    """Velg grupper for planen: ([(gruppe, medlemmer som spiller)], resten).
+
+    En gruppe kan brukes når hvert medlem skal spille eller er utilgjengelig.
+    Er et medlem slått av eller ute på grunn av reglene (baby sover, gjester,
+    natt), brukes ikke gruppen, for den spiller på alle sine høyttalere. Flest
+    spillende først. Volumet settes på hvert medlem, så de trenger ikke ha
+    samme volum.
+    """
+    grunner = {d.entity_id: d.grunn for d in plan.detaljer if not d.spiller}
+    kandidater = []
+    for gruppe, medlemmer in grupper.items():
+        medlemmer = [m for m in dict.fromkeys(medlemmer) if m != gruppe]
+        if len(medlemmer) < 2 or gruppe in plan.maal:
+            continue
+        kandidater.append((gruppe, medlemmer))
+    rest = list(plan.maal)
+    brukt: set[str] = set()
+    valgt: list[tuple[str, list[str]]] = []
+    while True:
+        beste = None
+        for gruppe, medlemmer in kandidater:
+            if any(m in brukt for m in medlemmer):
+                continue
+            spiller = [m for m in medlemmer if m in rest]
+            if len(spiller) < 2 or any(
+                grunner.get(m) != GRUPPE_UTILGJENGELIG
+                for m in medlemmer
+                if m not in rest
+            ):
+                continue
+            if beste is None or len(spiller) > len(beste[1]):
+                beste = (gruppe, spiller, medlemmer)
+        if beste is None:
+            return valgt, rest
+        gruppe, spiller, medlemmer = beste
+        valgt.append((gruppe, spiller))
+        brukt.update(medlemmer)
+        rest = [e for e in rest if e not in spiller]

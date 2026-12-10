@@ -53,6 +53,7 @@ const VOLUM = [
 
 const SEKSJON_NAVN = {
   sovn: ["Søvn og nattkø", "mdi:sleep"],
+  gruppe: ["Høyttalergrupper", "mdi:speaker-multiple"],
   automatikk: ["Automatikk: Baby sover og Gjester", "mdi:robot-outline"],
   alarm: ["Alarm og kvittering", "mdi:alarm-light-outline"],
   lyd: ["Lyd og stemme", "mdi:account-voice"],
@@ -822,6 +823,23 @@ class TtsSonerPanel extends HTMLElement {
     } else if (this._state("varsler_pa")?.state === "off") {
       linjer.push(`<li><span><b>Høyttalervarsler er av.</b> Bare alarmer og ekstra-høyttalere spiller.</span><button class="knapp" data-action="bryter" data-key="varsler_pa">Slå på</button></li>`);
     }
+    const v = this._info.values;
+    const roller = new Set(["felles", "babyrom", "gjesterom", "ekstra"].flatMap((k) => v[k] || []));
+    for (const n of [1, 2, 3, 4, 5, 6]) {
+      const gruppe = v[`gruppe_${n}`];
+      if (!gruppe) continue;
+      const st = this._hass.states[gruppe];
+      const navn = esc(st?.attributes?.friendly_name || gruppe);
+      const valgt = v[`gruppe_${n}_medlemmer`] || [];
+      const utenfor = valgt.filter((m) => !roller.has(m)).map((m) => this._hass.states[m]?.attributes?.friendly_name || m);
+      let feil = "";
+      if (!st) feil = "finnes ikke";
+      else if (valgt.length < 2) feil = "har ikke fått valgt høyttalerne sine (minst to), så den brukes ikke";
+      else if (utenfor.length) feil = `har høyttalere som ikke er med i TTS-soner (${esc(utenfor.join(", "))}), så den brukes aldri`;
+      if (feil) {
+        linjer.push(`<li><span><b>Gruppe ${n} (${navn})</b> ${feil}.</span><button class="knapp" data-action="fane" data-view="innstillinger">Innstillinger</button></li>`);
+      }
+    }
     if (!linjer.length) return "";
     return `<section class="kort advarsel-kort"><header><ha-icon icon="mdi:alert-circle-outline"></ha-icon><h2>Sjekk dette</h2></header><ul class="advarsler">${linjer.join("")}</ul></section>`;
   }
@@ -874,8 +892,10 @@ class TtsSonerPanel extends HTMLElement {
   }
 
   _hoyttalereNaKort() {
-    const detaljer = this._state("aktive_hoyttalere")?.attributes?.detaljer || this._info.plan?.detaljer || [];
+    const aktiveAt = this._state("aktive_hoyttalere")?.attributes || {};
+    const detaljer = aktiveAt.detaljer || this._info.plan?.detaljer || [];
     if (!detaljer.length) return "";
+    const viaGruppe = aktiveAt.via_gruppe && !Array.isArray(aktiveAt.via_gruppe) ? aktiveAt.via_gruppe : {};
     const test = this._state("testmodus")?.state === "on";
     const tester = new Set(this._info.values.testhoyttalere || []);
     if (this._info.values.testhoyttaler) tester.add(this._info.values.testhoyttaler);
@@ -893,11 +913,13 @@ class TtsSonerPanel extends HTMLElement {
         }
         const bryter = this._entity(`hoyttaler_${d.entity_id}`);
         const pa = bryter ? this._hass.states[bryter]?.state === "on" : true;
+        const viaG = viaGruppe[d.entity_id];
+        const iTakt = viaG ? `<span class="merke" title="Spilles via ${esc(this._hass.states[viaG]?.attributes?.friendly_name || viaG)}">i takt</span>` : "";
         const status = d.spiller
           ? `<span class="ok"><ha-icon icon="mdi:check-circle"></ha-icon>${d.volum !== undefined ? `${d.volum} %` : "spiller"}</span>`
           : `<span class="dempet">${esc(d.grunn)}</span>`;
         return `<li>
-          <div class="navn" data-action="mer" data-entity="${esc(d.entity_id)}"><b>${esc(d.navn || d.entity_id)}</b><span class="merke">${esc(ROLLE_NAVN[d.rolle] || d.rolle)}</span></div>
+          <div class="navn" data-action="mer" data-entity="${esc(d.entity_id)}"><b>${esc(d.navn || d.entity_id)}</b><span class="merke">${esc(ROLLE_NAVN[d.rolle] || d.rolle)}</span>${iTakt}</div>
           <div class="hoyre">${status}${
             bryter ? `<label class="vippe" title="TTS på denne høyttaleren"><input type="checkbox" data-change="hoyttaler" data-entity="${esc(d.entity_id)}" ${pa ? "checked" : ""}><span></span></label>` : ""
           }</div></li>`;

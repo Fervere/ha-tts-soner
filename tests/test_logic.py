@@ -132,3 +132,55 @@ def test_alarm_bare_valgte_og_av():
     assert plan.maal == [BABY, "media_player.kjokken"]
     assert _grunn(plan)[EKSTRA] == "ikke valgt for alarm"
     assert _plan(time(3, 0), prioritet="alarm", alarm_modus="av").maal == []
+
+
+G_FELLES = "media_player.g_felles"
+G_GJEST = "media_player.g_felles_gjest"
+G_ALLE = "media_player.g_alle"
+GRUPPER = {
+    G_FELLES: FELLES,
+    G_GJEST: [*FELLES, GJEST],
+    G_ALLE: [*FELLES, GJEST, BABY],
+}
+
+
+def test_storste_gruppe_der_alle_spiller_brukes():
+    # Formiddag: alle spiller, med ulikt volum per rolle -> gruppen med alle
+    plan = _plan(time(10, 0))
+    assert logic.del_med_grupper(plan, GRUPPER) == (
+        [(G_ALLE, [*FELLES, GJEST, BABY])], [EKSTRA]
+    )
+    # Baby sover: babyrom dempes ikke, felles + gjesterom brukes
+    plan = _plan(time(10, 0), logic.Tilstand(baby_sover=True))
+    assert logic.del_med_grupper(plan, GRUPPER) == (
+        [(G_GJEST, [*FELLES, GJEST])], [EKSTRA]
+    )
+    # Natt: bare felles
+    plan = _plan(time(23, 30))
+    assert logic.del_med_grupper(plan, GRUPPER) == ([(G_FELLES, FELLES)], [EKSTRA])
+
+
+def test_gruppe_med_utilgjengelig_men_ikke_slatt_av():
+    gang = "media_player.gang"
+    h = logic.Hoyttalere(felles=[*FELLES, gang], babyrom=[BABY], gjesterom=[GJEST],
+                         ekstra=[EKSTRA], testhoyttalere=[TEST])
+    grupper = {G_FELLES: [*FELLES, gang], "media_player.g_to": FELLES}
+    # Utilgjengelig (dratt ut): den store gruppen brukes som vanlig
+    plan = logic.lag_plan(h, logic.Tilstand(), time(23, 30), "info", lambda e: e != gang)
+    assert logic.del_med_grupper(plan, grupper) == ([(G_FELLES, FELLES)], [EKSTRA])
+    # Slått av: en gruppe uten den
+    av = logic.Tilstand(avslatt={gang})
+    plan = logic.lag_plan(h, av, time(23, 30), "info", lambda _: True)
+    assert logic.del_med_grupper(plan, grupper) == (
+        [("media_player.g_to", FELLES)], [EKSTRA]
+    )
+    # Slått av og ingen gruppe uten den: hver for seg
+    assert logic.del_med_grupper(plan, {G_FELLES: [*FELLES, gang]}) == (
+        [], [*FELLES, EKSTRA]
+    )
+
+
+def test_ingen_gruppe_med_hoyttaler_utenfor_tts_soner():
+    plan = _plan(time(10, 0))
+    assert logic.del_med_grupper(plan, {G_FELLES: FELLES[:1]})[0] == []
+    assert logic.del_med_grupper(plan, {G_FELLES: [*FELLES, "media_player.x"]})[0] == []
