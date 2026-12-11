@@ -22,7 +22,7 @@ action: tts_soner.varsle
 data:
   message: "Ytterdøra har stått åpen i 10 minutter"
   prioritet: advarsel        # info | advarsel | alarm
-  varsle_tts: true           # spill på høyttalerne (advarsel spilles alltid)
+  varsle_tts: true           # spill på høyttalerne (advarsel og alarm etter oppsettet)
   tts_melding: "Ytterdøra er åpen"   # valgfritt: egen tekst for høyttalerne
   mottakere:                 # valgfritt: tomt = alle i oppsettet
     - mobile_app_kjell_vegar_mobil
@@ -114,6 +114,7 @@ Talen lages før den sendes til Chime TTS, så det er dette som måles og som av
 | **Ekstra** | Alle meldinger med en gang, uansett tid og søvn | *Volum ekstra* |
 
 - Utenfor dagtid er volumet høyst *Volum natt (maks)*. Når babyen sover, er det høyst *Volum når baby sover (maks)*.
+- **Advarsel** spilles alltid eller bare med `varsle_tts`. Det velges under *Lyd og stemme → Advarsel på høyttalere*. Standard er *Alltid*.
 - **Alarm** kan spilles alltid eller bare med `varsle_tts`, på alle høyttalere, etter reglene (med alarmvolum), på valgte høyttalere eller ingen. Det velges i oppsettet og kan overstyres per varsel.
 
 ### Høyttalergrupper (spill i takt)

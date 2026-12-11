@@ -46,6 +46,8 @@ CONF_RESERVE_DIREKTE = "reserve_direkte"
 CONF_TEMPO_INFO = "tempo_info"
 CONF_TEMPO_ADVARSEL = "tempo_advarsel"
 CONF_TEMPO_ALARM = "tempo_alarm"
+# Advarsel på høyttalere: alltid eller bare med varsle_tts (samme valg som for alarm).
+CONF_ADVARSEL_SPILL = "advarsel_spill"
 CONF_PAUSE_FOR = "pause_for"
 CONF_SENK_MUSIKK = "senk_musikk"
 

@@ -81,6 +81,7 @@
       "lyd": {
         "title": "TTS-soner – sound and voice",
         "data": {
+          "advarsel_spill": "Warning on speakers",
           "tts_platform": "Voice engine",
           "language": "Language",
           "voice": "Voice",
@@ -102,6 +103,7 @@
           "chime_alarm_slutt": "Sound after alarm"
         },
         "data_description": {
+          "advarsel_spill": "Always = warnings play even when varsle_tts is off. The speaker rules (night, Baby sleeping etc.) still apply.",
           "tts_platform": "The TTS engine in Home Assistant, e.g. tts.edge_tts_service_edge_tts or tts.piper.",
           "language": "Empty = engine default.",
           "voice": "Empty = engine default.",
@@ -206,7 +208,7 @@
         },
         "varsle_tts": {
           "name": "Announce on speakers",
-          "description": "Info only plays when this is on. Warnings always play; alarms follow the settings."
+          "description": "Info only plays when this is on. Warnings and alarms follow the settings."
         },
         "tts_melding": {
           "name": "Speaker text",
@@ -343,6 +345,12 @@
       "options": {
         "noen": "Anyone sleeps",
         "alle": "Everyone sleeps"
+      }
+    },
+    "advarsel_spill": {
+      "options": {
+        "alltid": "Always",
+        "med_varsle_tts": "Only with varsle_tts"
       }
     },
     "alarm_spill": {
