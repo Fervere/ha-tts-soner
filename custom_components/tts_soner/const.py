@@ -69,6 +69,10 @@ CHIME_LYDER = [
     "sad_trombone", "soft", "tada", "toast", "twenty_four", "whistle",
 ]
 
+# Oppsett: volumgrenser. Slideren viser 0–100, men stopper på maks.
+MAKS_VOLUM = ("volum_felles", "volum_babyrom", "volum_ekstra", "volum_alarm")
+CONF_MAKS_VOLUM = {felt: f"maks_{felt}" for felt in MAKS_VOLUM}
+
 # Oppsett: alarm
 CONF_ALARM_SPILL = "alarm_spill"
 ALARM_SPILL_ALLTID = "alltid"

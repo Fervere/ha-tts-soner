@@ -17,6 +17,7 @@
         "menu_options": {
           "hoyttalere": "Speakers and sleep",
           "push": "Push recipients",
+          "volum": "Volume limits",
           "lyd": "Sound and voice",
           "alarm": "Alarm and acknowledgement",
           "logg": "Log",
@@ -62,7 +63,7 @@
           "gruppe_6": "The group, e.g. a Google Home group. Used when all speakers in it are to play (largest group first). Volume is set on each speaker by its role and restored afterwards.",
           "gruppe_6_medlemmer": "Choose exactly the speakers in the group (as in the Google Home app). One too many or too few and the group may play where it should not, e.g. in the baby room.",
           "babyrom": "Only between 'Babyrom fra' and 'Babyrom til', and never while 'Baby sover' is on.",
-          "gjesterom": "Only between 'Dagtid fra' and 'Dagtid til', and never while 'Gjester' is on.",
+          "gjesterom": "Uses the shared volume and also plays at night (with night volume). Never while 'Gjester' is on.",
           "ekstra": "E.g. the workshop: gets every message right away, regardless of time and sleep.",
           "sovn_sensorer": "E.g. watch sleep mode, or the iPhone focus name (text like 'Sleep' counts as asleep).",
           "testhoyttalere": "The only speakers that play while test mode is on."
@@ -76,6 +77,16 @@
         },
         "data_description": {
           "mottakere": "notify actions, e.g. mobile_app_phone."
+        }
+      },
+      "volum": {
+        "title": "TTS-soner – volume limits",
+        "description": "The slider still shows 0–100%, but stops at the limit. Also applies to automations. 100 = no limit.",
+        "data": {
+          "maks_volum_felles": "Shared (and guest room) max",
+          "maks_volum_babyrom": "Baby room max",
+          "maks_volum_ekstra": "Extra max",
+          "maks_volum_alarm": "Alarm max"
         }
       },
       "lyd": {
@@ -158,7 +169,7 @@
           "baby_pa_min": "Avoids short visits turning it on.",
           "baby_av_min": "Avoids turning off when the baby moves.",
           "gjester_entitet": "E.g. input_boolean.guest_mode. Empty = own switch.",
-          "dagtid_kilde": "Daytime controls the guest room and night volume. Sleep sensors are chosen under sleep settings."
+          "dagtid_kilde": "Daytime controls the night volume. Sleep sensors are chosen under sleep settings."
         }
       }
     },

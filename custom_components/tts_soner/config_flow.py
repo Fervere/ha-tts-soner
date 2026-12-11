@@ -44,6 +44,7 @@ from .const import (
     CONF_RESERVE_VED_FEIL,
     CONF_SENK_MUSIKK,
     CONF_ADVARSEL_SPILL,
+    CONF_MAKS_VOLUM,
     CONF_TEMPO_ADVARSEL,
     CONF_TEMPO_ALARM,
     CONF_TEMPO_INFO,
@@ -200,6 +201,13 @@ AUTOMATIKK_SKJEMA = vol.Schema(
     }
 )
 
+VOLUM_SKJEMA = vol.Schema(
+    {
+        vol.Required(nokkel, default=100): _tall(0, 100, 5, "%")
+        for nokkel in CONF_MAKS_VOLUM.values()
+    }
+)
+
 LOGG_SKJEMA = vol.Schema(
     {
         vol.Required(CONF_LOGG_DAGER, default=STANDARD_LOGG_DAGER): _tall(
@@ -344,7 +352,7 @@ class TtsSonerOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["hoyttalere", "push", "automatikk", "lyd", "alarm", "logg"],
+            menu_options=["hoyttalere", "push", "automatikk", "volum", "lyd", "alarm", "logg"],
         )
 
     def _lagre(self, skjema: vol.Schema, svar: dict[str, Any]) -> ConfigFlowResult:
@@ -404,6 +412,18 @@ class TtsSonerOptionsFlow(OptionsFlow):
             step_id="alarm",
             data_schema=self.add_suggested_values_to_schema(
                 ALARM_SKJEMA, dict(self.config_entry.options)
+            ),
+        )
+
+    async def async_step_volum(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._lagre(VOLUM_SKJEMA, user_input)
+        return self.async_show_form(
+            step_id="volum",
+            data_schema=self.add_suggested_values_to_schema(
+                VOLUM_SKJEMA, dict(self.config_entry.options)
             ),
         )
 

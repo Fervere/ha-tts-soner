@@ -169,7 +169,8 @@ async def test_baby_sover(hass, freezer, chime_kall):
 async def test_natt_og_alarm_med_gjentakelse(hass, freezer, chime_kall):
     await _sett_opp(hass, freezer, "23:30:00")
     await _si(hass)
-    assert _maal(chime_kall[0]) == ["media_player.kjokken", "media_player.stue", VERKSTED]
+    assert _maal(chime_kall[0]) == ["media_player.gjesterom", "media_player.kjokken",
+                                    "media_player.stue", VERKSTED]
     await _si(hass, prioritet="alarm")
     alarm = chime_kall[1].data
     assert len(alarm["entity_id"]) == 5
@@ -594,7 +595,7 @@ async def test_side_info_logg_og_lagre(hass, freezer, chime_kall, push_kall, has
     info = (await klient.receive_json())["result"]["entry"]
     assert info["entities"]["baby_sover"] == "switch.tts_soner_baby_sover"
     assert info["values"]["felles"] == OPPSETT["felles"]
-    assert {s["name"] for s in info["sections"]} == {"sovn", "gruppe", "automatikk", "alarm", "lyd", "logg"}
+    assert {s["name"] for s in info["sections"]} == {"sovn", "gruppe", "automatikk", "volum", "alarm", "lyd", "logg"}
     alarm = next(s for s in info["sections"] if s["name"] == "alarm")
     modus = next(f for f in alarm["fields"] if f["key"] == "alarm_modus")
     assert modus["type"] == "select" and modus["labels"]["regler"].startswith("Etter")
@@ -742,7 +743,9 @@ async def test_dagtid_fra_sovnsensorer_og_fokusnavn(hass, freezer, chime_kall):
     assert hass.states.get(dagtid).state == "off"
     assert hass.states.get("sensor.tts_soner_modus").state == "Natt"
     svar = await _si(hass, ignorer_sovn=True)
-    assert "media_player.gjesterom" not in svar["hoyttalere"]
+    # Gjesterommet følger felles: spiller også om natta, med nattvolum.
+    assert "media_player.gjesterom" in svar["hoyttalere"]
+    assert chime_kall[1].data["volume_level"]["media_player.gjesterom"] == 0.25
 
     # Jobb-fokus er ikke søvn.
     hass.states.async_set("sensor.sarah_focus_name", "Jobb")
@@ -1075,3 +1078,46 @@ async def test_gruppe_uten_medlemmer_brukes_ikke(hass, freezer, chime_kall):
     await _sett_opp(hass, freezer, "10:00:00", gruppe_1=gruppe)
     await _si(hass)
     assert len(chime_kall) == 1 and gruppe not in _maal(chime_kall[0])
+
+
+async def test_volumgrense_stopper_slider_og_automasjoner(hass, freezer, chime_kall):
+    # Felles stod på 60 før grensen: settes ned til grensen.
+    from pytest_homeassistant_custom_component.common import mock_restore_cache
+    from homeassistant.core import State
+    mock_restore_cache(hass, [State("number.tts_soner_volum_felles", "60")])
+    await _sett_opp(hass, freezer, "10:00:00", maks_volum_felles=40)
+    felles = "number.tts_soner_volum_felles"
+    assert float(hass.states.get(felles).state) == 40
+    assert hass.states.get(felles).attributes["maks"] == 40
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": felles, "value": 80}, blocking=True
+    )
+    assert float(hass.states.get(felles).state) == 40
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": felles, "value": 25}, blocking=True
+    )
+    assert float(hass.states.get(felles).state) == 25
+    # Uten grense: som før.
+    await hass.services.async_call(
+        "number", "set_value", {"entity_id": "number.tts_soner_volum_ekstra", "value": 95},
+        blocking=True,
+    )
+    assert float(hass.states.get("number.tts_soner_volum_ekstra").state) == 95
+
+
+async def test_gammel_gjesterom_volum_fjernes(hass, freezer, chime_kall):
+    from homeassistant.helpers import entity_registry as er
+    from pytest_homeassistant_custom_component.common import MockConfigEntry
+    register = er.async_get(hass)
+    entry = MockConfigEntry(domain=DOMAIN, title="TTS-soner", data={}, options=dict(OPPSETT))
+    entry.add_to_hass(hass)
+    register.async_get_or_create(
+        "number", DOMAIN, f"{entry.entry_id}_volum_gjesterom", config_entry=entry,
+        suggested_object_id="tts_soner_volum_gjesterom",
+    )
+    assert register.async_get("number.tts_soner_volum_gjesterom")
+    await hass.config.async_set_time_zone("Europe/Oslo")
+    assert await hass.config_entries.async_setup(entry.entry_id)
+    await hass.async_block_till_done()
+    assert register.async_get("number.tts_soner_volum_gjesterom") is None
+    assert hass.states.get("number.tts_soner_volum_alarm_om_natta_maks") is not None

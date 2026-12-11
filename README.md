@@ -106,14 +106,18 @@ Talen lages før den sendes til Chime TTS, så det er dette som måles og som av
 
 ## Høyttalerregler
 
+> **Fra 0.12.0** følger gjesterommet felles: samme volum, og det spiller også om natta (med nattvolum). `number.tts_soner_volum_gjesterom` er fjernet – bruk `number.tts_soner_volum_felles` i automasjoner.
+
 | Rolle | Spiller når | Volum |
 |---|---|---|
 | **Felles** | Alltid | *Volum felles* |
 | **Babyrom** | Bare mellom *Babyrom fra* og *til*, og aldri mens **Baby sover** er på | *Volum babyrom* |
-| **Gjesterom** | Bare mellom *Dagtid fra* og *til*, og aldri mens **Gjester** er på | *Volum gjesterom* |
+| **Gjesterom** | Som felles, men aldri mens **Gjester** er på | *Volum felles* |
 | **Ekstra** | Alle meldinger med en gang, uansett tid og søvn | *Volum ekstra* |
 
-- Utenfor dagtid er volumet høyst *Volum natt (maks)*. Når babyen sover, er det høyst *Volum når baby sover (maks)*.
+- Utenfor dagtid er volumet høyst *Volum natt (maks)*. Når babyen sover, er det høyst *Volum når baby sover (maks)*. Ekstra påvirkes ikke.
+- Alarmer spilles med *Volum alarm*. Utenfor dagtid er det høyst *Volum alarm om natta (maks)* (standard 100 % = ingen forskjell), f.eks. for å få alarmen på soverommet uten full styrke. Ekstra får fullt alarmvolum.
+- **Volumgrenser** (*Konfigurer → Volumgrenser*): et tak for felles, babyrom, ekstra og alarm. Slideren viser fortsatt 0–100 %, men stopper på grensen, og heller ikke automasjoner kan gå over. Står volumet over når grensen settes, settes det ned til grensen.
 - **Advarsel** spilles alltid eller bare med `varsle_tts`. Det velges under *Lyd og stemme → Advarsel på høyttalere*. Standard er *Alltid*.
 - **Alarm** kan spilles alltid eller bare med `varsle_tts`, på alle høyttalere, etter reglene (med alarmvolum), på valgte høyttalere eller ingen. Det velges i oppsettet og kan overstyres per varsel.
 
@@ -129,8 +133,9 @@ Voice-satellitt) spilles samtidig som før.
 |---|---|
 | Dagtid, alle spiller | *alle* |
 | Baby sover (babyrom er ute) | *felles + gjesterom* |
-| Gjesterom er ute (gjester, eller utenfor dagtid) mens babyrom spiller | *felles + babyrom* |
-| Natt, eller gjester (gjesterom er ute) | *felles* |
+| Gjesterom er ute (gjester) mens babyrom spiller | *felles + babyrom* |
+| Natt | *felles + gjesterom* |
+| Natt med gjester | *felles* |
 | En høyttaler er slått av med bryteren | en gruppe uten den, ellers hver for seg |
 | En høyttaler er utilgjengelig (f.eks. dratt ut) | samme gruppe som ellers (den spiller ikke uansett) |
 
@@ -149,7 +154,7 @@ Voice-satellitt) spilles samtidig som før.
 - **Baby sover** kan styres av sensorer, f.eks. en trykksensor i senga eller Frigate-tellingen på krybbekameraet (tall over 0 regnes som på). Den slås på etter *Vent før på* (standard 1 min) og av etter *Vent før av* (standard 15 min), så et kort besøk eller en baby som snur seg ikke slår den av og på. Trykker du på bryteren selv, gjelder det til sensoren endrer seg neste gang. En sensor som mister kontakt, endrer ingenting.
 - **Gjester** kan følge en bryter dere allerede har (f.eks. `input_boolean.gjeste_modus`). Bryteren i TTS-soner styrer da den, begge veier. Er ingen valgt, har TTS-soner sin egen.
 
-- **Dagtid** (som styrer gjesterommet og nattvolumet) kan bestemmes av klokkeslett, av søvnsensorene (dag når ingen sover), eller begge. Sensoren `binary_sensor.tts_soner_dagtid` viser resultatet og kan brukes i andre automasjoner.
+- **Dagtid** (som styrer nattvolumet) kan bestemmes av klokkeslett, av søvnsensorene (dag når ingen sover), eller begge. Sensoren `binary_sensor.tts_soner_dagtid` viser resultatet og kan brukes i andre automasjoner.
 - Søvnsensorer kan være av/på-sensorer (f.eks. søvnmodus på klokka) eller tekst-sensorer som fokusnavnet fra iPhone: tekst som «Søvn» eller «Sleep» regnes som sover.
 
 Velges under *Automatikk* på Varsling-siden eller i Konfigurer.
@@ -184,7 +189,7 @@ response_variable: logg
 | Type | Navn |
 |---|---|
 | Brytere | Høyttalervarsler, Baby sover, Gjester, Testmodus, «Høyttaler …» per høyttaler, «Push …» per mottaker |
-| Volum | felles, babyrom, gjesterom, ekstra, natt (maks), når baby sover (maks), alarm, test |
+| Volum | felles (også gjesterom), babyrom, ekstra, natt (maks), når baby sover (maks), alarm, alarm om natta (maks), test |
 | Klokkeslett | Babyrom fra/til, Dagtid fra/til, Nattkø senest |
 | Sensorer | Aktive høyttalere, Modus, Siste varsel, Sist varslet, Aktiv alarm |
 | Kalendere | Varsler info, Varsler advarsel, Varsler alarm |
@@ -193,7 +198,7 @@ response_variable: logg
 
 ## Oppsett
 
-**Konfigurer** på integrasjonen gir en meny: *Høyttalere og søvn*, *Push-mottakere*, *Lyd og stemme*, *Alarm og kvittering*, *Varsellogg*.
+**Konfigurer** på integrasjonen gir en meny: *Høyttalere og søvn*, *Push-mottakere*, *Volumgrenser*, *Lyd og stemme*, *Alarm og kvittering*, *Varsellogg*.
 
 ## Bytte ut et eksisterende Master-script
 
