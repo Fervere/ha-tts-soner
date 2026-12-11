@@ -81,6 +81,7 @@
       "lyd": {
         "title": "TTS-soner – lyd og stemme",
         "data": {
+          "advarsel_spill": "Advarsel på høyttalere",
           "tts_platform": "Stemmemotor",
           "language": "Språk",
           "voice": "Stemme",
@@ -102,6 +103,7 @@
           "chime_alarm_slutt": "Lyd etter alarm"
         },
         "data_description": {
+          "advarsel_spill": "Alltid = advarsler spilles selv om varsle_tts er av. Høyttalerreglene (natt, Baby sover osv.) gjelder uansett.",
           "tts_platform": "TTS-motoren i Home Assistant, f.eks. tts.edge_tts_service_edge_tts eller tts.piper.",
           "language": "Tomt = motorens standard.",
           "voice": "Tomt = motorens standard.",
@@ -206,7 +208,7 @@
         },
         "varsle_tts": {
           "name": "Spill av på høyttalere",
-          "description": "Info spilles bare når denne er på. Advarsel spilles alltid; alarm etter oppsettet."
+          "description": "Info spilles bare når denne er på. Advarsel og alarm spilles etter oppsettet."
         },
         "tts_melding": {
           "name": "Egen tekst for høyttalere",
@@ -343,6 +345,12 @@
       "options": {
         "noen": "Noen sover",
         "alle": "Alle sover"
+      }
+    },
+    "advarsel_spill": {
+      "options": {
+        "alltid": "Alltid",
+        "med_varsle_tts": "Bare når varsle_tts er på"
       }
     },
     "alarm_spill": {

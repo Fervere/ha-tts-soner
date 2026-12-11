@@ -43,6 +43,7 @@ from .const import (
     CONF_RESERVE_STEMME,
     CONF_RESERVE_VED_FEIL,
     CONF_SENK_MUSIKK,
+    CONF_ADVARSEL_SPILL,
     CONF_TEMPO_ADVARSEL,
     CONF_TEMPO_ALARM,
     CONF_TEMPO_INFO,
@@ -229,6 +230,9 @@ LYD_SKJEMA = vol.Schema(
                 multiple=True,
                 translation_key="prioritet",
             )
+        ),
+        vol.Required(CONF_ADVARSEL_SPILL, default=ALARM_SPILL_ALLTID): _valg(
+            CONF_ADVARSEL_SPILL, [ALARM_SPILL_ALLTID, ALARM_SPILL_MED_TTS]
         ),
         vol.Required(CONF_TEMPO_INFO, default=TEMPO["info"]): _tall(50, 200, 5, "%"),
         vol.Required(CONF_TEMPO_ADVARSEL, default=TEMPO["advarsel"]): _tall(50, 200, 5, "%"),

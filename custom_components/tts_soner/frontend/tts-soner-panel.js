@@ -1307,7 +1307,7 @@ class TtsSonerPanel extends HTMLElement {
         <thead><tr><th></th><th>Mobil</th><th>Høyttalere</th><th>Om natta</th></tr></thead>
         <tbody>
           <tr><td><span class="chip info">Info</span></td><td>Vanlig varsel</td><td>Bare med <code>varsle_tts: true</code></td><td>Nattkø</td></tr>
-          <tr><td><span class="chip warn">Advarsel</span></td><td>Høy prioritet, bryter gjennom «Fokus» på iPhone</td><td>Alltid</td><td>Nattkø</td></tr>
+          <tr><td><span class="chip warn">Advarsel</span></td><td>Høy prioritet, bryter gjennom «Fokus» på iPhone</td><td>${v.advarsel_spill === "med_varsle_tts" ? "Bare med <code>varsle_tts: true</code>" : "Alltid"}</td><td>Nattkø</td></tr>
           <tr><td><span class="chip bad">Alarm</span></td><td>Alarmlyd, også på lydløs. Kan kreve kvittering</td><td>${v.alarm_spill === "med_varsle_tts" ? "Bare med <code>varsle_tts: true</code>" : "Alltid"} (alarmvolum)</td><td>Spilles med en gang</td></tr>
         </tbody>
       </table>

@@ -31,7 +31,7 @@ fields:
     selector:
       boolean: {}
   varsle_tts:
-    name: 🔊 Spill av på høyttalere (advarsel spilles alltid)
+    name: 🔊 Spill av på høyttalere (advarsel og alarm etter oppsettet i TTS-soner)
     required: true
     default: false
     selector:

@@ -294,6 +294,26 @@ async def test_varsle_advarsel_spilles_alltid_med_egen_tekst(hass, freezer, chim
     assert _maal(chime_kall[0]) == sorted(SONER + [VERKSTED])
 
 
+async def test_advarsel_bare_med_varsle_tts(hass, freezer, chime_kall, push_kall):
+    entry = await _sett_opp(hass, freezer, "10:00:00", advarsel_spill="med_varsle_tts")
+    await _varsle(hass, "Dør åpen", prioritet="advarsel")
+    await _vent_paa_ko(hass)
+    # Bare ekstra-høyttaleren, som får alt uansett.
+    assert _maal(chime_kall[0]) == [VERKSTED]
+    await _varsle(hass, "Vannlekkasje", prioritet="advarsel", varsle_tts=True)
+    await _vent_paa_ko(hass)
+    assert _maal(chime_kall[1]) == sorted(SONER + [VERKSTED])
+
+    # Valget gjelder med en gang, uten omlasting.
+    hass.config_entries.async_update_entry(
+        entry, options={**entry.options, "advarsel_spill": "alltid"}
+    )
+    await hass.async_block_till_done()
+    await _varsle(hass, "Dør åpen igjen", prioritet="advarsel")
+    await _vent_paa_ko(hass)
+    assert _maal(chime_kall[2]) == sorted(SONER + [VERKSTED])
+
+
 async def test_varsle_alarm_kritisk_push(hass, freezer, chime_kall, push_kall):
     await _sett_opp(hass, freezer, "10:00:00")
     await _varsle(hass, "Røyk!", prioritet="alarm", varsle_tts=True, tag="royk")

@@ -32,6 +32,7 @@ from .const import (
     CONF_ALARM_MODUS,
     CONF_ALARM_PAUSE,
     CONF_ALARM_SPILL,
+    CONF_ADVARSEL_SPILL,
     CONF_BABY_AV_MIN,
     CONF_BABY_PA_MIN,
     CONF_BABY_SENSORER,
@@ -511,7 +512,7 @@ class TtsSonerManager:
     # Lyd og stemme leses ved hver avspilling, så de trenger heller ingen omlasting.
     DIREKTE = {
         CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE, CONF_ALARM_LISTE,
-        CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
+        CONF_ADVARSEL_SPILL, CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
         CONF_TTS_RESERVE, CONF_RESERVE_SPRAK, CONF_RESERVE_STEMME,
         CONF_RESERVE_VED_FEIL, CONF_RESERVE_SEKUNDER, CONF_RESERVE_DIREKTE,
         *TEMPO_NOKLER.values(), CONF_PAUSE_FOR, CONF_SENK_MUSIKK,
@@ -676,7 +677,13 @@ class TtsSonerManager:
     def _skal_spille_soner(self, prioritet: str, varsle_tts: bool) -> bool:
         if prioritet == PRIORITET_ALARM:
             return varsle_tts or self.alarm_spill == ALARM_SPILL_ALLTID
-        return varsle_tts or prioritet == PRIORITET_ADVARSEL
+        if prioritet == PRIORITET_ADVARSEL:
+            # Leses ved hvert varsel, så valget gjelder uten omlasting.
+            return varsle_tts or (
+                self.oppsett.get(CONF_ADVARSEL_SPILL, ALARM_SPILL_ALLTID)
+                == ALARM_SPILL_ALLTID
+            )
+        return varsle_tts
 
     async def async_varsle(
         self,
