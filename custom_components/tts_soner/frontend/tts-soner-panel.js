@@ -51,15 +51,16 @@ const BRYTERE = [
   ["testmodus", "Testmodus", "mdi:test-tube"],
 ];
 
+// [nøkkel, navn, undertekst, tak som bare gjelder denne]
 const VOLUM = [
-  ["volum_felles", "Felles"],
-  ["volum_babyrom", "Babyrom"],
-  ["volum_gjesterom", "Gjesterom"],
-  ["volum_ekstra", "Ekstra"],
-  ["volum_natt", "Natt (maks)"],
-  ["volum_baby_sover", "Når baby sover (maks)"],
-  ["volum_alarm", "Alarm"],
-  ["volum_test", "Test"],
+  ["volum_felles", "Felles", "også gjesterom", [
+    ["volum_natt", "Om natta, maks"],
+    ["volum_baby_sover", "Når baby sover, maks"],
+  ]],
+  ["volum_babyrom", "Babyrom", "", []],
+  ["volum_ekstra", "Ekstra", "", []],
+  ["volum_alarm", "Alarm", "", [["volum_alarm_natt", "Om natta, maks"]]],
+  ["volum_test", "Test", "", []],
 ];
 
 const SEKSJON_NAVN = {
@@ -67,6 +68,7 @@ const SEKSJON_NAVN = {
   gruppe: ["Høyttalergrupper", "mdi:speaker-multiple"],
   automatikk: ["Automatikk: Baby sover og Gjester", "mdi:robot-outline"],
   alarm: ["Alarm og kvittering", "mdi:alarm-light-outline"],
+  volum: ["Volumgrenser", "mdi:volume-high"],
   lyd: ["Lyd og stemme", "mdi:account-voice"],
   logg: ["Varsellogg", "mdi:history"],
 };
@@ -641,6 +643,9 @@ class TtsSonerPanel extends HTMLElement {
     } else if (d.input === "send") {
       this._send[d.key] = el.value;
     } else if (d.input === "volum-vis") {
+      const maks = Number(d.maks ?? 100);
+      if (Number(el.value) > maks) el.value = String(maks);
+      el.style.setProperty("--v", `${el.value}%`);
       const vis = this.shadowRoot.getElementById(`vis-${d.key}`);
       if (vis) vis.textContent = `${el.value} %`;
     }
@@ -948,17 +953,29 @@ class TtsSonerPanel extends HTMLElement {
       <ul class="liste">${rader}</ul></section>`;
   }
 
+  _volumMaks(key) {
+    const m = Number(this._info?.values?.[`maks_${key}`]);
+    return Number.isFinite(m) && m >= 0 && m <= 100 ? m : 100;
+  }
+
   _volumKort() {
-    const rader = VOLUM.map(([key, navn]) => {
+    const rad = (key, navn, under = "") => {
       const st = this._state(key);
       if (!st) return "";
-      const v = Math.round(Number(st.state) || 0);
-      return `<div class="volum"><label for="v-${key}">${navn}</label>
-        <input id="v-${key}" type="range" min="0" max="100" step="5" value="${v}" data-change="volum" data-input="volum-vis" data-key="${key}">
-        <span id="vis-${key}" class="verdi">${v} %</span></div>`;
+      const maks = this._volumMaks(key);
+      const v = Math.min(Math.round(Number(st.state) || 0), maks);
+      return `<div class="volum"><label for="v-${key}">${navn}${under ? ` <small class="dempet">(${under})</small>` : ""}</label>
+        <input id="v-${key}" type="range" min="0" max="100" step="5" value="${v}" style="--v:${v}%;--maks:${maks}%${maks < 100 ? ";--strek:var(--ts-warn)" : ""}" data-change="volum" data-input="volum-vis" data-key="${key}" data-maks="${maks}"${maks < 100 ? ` title="Maks ${maks} % (Innstillinger → Volumgrenser)"` : ""}>
+        <span class="verdi"><span id="vis-${key}">${v} %</span>${maks < 100 ? `<small class="maks-tekst">maks ${maks}</small>` : ""}</span></div>`;
+    };
+    const rader = VOLUM.map(([key, navn, under, tak]) => {
+      const hoved = rad(key, navn, under);
+      if (!hoved) return "";
+      const sub = tak.map(([k, n]) => rad(k, n)).join("");
+      return `<div class="volum-gruppe">${hoved}${sub ? `<div class="volum-tak">${sub}</div>` : ""}</div>`;
     }).join("");
     return `<section class="kort"><header><ha-icon icon="mdi:volume-high"></ha-icon><h2>Volum</h2></header>
-      <p class="dempet liten">Om natta og når babyen sover er volumet høyst det som står på «maks».</p>${rader}</section>`;
+      <p class="dempet liten">Innrykket er tak for raden over: om natta og når babyen sover spilles det høyst så høyt. Ekstra påvirkes ikke. Grenser for sliderne settes under Innstillinger → Volumgrenser.</p>${rader}</section>`;
   }
 
   _tidKort() {
@@ -1001,7 +1018,7 @@ class TtsSonerPanel extends HTMLElement {
     const dag = dagSensor ? dagSensor.state === "on" : innenfor(dagFra, dagTil);
     const sovende = (this._info.sleeping || []).map((id) => this._entitetNavn(id));
     const sovTekst = sovende.length ? `Sover nå: ${sovende.join(", ")}` : "Ingen sover nå";
-    // Hvordan dagtid bestemmes, i klartekst under gjesterommet.
+    // Hvordan dagtid bestemmes, i klartekst under felles.
     const dagRegel =
       kilde === "sovn" && harSovn
         ? `<div class="regel-tid">Dagtid: når ingen sover (søvnsensorer). ${esc(sovTekst)}.</div>`
@@ -1015,7 +1032,8 @@ class TtsSonerPanel extends HTMLElement {
       <div class="regel-topp"><b>Felles</b><span class="status ok">Spiller${dag ? "" : " med nattvolum"}</span></div>
       ${linje([[0, 100]], false, "natt")}
       ${kilde === "sovn" && harSovn ? "" : `<div class="dagdel">${linje(biter(dagFra, dagTil), false, "")}</div>`}
-      <div class="regel-tekst">Spiller alltid. Lysere grønt er natt: da er volumet høyst «Natt (maks)».</div>
+      ${dagRegel}
+      <div class="regel-tekst">Spiller alltid. Lysere grønt er natt: da er volumet høyst «Om natta, maks». Velg hva som bestemmer dagtid under Innstillinger → Automatikk.</div>
     </div>`);
 
     // Babyrom.
@@ -1031,12 +1049,12 @@ class TtsSonerPanel extends HTMLElement {
 
     // Gjesterom.
     const gjester = pa("gjester");
-    const gjestGrunn = gjester ? "Stille: gjester" : !dag ? "Stille: natt" : "Spiller";
+    const gjestGrunn = gjester ? "Stille: gjester" : `Spiller${dag ? "" : " med nattvolum"}`;
     rader.push(`<div class="regel">
-      <div class="regel-topp"><b>Gjesterom</b><span class="status ${gjester || !dag ? "av" : "ok"}">${gjestGrunn}</span></div>
-      ${kilde === "sovn" && harSovn ? linje([[0, 100]], gjester || !dag, "") : linje(biter(dagFra, dagTil), gjester, "")}
-      ${dagRegel}
-      <div class="regel-tekst">Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}. Dagtid styrer også nattvolumet for felles. Velg hva som bestemmer dagtid under Innstillinger → Automatikk.</div>
+      <div class="regel-topp"><b>Gjesterom</b><span class="status ${gjester ? "av" : "ok"}">${gjestGrunn}</span></div>
+      ${linje([[0, 100]], gjester, "natt")}
+      ${kilde === "sovn" && harSovn ? "" : `<div class="dagdel">${linje(biter(dagFra, dagTil), gjester, "")}</div>`}
+      <div class="regel-tekst">Som Felles, med samme volum. Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}.</div>
     </div>`);
 
     rader.push(`<div class="regel">
@@ -2086,7 +2104,24 @@ p { margin: 4px 0 8px; }
 .alarmer li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
 .knapper { display: flex; gap: 8px; }
 .volum { display: grid; grid-template-columns: 170px 1fr 54px; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; }
-.volum input { width: 100%; accent-color: var(--primary-color); }
+.volum input {
+  -webkit-appearance: none; appearance: none; width: 100%; height: 6px; margin: 8px 0; border-radius: 3px; cursor: pointer;
+  background:
+    linear-gradient(to right, var(--primary-color) 0 var(--v, 0%), var(--ts-linje) var(--v, 0%) var(--maks, 100%), transparent var(--maks, 100%)),
+    linear-gradient(to right, transparent calc(var(--maks, 100%) - 1px), var(--strek, transparent) calc(var(--maks, 100%) - 1px) calc(var(--maks, 100%) + 1px), transparent calc(var(--maks, 100%) + 1px)),
+    linear-gradient(to right, var(--card-background-color, #fff) 0 var(--maks, 100%), transparent var(--maks, 100%)),
+    repeating-linear-gradient(135deg, color-mix(in srgb, var(--primary-text-color) 22%, transparent) 0 2px, transparent 2px 5px);
+  box-shadow: inset 0 0 0 1px var(--ts-linje);
+}
+.volum input::-moz-range-track { background: transparent; }
+.volum input::-webkit-slider-thumb { -webkit-appearance: none; width: 18px; height: 18px; border-radius: 50%; background: var(--primary-color); border: 2px solid var(--card-background-color, #fff); box-shadow: 0 0 0 1px var(--ts-linje); }
+.volum input::-moz-range-thumb { width: 14px; height: 14px; border-radius: 50%; background: var(--primary-color); border: 2px solid var(--card-background-color, #fff); }
+.volum .verdi { display: flex; flex-direction: column; line-height: 1.2; }
+.volum .maks-tekst { font-size: 11px; color: var(--ts-warn); }
+.volum label small { font-size: 12px; }
+.volum-gruppe + .volum-gruppe { border-top: 1px solid var(--ts-linje); margin-top: 4px; padding-top: 4px; }
+.volum-tak { margin: 0 0 4px 6px; padding-left: 12px; border-left: 2px solid var(--ts-linje); }
+.volum-tak .volum label { color: var(--ts-dempet); font-size: 13px; }
 .verdi { text-align: right; font-variant-numeric: tabular-nums; }
 .regel { padding: 10px 0; border-bottom: 1px solid var(--ts-linje); }
 .regel:last-child { border-bottom: 0; }

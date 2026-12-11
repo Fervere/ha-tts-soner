@@ -80,12 +80,12 @@ class Tilstand:
     # Volum per rolle (prosent)
     volum_felles: float = 40
     volum_babyrom: float = 30
-    volum_gjesterom: float = 40
     volum_ekstra: float = 80
     # Tak i spesielle situasjoner, og faste volum for alarm og test
     volum_natt: float = 25
     volum_baby_sover: float = 25
     volum_alarm: float = 90
+    volum_alarm_natt: float = 100  # tak for alarm utenfor dagtid (100 = som alarm)
     volum_test: float = 20
     baby_fra: time = time(7, 0)
     baby_til: time = time(17, 0)
@@ -97,9 +97,15 @@ class Tilstand:
         return {
             ROLLE_FELLES: self.volum_felles,
             ROLLE_BABY: self.volum_babyrom,
-            ROLLE_GJEST: self.volum_gjesterom,
+            ROLLE_GJEST: self.volum_felles,  # gjesterommet følger felles
             ROLLE_EKSTRA: self.volum_ekstra,
         }.get(rolle, self.volum_felles)
+
+    def alarmvolum(self, rolle: str, dagtid: bool) -> float:
+        """Alarmvolum. Om natta høyst «Alarm om natta» på sonehøyttalerne."""
+        if dagtid or rolle == ROLLE_EKSTRA:
+            return self.volum_alarm
+        return min(self.volum_alarm, self.volum_alarm_natt)
 
 
 @dataclass
@@ -253,14 +259,12 @@ def lag_plan(
                          f"({_hhmm(tilstand.baby_fra)}–{_hhmm(tilstand.baby_til)})")
             elif rolle == ROLLE_GJEST and tilstand.gjester:
                 grunn = "gjester på besøk"
-            elif rolle == ROLLE_GJEST and not dagtid:
-                grunn = "natt"
 
             if grunn is not None:
                 _ikke(entity_id, rolle, grunn)
                 continue
             if er_alarm:
-                _spill(entity_id, rolle, tilstand.volum_alarm, "alarm")
+                _spill(entity_id, rolle, tilstand.alarmvolum(rolle, dagtid), "alarm")
                 continue
             volum = tilstand.rollevolum(rolle)
             if not dagtid:
@@ -315,14 +319,18 @@ def _alarm_plan(
                     for e, r in hoyttalere.alle()]
         return Plan([], {}, MODUS_ALARM, detaljer, "Alarm på høyttalere er av")
 
+    if dagtid is None:
+        dagtid = i_tidsrom(na, tilstand.dag_fra, tilstand.dag_til)
+
     if alarm_modus == ALARM_REGLER:
         # Som en vanlig melding, men med alarmvolum.
         vanlig = lag_plan(hoyttalere, tilstand, na, PRIORITET_ADVARSEL,
                           tilgjengelig, soner=soner, ekstra=ekstra, dagtid=dagtid)
-        volumer = {e: tilstand.volum_alarm for e in vanlig.maal}
+        volumer: dict[str, float] = {}
         for d in vanlig.detaljer:
             if d.spiller:
-                d.volum, d.grunn = tilstand.volum_alarm, "alarm (etter reglene)"
+                d.volum, d.grunn = tilstand.alarmvolum(d.rolle, dagtid), "alarm (etter reglene)"
+                volumer[d.entity_id] = d.volum
         return Plan(vanlig.maal, volumer, MODUS_ALARM, vanlig.detaljer, vanlig.grunn)
 
     # ALARM_VALGTE: bare høyttalerne i lista, uansett rolle.
@@ -336,13 +344,13 @@ def _alarm_plan(
         if tilgjengelig(entity_id):
             maal.append(entity_id)
             detaljer.append(Detalj(entity_id, rolle, True, "alarm (valgt)",
-                                   tilstand.volum_alarm))
+                                   tilstand.alarmvolum(rolle, dagtid)))
         else:
             detaljer.append(Detalj(entity_id, rolle, False, "utilgjengelig"))
     for entity_id, rolle in hoyttalere.alle():
         if entity_id not in alarm_liste:
             detaljer.append(Detalj(entity_id, rolle, False, "ikke valgt for alarm"))
-    volumer = {e: tilstand.volum_alarm for e in maal}
+    volumer = {d.entity_id: d.volum for d in detaljer if d.spiller}
     grunn = None if maal else "Ingen av alarmhøyttalerne svarer"
     return Plan(maal, volumer, MODUS_ALARM, detaljer, grunn)
 

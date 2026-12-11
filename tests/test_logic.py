@@ -65,11 +65,36 @@ def test_kveld_uten_babyrom():
     assert plan.maal == FELLES + [GJEST, EKSTRA]
 
 
-def test_natt_bare_felles_med_nattvolum():
+def test_natt_felles_og_gjesterom_med_nattvolum():
     plan = _plan(time(23, 0))
-    assert plan.maal == FELLES + [EKSTRA]
+    assert plan.maal == FELLES + [GJEST, EKSTRA]
     assert plan.modus == logic.MODUS_NATT
     assert plan.volumer["media_player.stue"] == 25
+    assert plan.volumer[GJEST] == 25
+
+
+def test_gjesterom_folger_felles_volum():
+    plan = _plan(time(10, 0), logic.Tilstand(volum_felles=55))
+    assert plan.volumer[GJEST] == 55 == plan.volumer["media_player.stue"]
+    plan = _plan(time(23, 0), logic.Tilstand(gjester=True))
+    assert GJEST not in plan.maal
+    assert _grunn(plan)[GJEST] == "gjester på besøk"
+
+
+def test_alarm_om_natta_dempes_men_ikke_ekstra():
+    t = logic.Tilstand(volum_alarm=90, volum_alarm_natt=40)
+    dag = _plan(time(10, 0), t, "alarm")
+    assert set(dag.volumer.values()) == {90}
+    natt = _plan(time(23, 0), t, "alarm")
+    assert natt.volumer[BABY] == 40 and natt.volumer["media_player.stue"] == 40
+    assert natt.volumer[EKSTRA] == 90
+    regler = _plan(time(23, 0), t, "alarm", alarm_modus=logic.ALARM_REGLER)
+    assert regler.volumer["media_player.stue"] == 40 and regler.volumer[EKSTRA] == 90
+    valgte = _plan(time(23, 0), t, "alarm", alarm_modus=logic.ALARM_VALGTE,
+                   alarm_liste=[BABY, EKSTRA])
+    assert valgte.volumer == {BABY: 40, EKSTRA: 90}
+    # Standard 100 = ingen endring.
+    assert set(_plan(time(23, 0), logic.Tilstand(), "alarm").volumer.values()) == {90}
 
 
 def test_gjester_tar_ut_gjesterom():
@@ -155,8 +180,13 @@ def test_storste_gruppe_der_alle_spiller_brukes():
     assert logic.del_med_grupper(plan, GRUPPER) == (
         [(G_GJEST, [*FELLES, GJEST])], [EKSTRA]
     )
-    # Natt: bare felles
+    # Natt: felles + gjesterom (samme nattvolum)
     plan = _plan(time(23, 30))
+    assert logic.del_med_grupper(plan, GRUPPER) == (
+        [(G_GJEST, [*FELLES, GJEST])], [EKSTRA]
+    )
+    # Natt med gjester: bare felles
+    plan = _plan(time(23, 30), logic.Tilstand(gjester=True))
     assert logic.del_med_grupper(plan, GRUPPER) == ([(G_FELLES, FELLES)], [EKSTRA])
 
 
@@ -166,10 +196,10 @@ def test_gruppe_med_utilgjengelig_men_ikke_slatt_av():
                          ekstra=[EKSTRA], testhoyttalere=[TEST])
     grupper = {G_FELLES: [*FELLES, gang], "media_player.g_to": FELLES}
     # Utilgjengelig (dratt ut): den store gruppen brukes som vanlig
-    plan = logic.lag_plan(h, logic.Tilstand(), time(23, 30), "info", lambda e: e != gang)
+    plan = logic.lag_plan(h, logic.Tilstand(gjester=True), time(23, 30), "info", lambda e: e != gang)
     assert logic.del_med_grupper(plan, grupper) == ([(G_FELLES, FELLES)], [EKSTRA])
     # Slått av: en gruppe uten den
-    av = logic.Tilstand(avslatt={gang})
+    av = logic.Tilstand(avslatt={gang}, gjester=True)
     plan = logic.lag_plan(h, av, time(23, 30), "info", lambda _: True)
     assert logic.del_med_grupper(plan, grupper) == (
         [("media_player.g_to", FELLES)], [EKSTRA]

@@ -32,6 +32,7 @@ from .config_flow import (
     HOYTTALER_SKJEMA,
     LOGG_SKJEMA,
     LYD_SKJEMA,
+    VOLUM_SKJEMA,
     _med_gamle_sovn,
     _valider_hoyttalere,
 )
@@ -79,6 +80,7 @@ SEKSJONER: list[tuple[str, vol.Schema, list[str] | None]] = [
     ("sovn", HOYTTALER_SKJEMA, [CONF_SOVN_SENSORER, CONF_SOVN_MODUS]),
     ("gruppe", HOYTTALER_SKJEMA, [f for p in zip(CONF_GRUPPER, CONF_GRUPPE_MEDLEMMER, strict=True) for f in p]),
     ("automatikk", AUTOMATIKK_SKJEMA, None),
+    ("volum", VOLUM_SKJEMA, None),
     ("alarm", ALARM_SKJEMA, None),
     ("lyd", LYD_SKJEMA, None),
     ("logg", LOGG_SKJEMA, None),
@@ -166,7 +168,7 @@ async def _tekster(hass: HomeAssistant) -> dict[str, Any]:
 def _alle_felt() -> dict[str, Any]:
     """Nøkkel -> selector for alt som kan endres fra siden."""
     ut: dict[str, Any] = {}
-    for skjema in (HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, LOGG_SKJEMA):
+    for skjema in (HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, VOLUM_SKJEMA, LOGG_SKJEMA):
         for nokkel, felt in skjema.schema.items():
             ut[str(nokkel)] = felt
     ut[CONF_MOTTAKERE] = None  # Egen liste, se _mottakere.
@@ -177,7 +179,7 @@ def _alle_felt() -> dict[str, Any]:
 
 
 def _valgfri(nokkel: str) -> bool:
-    for skjema in (HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, LOGG_SKJEMA):
+    for skjema in (HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, VOLUM_SKJEMA, LOGG_SKJEMA):
         for k in skjema.schema:
             if str(k) == nokkel:
                 return isinstance(k, vol.Optional) and not isinstance(k, vol.Required)
@@ -185,7 +187,7 @@ def _valgfri(nokkel: str) -> bool:
 
 
 def _standard(nokkel: str) -> Any:
-    for skjema in (HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, LOGG_SKJEMA):
+    for skjema in (HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, VOLUM_SKJEMA, LOGG_SKJEMA):
         for k in skjema.schema:
             if str(k) == nokkel and k.default is not vol.UNDEFINED:
                 return k.default()

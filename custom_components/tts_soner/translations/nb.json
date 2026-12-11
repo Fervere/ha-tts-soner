@@ -17,6 +17,7 @@
         "menu_options": {
           "hoyttalere": "Høyttalere og søvn",
           "push": "Push-mottakere",
+          "volum": "Volumgrenser",
           "lyd": "Lyd og stemme",
           "alarm": "Alarm og kvittering",
           "logg": "Varsellogg",
@@ -62,7 +63,7 @@
           "gruppe_6": "Gruppen, f.eks. en Google Home-gruppe. Brukes når alle høyttalerne i den skal spille (største gruppe først). Volumet settes på hver høyttaler etter rollen og tilbake etterpå.",
           "gruppe_6_medlemmer": "Velg nøyaktig de høyttalerne som er i gruppen (som i Google Home-appen). Er én for mye eller for lite, kan gruppen spille der den ikke skal, f.eks. i babyrommet.",
           "babyrom": "Spiller bare mellom «Babyrom fra» og «Babyrom til», og aldri mens «Baby sover» er på.",
-          "gjesterom": "Spiller bare mellom «Dagtid fra» og «Dagtid til», og aldri mens «Gjester» er på.",
+          "gjesterom": "Følger volumet til Felles og spiller også om natta (med nattvolum). Aldri mens «Gjester» er på.",
           "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, uansett tid og søvn.",
           "sovn_sensorer": "F.eks. søvnmodus på klokka, eller fokusnavnet fra iPhone (tekst som «Søvn»/«Sleep» regnes som sover).",
           "testhoyttalere": "De eneste som spiller når «Testmodus» er på."
@@ -76,6 +77,16 @@
         },
         "data_description": {
           "mottakere": "notify-handlinger, f.eks. mobile_app_kjell_vegar_mobil."
+        }
+      },
+      "volum": {
+        "title": "TTS-soner – volumgrenser",
+        "description": "Slideren viser fortsatt 0–100 %, men stopper på grensen. Gjelder også automasjoner. 100 = ingen grense.",
+        "data": {
+          "maks_volum_felles": "Felles (og gjesterom) maks",
+          "maks_volum_babyrom": "Babyrom maks",
+          "maks_volum_ekstra": "Ekstra maks",
+          "maks_volum_alarm": "Alarm maks"
         }
       },
       "lyd": {
@@ -158,7 +169,7 @@
           "baby_pa_min": "Hindrer at et kort besøk i senga slår den på.",
           "baby_av_min": "Hindrer at den slås av når babyen snur seg.",
           "gjester_entitet": "F.eks. input_boolean.gjeste_modus. Bryteren i TTS-soner styrer da den. Tomt = egen bryter.",
-          "dagtid_kilde": "Dagtid styrer gjesterommet og nattvolumet. Søvnsensorene velges under «Søvn og nattkø»."
+          "dagtid_kilde": "Dagtid styrer nattvolumet. Søvnsensorene velges under «Søvn og nattkø»."
         }
       }
     },
