@@ -103,6 +103,39 @@ CONF_LOGG_DAGER = "logg_dager"
 STANDARD_LOGG_DAGER = 90
 LOGG_MAKS = 5000
 
+# Oppsett: enhetsvakt (passer på at utstyr virker)
+EV_SIKKERHET = "sikkerhet"
+EV_PROBLEM = "problem"
+EV_TJENESTE = "tjeneste"
+EV_FRAKOBLET = "frakoblet"
+EV_KATEGORIER = (EV_SIKKERHET, EV_PROBLEM, EV_TJENESTE, EV_FRAKOBLET)
+EV_STRAKS = "straks"
+EV_DAGLIG = "daglig"
+EV_AV = "av"
+EV_MODUSER = (EV_STRAKS, EV_DAGLIG, EV_AV)
+
+CONF_EV_PA = "ev_pa"
+CONF_EV_MOTTAKERE = "ev_mottakere"
+CONF_EV_SAMLE_PA = "ev_samle_pa"
+CONF_EV_SAMLE_TID = "ev_samle_tid"
+CONF_EV_UNNTAK = "ev_unntak"
+CONF_EV_MODUS = {k: f"ev_{k}_modus" for k in EV_KATEGORIER}
+CONF_EV_PRIORITET = {k: f"ev_{k}_prioritet" for k in EV_KATEGORIER}
+CONF_EV_VENT = {k: f"ev_{k}_vent" for k in EV_KATEGORIER}
+STANDARD_EV_MODUS = {
+    EV_SIKKERHET: EV_STRAKS,
+    EV_PROBLEM: EV_STRAKS,
+    EV_TJENESTE: EV_STRAKS,
+    EV_FRAKOBLET: EV_DAGLIG,
+}
+# Minutter feilen må vare før den regnes med.
+STANDARD_EV_VENT = {EV_SIKKERHET: 5, EV_PROBLEM: 1, EV_TJENESTE: 1, EV_FRAKOBLET: 60}
+STANDARD_EV_SAMLE_TID = "18:00:00"
+# Etter omstart av Home Assistant: vent så integrasjonene rekker å starte.
+EV_OPPSTART_MIN = 10
+TJENESTE_EV_IGNORER = "enhetsvakt_ignorer"
+TJENESTE_EV_SAMLE = "enhetsvakt_samlemelding"
+
 # Tempo per prioritet (Chime TTS tts_speed, prosent)
 TEMPO = {"info": 100, "advarsel": 95, "alarm": 85}
 TEMPO_NOKLER = {"info": CONF_TEMPO_INFO, "advarsel": CONF_TEMPO_ADVARSEL, "alarm": CONF_TEMPO_ALARM}

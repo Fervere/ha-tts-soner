@@ -21,7 +21,8 @@
           "lyd": "Lyd og stemme",
           "alarm": "Alarm og kvittering",
           "logg": "Varsellogg",
-          "automatikk": "Automatikk (Baby sover, Gjester)"
+          "automatikk": "Automatikk (Baby sover, Gjester)",
+          "enhetsvakt": "Enhetsvakt (utstyr som slutter å virke)"
         }
       },
       "hoyttalere": {
@@ -170,6 +171,40 @@
           "baby_av_min": "Hindrer at den slås av når babyen snur seg.",
           "gjester_entitet": "F.eks. input_boolean.gjeste_modus. Bryteren i TTS-soner styrer da den. Tomt = egen bryter.",
           "dagtid_kilde": "Dagtid styrer nattvolumet. Søvnsensorene velges under «Søvn og nattkø»."
+        }
+      },
+      "enhetsvakt": {
+        "title": "TTS-soner – enhetsvakt",
+        "description": "Varsler når utstyr slutter å virke. Hver type kan varsles straks, tas med i en daglig samlemelding, eller slås av.",
+        "data": {
+          "ev_pa": "Enhetsvakt på",
+          "ev_mottakere": "Mottakere",
+          "ev_samle_pa": "Daglig samlemelding",
+          "ev_samle_tid": "Samlemelding kl.",
+          "ev_unntak": "Ignorer disse",
+          "ev_sikkerhet_modus": "Sikkerhetsutstyr: varsling",
+          "ev_sikkerhet_prioritet": "Sikkerhetsutstyr: prioritet",
+          "ev_sikkerhet_vent": "Sikkerhetsutstyr: vent før varsel",
+          "ev_problem_modus": "Problem-sensorer: varsling",
+          "ev_problem_prioritet": "Problem-sensorer: prioritet",
+          "ev_problem_vent": "Problem-sensorer: vent før varsel",
+          "ev_tjeneste_modus": "Tjenester (Uptime Kuma): varsling",
+          "ev_tjeneste_prioritet": "Tjenester (Uptime Kuma): prioritet",
+          "ev_tjeneste_vent": "Tjenester (Uptime Kuma): vent før varsel",
+          "ev_frakoblet_modus": "Frakoblet utstyr: varsling",
+          "ev_frakoblet_prioritet": "Frakoblet utstyr: prioritet",
+          "ev_frakoblet_vent": "Frakoblet utstyr: vent før varsel"
+        },
+        "data_description": {
+          "ev_pa": "Passer på sikkerhetsutstyr, problem-sensorer, tjenester i Uptime Kuma og utstyr som faller ut, og varsler med push (ikke høyttalere).",
+          "ev_mottakere": "Tomt = de samme som får vanlig push.",
+          "ev_samle_pa": "Én melding om dagen med det som er nytt siden sist. Kommer bare når noe nytt har falt ut.",
+          "ev_unntak": "Disse varsles aldri. «Ignorer» i varselet legger dem til her.",
+          "ev_sikkerhet_modus": "Røykvarslere, gass, CO, vannlekkasje og låser som mister kontakten.",
+          "ev_problem_modus": "Binærsensorer med enhetsklasse «problem» som slår inn.",
+          "ev_tjeneste_modus": "Tjenester i Uptime Kuma som er nede.",
+          "ev_frakoblet_modus": "Alt annet som er utilgjengelig.",
+          "ev_sikkerhet_prioritet": "Advarsel og alarm kan også spilles på høyttalerne, etter oppsettet under Lyd og Alarm."
         }
       }
     },
@@ -342,6 +377,26 @@
           "description": "Tekst som skal finnes i meldingen."
         }
       }
+    },
+    "enhetsvakt_ignorer": {
+      "name": "Enhetsvakt: ignorer",
+      "description": "Enhetsvakten varsler ikke lenger om disse. Varsler om dem fjernes fra telefonene.",
+      "fields": {
+        "entity_id": {
+          "name": "Entiteter",
+          "description": "Entitetene som skal ignoreres."
+        }
+      }
+    },
+    "enhetsvakt_samlemelding": {
+      "name": "Enhetsvakt: send samlemelding",
+      "description": "Send samlemeldingen nå, med det som er nytt siden sist.",
+      "fields": {
+        "alle": {
+          "name": "Ta med alt",
+          "description": "Også feil som var med i en samlemelding før."
+        }
+      }
     }
   },
   "selector": {
@@ -383,6 +438,13 @@
         "tid": "Klokkeslett (Dagtid fra/til)",
         "sovn": "Søvnsensorer: dag når ingen sover",
         "begge": "Begge: innenfor klokkeslett og ingen sover"
+      }
+    },
+    "ev_modus": {
+      "options": {
+        "straks": "Straks",
+        "daglig": "Daglig samlemelding",
+        "av": "Av"
       }
     }
   }

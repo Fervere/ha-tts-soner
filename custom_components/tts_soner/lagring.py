@@ -150,6 +150,36 @@ class VarselLogg(_Lagret):
         return ut
 
 
+class EnhetsvaktLager(_Lagret):
+    """Enhetsvakten: når hver feil startet, hva som er varslet og hva som er rapportert."""
+
+    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+        super().__init__(hass, f"{entry_id}.enhetsvakt")
+
+    @property
+    def siden(self) -> dict[str, str]:
+        """entity_id -> når feilen startet (iso). Overlever omstart."""
+        return self.data.setdefault("siden", {})
+
+    @property
+    def varslet(self) -> dict[str, dict[str, Any]]:
+        """Gruppenøkkel -> push som er sendt straks og skal fjernes når feilen er borte."""
+        return self.data.setdefault("varslet", {})
+
+    @property
+    def rapportert(self) -> list[str]:
+        """entity_id-er som allerede har vært med i en samlemelding."""
+        return self.data.setdefault("rapportert", [])
+
+    @property
+    def sist_samle(self) -> str | None:
+        return self.data.get("sist_samle")
+
+    @sist_samle.setter
+    def sist_samle(self, verdi: str | None) -> None:
+        self.data["sist_samle"] = verdi
+
+
 class AktiveAlarmer(_Lagret):
     """Alarmer som venter på kvittering."""
 

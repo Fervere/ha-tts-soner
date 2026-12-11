@@ -7,13 +7,14 @@
 const INFO_HVERT = 30000;
 const MIN_PAUSE = 400;
 
-const VIEWS = { "": "oversikt", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/statistikk": "statistikk", "/innstillinger": "innstillinger", "/info": "info" };
-const STIER = { oversikt: "", hoyttalere: "/hoyttalere", varsler: "/varsler", statistikk: "/statistikk", innstillinger: "/innstillinger", info: "/info" };
+const VIEWS = { "": "oversikt", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/statistikk": "statistikk", "/enhetsvakt": "enhetsvakt", "/innstillinger": "innstillinger", "/info": "info" };
+const STIER = { oversikt: "", hoyttalere: "/hoyttalere", varsler: "/varsler", statistikk: "/statistikk", enhetsvakt: "/enhetsvakt", innstillinger: "/innstillinger", info: "/info" };
 const FANER = [
   ["oversikt", "Oversikt", "mdi:view-dashboard-outline"],
   ["hoyttalere", "Høyttalere", "mdi:speaker-multiple"],
   ["varsler", "Varsler", "mdi:history"],
   ["statistikk", "Statistikk", "mdi:chart-bar"],
+  ["enhetsvakt", "Enhetsvakt", "mdi:shield-check-outline"],
   ["innstillinger", "Innstillinger", "mdi:cog-outline"],
   ["info", "Info", "mdi:book-open-variant"],
 ];
@@ -71,7 +72,18 @@ const SEKSJON_NAVN = {
   volum: ["Volumgrenser", "mdi:volume-high"],
   lyd: ["Lyd og stemme", "mdi:account-voice"],
   logg: ["Varsellogg", "mdi:history"],
+  enhetsvakt: ["Enhetsvakt", "mdi:shield-check-outline"],
 };
+
+// Enhetsvakten: kategoriene i samme rekkefølge som i integrasjonen.
+const EV_KAT = [
+  ["sikkerhet", "Sikkerhetsutstyr", "mdi:smoke-detector-variant", "Røykvarslere, gass, CO, vannlekkasje og låser som mister kontakten."],
+  ["problem", "Problem-sensorer", "mdi:alert-circle-outline", "Sensorer som melder problem, f.eks. papirstopp, feil på støvsugeren eller utdatert backup."],
+  ["tjeneste", "Tjenester", "mdi:server-network", "Tjenester i Uptime Kuma som er nede."],
+  ["frakoblet", "Frakoblet utstyr", "mdi:lan-disconnect", "Alt annet som er utilgjengelig, f.eks. en sensor med tomt batteri."],
+];
+const EV_NAVN = Object.fromEntries(EV_KAT.map(([k, navn, ikon]) => [k, { navn, ikon }]));
+const EV_MODUS = [["straks", "Straks"], ["daglig", "Daglig samlemelding"], ["av", "Av"]];
 
 const PERIODER = [
   [1, "Siste døgn"],
@@ -514,6 +526,29 @@ class TtsSonerPanel extends HTMLElement {
         this._planlegg(true);
         break;
       }
+      case "ev-mottaker": {
+        const valgte = new Set(this._verdi("ev_mottakere") || []);
+        if (valgte.has(d.id)) valgte.delete(d.id);
+        else valgte.add(d.id);
+        this._utkast.ev_mottakere = [...valgte];
+        this._planlegg(true);
+        break;
+      }
+      case "ev-ignorer":
+        await this._evUnntak((d.ids || "").split(",").filter(Boolean), true);
+        break;
+      case "ev-ta-med":
+        await this._evUnntak([d.entity], false);
+        break;
+      case "ev-samle":
+        await this._evSamle(d.alle === "1");
+        break;
+      case "ev-apne":
+        if (d.enhet) {
+          history.pushState(null, "", `/config/devices/device/${d.enhet}`);
+          window.dispatchEvent(new CustomEvent("location-changed", { detail: { replace: false } }));
+        } else this._merInfo(d.entity);
+        break;
       case "oppdater":
         this._hentInfo();
         if (this._view === "varsler") this._hentLogg();
@@ -674,6 +709,30 @@ class TtsSonerPanel extends HTMLElement {
     }
   }
 
+  async _evUnntak(ider, leggTil) {
+    const liste = new Set(this._verdi("ev_unntak") || []);
+    for (const id of ider) leggTil ? liste.add(id) : liste.delete(id);
+    const ny = [...liste].sort();
+    if (await this._lagre({ ev_unntak: ny }, leggTil ? "Ignoreres fra nå" : "Tatt med igjen", false)) {
+      delete this._utkast.ev_unntak;
+      this._info.values.ev_unntak = ny;
+    }
+  }
+
+  async _evSamle(alle) {
+    try {
+      const svar = await this._hass.callWS({
+        type: "call_service", domain: "tts_soner", service: "enhetsvakt_samlemelding",
+        service_data: { alle }, return_response: true,
+      });
+      const r = svar?.response || {};
+      this._vis(r.sendt ? `Samlemelding sendt (${r.nye} ${r.nye === 1 ? "enhet" : "enheter"})` : "Ingen nye feil å melde");
+    } catch (err) {
+      this._vis(err?.message || String(err), true);
+    }
+    setTimeout(() => this._hentInfo(), 500);
+  }
+
   _settRolle(entity, rolle) {
     if (rolle) this._roller.roller[entity] = rolle;
     else delete this._roller.roller[entity];
@@ -714,7 +773,7 @@ class TtsSonerPanel extends HTMLElement {
     const endringer = {};
     for (const k of this._seksjonNokler(navn)) if (k in this._utkast) endringer[k] = this._utkast[k];
     if (!Object.keys(endringer).length) return;
-    const direkte = navn === "lyd";
+    const direkte = navn === "lyd" || navn === "enhetsvakt";
     if (await this._lagre(endringer, "Lagret", !direkte)) for (const k of Object.keys(endringer)) delete this._utkast[k];
   }
 
@@ -747,6 +806,7 @@ class TtsSonerPanel extends HTMLElement {
     else if (this._view === "innstillinger") innhold = this._innstillingFane();
     else if (this._view === "info") innhold = this._infoFane();
     else if (this._view === "statistikk") innhold = this._statistikkFane();
+    else if (this._view === "enhetsvakt") innhold = this._enhetsvaktFane();
     else innhold = this._oversikt();
 
     const faner = e
@@ -1570,10 +1630,120 @@ actions:
       <div class="dempet liten">${dato(v.tid)} · ${p.navn}</div></div><div class="merker">${merker.join("")}</div></div>${detaljer}</li>`;
   }
 
+
+  // ------------------------------------------------------------ fane: enhetsvakt
+
+  _enhetsvaktFane() {
+    const w = this._info.watch || { grupper: [], ignorert: [] };
+    return this._evStatus(w) + this._evInnstillinger(w) + this._evIgnorert(w);
+  }
+
+  _evStatusTekst(g, w) {
+    if (g.modus === "daglig") {
+      if (g.varslet) return ["Med i samlemelding", ""];
+      return g.klar ? ["I neste samlemelding", "info"] : ["Venter", ""];
+    }
+    if (g.varslet) return ["Varslet", "warn"];
+    if (!g.klar) return ["Venter", ""];
+    if (!w.pa) return ["Vakten er av", ""];
+    return w.i_oppstart ? ["Venter på oppstart", ""] : ["Sendes nå", "warn"];
+  }
+
+  _evStatus(w) {
+    const synlige = (w.grupper || []).filter((g) => g.modus !== "av");
+    const skjult = (w.grupper || []).length - synlige.length;
+    const linjer = [];
+    if (!w.pa) linjer.push(`<li><span><b>Enhetsvakten er av.</b> Den ser etter feil, men sender ingen varsler. Slå den på under «Innstillinger» nedenfor.</span></li>`);
+    else if (w.i_oppstart) linjer.push(`<li><span><b>Starter opp.</b> Venter til ${esc(klokke(w.oppstart_til))} før noe varsles, så alt rekker å koble til etter omstart.</span></li>`);
+    const rader = synlige
+      .map((g) => {
+        const k = EV_NAVN[g.kategori] || { navn: g.kategori, ikon: "mdi:alert" };
+        const [status, klasse] = this._evStatusTekst(g, w);
+        const ider = g.entiteter.map((e) => e.entity_id);
+        const tittel = g.enhet || g.entiteter[0]?.navn || ider[0];
+        const sensorer = g.enhet ? g.entiteter.map((e) => esc(e.navn)).join(", ") : "";
+        return `<li>
+          <ha-icon icon="${k.ikon}" class="${g.kategori === "sikkerhet" ? "bad-ikon" : ""}"></ha-icon>
+          <div><b>${esc(tittel)}</b>
+            <div class="dempet liten">${esc([g.rom, k.navn, `siden ${dato(g.siden)}`].filter(Boolean).join(" · "))}</div>
+            ${sensorer ? `<div class="liten">${sensorer}</div>` : ""}</div>
+          <div class="hoyre"><span class="chip ${klasse}">${esc(status)}</span>
+            <button class="knapp" data-action="ev-apne" data-enhet="${esc(g.enhet_id || "")}" data-entity="${esc(ider[0])}">Åpne</button>
+            <button class="knapp" data-action="ev-ignorer" data-ids="${esc(ider.join(","))}" ${this._lagrer ? "disabled" : ""}>Ignorer</button></div>
+        </li>`;
+      })
+      .join("");
+    const tom = `<li><span class="ok"><ha-icon icon="mdi:check-circle-outline"></ha-icon>Alt virker.</span></li>`;
+    const neste = w.neste_samle ? `Neste samlemelding ${esc(dato(w.neste_samle))}.` : "";
+    const sist = w.sist_skannet ? `Sjekket ${esc(klokke(w.sist_skannet))}.` : "";
+    return `<section class="kort"><header><ha-icon icon="${synlige.length ? "mdi:shield-alert-outline" : "mdi:shield-check-outline"}"></ha-icon><h2>Akkurat nå</h2>
+        <span class="merke">${synlige.length} ${synlige.length === 1 ? "feil" : "feil"}</span></header>
+      ${linjer.length ? `<ul class="liste kom-i-gang">${linjer.join("")}</ul>` : ""}
+      <ul class="liste ev-liste">${rader || tom}</ul>
+      <p class="dempet liten">${[sist, neste, skjult ? `${skjult} feil i kategorier som er slått av, vises ikke.` : ""].filter(Boolean).join(" ")}
+        «Ignorer» gjør at enhetsvakten aldri varsler om dem. Du finner dem under «Ignorert» nedenfor.</p></section>`;
+  }
+
+  _evInnstillinger(w) {
+    const endret = (k) => (k in this._utkast ? "endret" : "");
+    const pa = !!this._verdi("ev_pa");
+    const valgte = new Set(this._verdi("ev_mottakere") || []);
+    const vanlige = this._info.values.mottakere || [];
+    const mottakere = (this._info.recipients || [])
+      .filter((m) => m.mobil || valgte.has(m.id))
+      .map((m) => `<button class="chip knapp-chip ${valgte.has(m.id) ? "pa" : ""}" data-action="ev-mottaker" data-id="${esc(m.id)}">${esc(mottakerNavn(m.id))}</button>`)
+      .join("");
+    const samlePa = !!this._verdi("ev_samle_pa");
+    const tid = String(this._verdi("ev_samle_tid") || "18:00").slice(0, 5);
+    const rader = EV_KAT.map(([k, navn, ikon, tekst]) => {
+      const mk = `ev_${k}_modus`, pk = `ev_${k}_prioritet`, vk = `ev_${k}_vent`;
+      const modus = this._verdi(mk) || "straks";
+      const prio = this._verdi(pk) || "info";
+      return `<tr>
+        <td><div class="ev-kat"><ha-icon icon="${ikon}"></ha-icon><div><b>${navn}</b><div class="dempet liten">${tekst}</div></div></div></td>
+        <td class="${endret(mk)}"><select data-change="felt" data-key="${mk}">${EV_MODUS.map(([v, t]) => `<option value="${v}" ${v === modus ? "selected" : ""}>${t}</option>`).join("")}</select></td>
+        <td class="${endret(pk)}"><select data-change="felt" data-key="${pk}" ${modus === "av" ? "disabled" : ""}>${PRIO_REKKE.map((p) => `<option value="${p}" ${p === prio ? "selected" : ""}>${PRIO[p].navn}</option>`).join("")}</select></td>
+        <td class="${endret(vk)}"><div class="tall"><input class="smal" type="number" min="0" max="1440" step="1" value="${esc(this._verdi(vk) ?? "")}" data-change="felt" data-key="${vk}" ${modus === "av" ? "disabled" : ""}><span>min</span></div></td>
+      </tr>`;
+    }).join("");
+    return `<section class="kort"><header><ha-icon icon="mdi:cog-outline"></ha-icon><h2>Innstillinger</h2></header>
+      <div class="skjema">
+        <div class="felt ${endret("ev_pa")}"><label class="hake stor-hake"><input type="checkbox" data-change="felt" data-key="ev_pa" ${pa ? "checked" : ""}>
+          <span>Enhetsvakt er på<div class="dempet liten">Varsler med push når utstyr slutter å virke. Spilles ikke på høyttalerne, med mindre du gir en kategori prioritet advarsel eller alarm.</div></span></label></div>
+        <div class="felt ${endret("ev_mottakere")}"><label>Mottakere</label><div class="chips">${mottakere || `<span class="dempet liten">Fant ingen mobiler.</span>`}</div>
+          <div class="dempet liten">${valgte.size ? "Bare disse får varsler fra enhetsvakten." : `Ingen valgt: de samme som får vanlig push (${esc(vanlige.map(mottakerNavn).join(", ") || "ingen")}).`}</div></div>
+        <div class="felt ${endret("ev_samle_pa")} ${endret("ev_samle_tid")}"><label class="hake stor-hake"><input type="checkbox" data-change="felt" data-key="ev_samle_pa" ${samlePa ? "checked" : ""}>
+          <span>Daglig samlemelding kl. <input class="ev-tid" type="time" value="${esc(tid)}" data-change="felt" data-key="ev_samle_tid" ${samlePa ? "" : "disabled"}>
+          <div class="dempet liten">Én melding med det som er nytt siden sist, for kategorier med «Daglig samlemelding». Kommer bare når noe nytt har falt ut. Uten haken sendes ingen samlemelding.</div></span></label></div>
+      </div>
+      <h3>Hva den passer på</h3>
+      <div class="tabell-rull"><table class="stat-tabell ev-tabell"><thead><tr><th></th><th>Varsling</th><th>Prioritet</th><th>Vent før varsel</th></tr></thead><tbody>${rader}</tbody></table></div>
+      <p class="dempet liten">«Vent før varsel» er hvor lenge feilen må vare, så korte blink ikke gir varsel. Når feilen er rettet, fjernes varselet fra telefonene.</p>
+      ${this._lagreKnapper("enhetsvakt")}
+      <div class="ev-send"><button class="knapp" data-action="ev-samle" data-alle="0"><ha-icon icon="mdi:send"></ha-icon>Send samlemelding nå</button>
+        <button class="knapp" data-action="ev-samle" data-alle="1">Send med alt som er nede</button></div></section>`;
+  }
+
+  _evIgnorert(w) {
+    const liste = this._verdi("ev_unntak") || [];
+    const felt = this._finnFelt("ev_unntak");
+    const rader = liste
+      .map((id) => `<li><div><b>${esc(this._entitetNavn(id))}</b><div class="dempet liten">${esc([this._entitetRom(id), this._entitetTilstand(id)].filter(Boolean).join(" · "))}</div></div>
+        <button class="knapp" data-action="ev-ta-med" data-entity="${esc(id)}" ${this._lagrer ? "disabled" : ""}>Ta med igjen</button></li>`)
+      .join("");
+    const sok = felt
+      ? `<div class="skjema"><div class="felt ${"ev_unntak" in this._utkast ? "endret" : ""}"><label>Legg til</label>${this._entitetVelger(felt, liste, true)}</div></div>
+        ${"ev_unntak" in this._utkast ? this._lagreKnapper("enhetsvakt") : ""}`
+      : "";
+    return `<section class="kort"><header><ha-icon icon="mdi:eye-off-outline"></ha-icon><h2>Ignorert</h2><span class="merke">${liste.length}</span></header>
+      <p class="dempet liten">Enhetsvakten varsler aldri om disse. Bruk det for ting som er av med vilje.</p>
+      <ul class="liste">${rader || `<li class="dempet">Ingenting er ignorert.</li>`}</ul>${sok}</section>`;
+  }
+
   // ------------------------------------------------------------ fane: innstillinger
 
   _innstillingFane() {
-    const seksjoner = (this._info.sections || []).map((s) => this._seksjon(s)).join("");
+    const seksjoner = (this._info.sections || []).filter((s) => s.name !== "enhetsvakt").map((s) => this._seksjon(s)).join("");
     return this._pushSeksjon() + seksjoner +
       `<p class="dempet liten midt">Endringer lagres i integrasjonens oppsett, akkurat som under Enheter og tjenester → TTS-soner → Konfigurer.</p>`;
   }
@@ -1915,7 +2085,7 @@ actions:
     return treff;
   }
 
-  _entitetVelger(f, v) {
+  _entitetVelger(f, v, utenChips = false) {
     const valgte = f.type === "entity" ? (v ? [v] : []) : v || [];
     const chips = valgte
       .map((id) => {
@@ -1941,7 +2111,8 @@ actions:
       }${treff.length > vis.length ? `<li class="dempet tom">${treff.length - vis.length} til – skriv mer for å snevre inn</li>` : ""}</ul>`;
     }
     const plassholder = f.type === "entity" && valgte.length ? "Søk for å bytte …" : "Søk etter navn, rom eller id …";
-    return `<div class="chips">${chips || `<span class="dempet liten">Ingen valgt</span>`}</div>
+    const valgtListe = utenChips ? "" : `<div class="chips">${chips || `<span class="dempet liten">Ingen valgt</span>`}</div>`;
+    return `${valgtListe}
       <div class="entitet-sok"><ha-icon icon="mdi:magnify"></ha-icon>
         <input type="search" placeholder="${plassholder}" value="${esc(sok)}" data-input="entitet-sok" data-key="${f.key}" autocomplete="off"></div>
       ${resultat}`;
@@ -2197,6 +2368,14 @@ li.klikkbar:hover { background: color-mix(in srgb, var(--primary-color) 6%, tran
 .stat-forklaring { display: flex; gap: 14px; font-size: 12px; color: var(--ts-dempet); margin: 2px 0 8px; }
 .stat-forklaring i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .tabell-rull { overflow-x: auto; }
+.ev-liste li > ha-icon { flex: none; color: var(--ts-warn); }
+.ev-liste li > ha-icon.bad-ikon { color: var(--ts-bad); }
+.ev-liste .hoyre { flex-wrap: wrap; justify-content: flex-end; }
+.ev-kat { display: flex; gap: 10px; align-items: flex-start; min-width: 220px; }
+.ev-kat ha-icon { color: var(--primary-color); flex: none; }
+.ev-tabell select { max-width: 190px; }
+.ev-tid { width: 120px; min-width: 120px; }
+.ev-send { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
 .stat-tabell { width: 100%; border-collapse: collapse; font-size: 13px; }
 .stat-tabell th { text-align: left; font-weight: 500; color: var(--ts-dempet); padding: 6px 8px 6px 0; border-bottom: 1px solid var(--ts-linje); white-space: nowrap; }
 .stat-tabell td { padding: 7px 8px 7px 0; border-bottom: 1px solid var(--ts-linje); vertical-align: middle; }

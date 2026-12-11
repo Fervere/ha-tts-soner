@@ -23,6 +23,7 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     TextSelector,
+    TimeSelector,
 )
 
 from .logic import (
@@ -87,6 +88,19 @@ from .const import (
     CONF_CHIME_ALARM_SLUTT,
     CONF_CHIME_INFO,
     CONF_EKSTRA,
+    CONF_EV_MODUS,
+    CONF_EV_MOTTAKERE,
+    CONF_EV_PA,
+    CONF_EV_PRIORITET,
+    CONF_EV_SAMLE_PA,
+    CONF_EV_SAMLE_TID,
+    CONF_EV_UNNTAK,
+    CONF_EV_VENT,
+    EV_KATEGORIER,
+    EV_MODUSER,
+    STANDARD_EV_MODUS,
+    STANDARD_EV_SAMLE_TID,
+    STANDARD_EV_VENT,
     CONF_FELLES,
     CONF_GRUPPE_MEDLEMMER,
     CONF_GRUPPER,
@@ -216,6 +230,42 @@ LOGG_SKJEMA = vol.Schema(
     }
 )
 
+_PRIORITET_VALG = SelectSelector(
+    SelectSelectorConfig(
+        options=[PRIORITET_INFO, PRIORITET_ADVARSEL, PRIORITET_ALARM],
+        translation_key="prioritet",
+    )
+)
+
+ENHETSVAKT_SKJEMA = vol.Schema(
+    {
+        vol.Required(CONF_EV_PA, default=False): BooleanSelector(),
+        vol.Optional(CONF_EV_MOTTAKERE, default=[]): SelectSelector(
+            SelectSelectorConfig(options=[], multiple=True, custom_value=True)
+        ),
+        vol.Required(CONF_EV_SAMLE_PA, default=True): BooleanSelector(),
+        vol.Required(CONF_EV_SAMLE_TID, default=STANDARD_EV_SAMLE_TID): TimeSelector(),
+        **{
+            felt: valg
+            for k in EV_KATEGORIER
+            for felt, valg in (
+                (
+                    vol.Required(CONF_EV_MODUS[k], default=STANDARD_EV_MODUS[k]),
+                    _valg("ev_modus", list(EV_MODUSER)),
+                ),
+                (vol.Required(CONF_EV_PRIORITET[k], default=PRIORITET_INFO), _PRIORITET_VALG),
+                (
+                    vol.Required(CONF_EV_VENT[k], default=STANDARD_EV_VENT[k]),
+                    _tall(0, 1440, 1, "min"),
+                ),
+            )
+        },
+        vol.Optional(CONF_EV_UNNTAK, default=[]): EntitySelector(
+            EntitySelectorConfig(multiple=True)
+        ),
+    }
+)
+
 _LYD = SelectSelector(
     SelectSelectorConfig(options=CHIME_LYDER, custom_value=True, sort=True)
 )
@@ -256,17 +306,34 @@ LYD_SKJEMA = vol.Schema(
 )
 
 
-def push_skjema(hass: HomeAssistant, valgte: list[str]) -> vol.Schema:
-    """Velg blant notify-handlingene som finnes (mobilappene først)."""
+def _notify_valg(hass: HomeAssistant, valgte: list[str]) -> list[str]:
+    """Notify-handlingene som finnes (mobilappene først), pluss de som er valgt."""
     tjenester = sorted(
         hass.services.async_services_for_domain("notify"),
         key=lambda t: (not t.startswith("mobile_app_"), t),
     )
     valg = [t for t in tjenester if t not in ("notify", "send_message")]
-    valg += [v for v in valgte if v not in valg]
+    return valg + [v for v in valgte if v not in valg]
+
+
+def push_skjema(hass: HomeAssistant, valgte: list[str]) -> vol.Schema:
+    """Velg blant notify-handlingene som finnes (mobilappene først)."""
+    valg = _notify_valg(hass, valgte)
     return vol.Schema(
         {
             vol.Optional(CONF_MOTTAKERE, default=[]): SelectSelector(
+                SelectSelectorConfig(options=valg, multiple=True, custom_value=True)
+            ),
+        }
+    )
+
+
+def enhetsvakt_skjema(hass: HomeAssistant, valgte: list[str]) -> vol.Schema:
+    """Enhetsvakten, med mottakerne som finnes nå å velge blant."""
+    valg = _notify_valg(hass, valgte)
+    return ENHETSVAKT_SKJEMA.extend(
+        {
+            vol.Optional(CONF_EV_MOTTAKERE, default=[]): SelectSelector(
                 SelectSelectorConfig(options=valg, multiple=True, custom_value=True)
             ),
         }
@@ -352,7 +419,10 @@ class TtsSonerOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         return self.async_show_menu(
             step_id="init",
-            menu_options=["hoyttalere", "push", "automatikk", "volum", "lyd", "alarm", "logg"],
+            menu_options=[
+                "hoyttalere", "push", "automatikk", "volum", "lyd", "alarm", "logg",
+                "enhetsvakt",
+            ],
         )
 
     def _lagre(self, skjema: vol.Schema, svar: dict[str, Any]) -> ConfigFlowResult:
@@ -448,5 +518,23 @@ class TtsSonerOptionsFlow(OptionsFlow):
             step_id="automatikk",
             data_schema=self.add_suggested_values_to_schema(
                 AUTOMATIKK_SKJEMA, dict(self.config_entry.options)
+            ),
+        )
+
+    async def async_step_enhetsvakt(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        valgte = list(self.config_entry.options.get(CONF_EV_MOTTAKERE, []))
+        skjema = enhetsvakt_skjema(self.hass, valgte)
+        if user_input is not None:
+            svar = dict(user_input)
+            svar[CONF_EV_MOTTAKERE] = _rens_mottakere(
+                {CONF_MOTTAKERE: svar.get(CONF_EV_MOTTAKERE, [])}
+            )[CONF_MOTTAKERE]
+            return self._lagre(ENHETSVAKT_SKJEMA, svar)
+        return self.async_show_form(
+            step_id="enhetsvakt",
+            data_schema=self.add_suggested_values_to_schema(
+                skjema, dict(self.config_entry.options)
             ),
         )

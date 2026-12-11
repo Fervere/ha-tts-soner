@@ -1,4 +1,4 @@
-"""Sensorer: hvor TTS spilles akkurat nå og hvorfor, og varselloggen."""
+"""Sensorer: hvor TTS spilles akkurat nå og hvorfor, varselloggen og enhetsvakten."""
 
 from __future__ import annotations
 
@@ -15,6 +15,8 @@ from homeassistant.helpers.event import (
 )
 
 from . import TtsSonerConfigEntry
+from .const import EV_KATEGORIER
+from .enhetsvakt import linje
 from .entity import TtsSonerEntitet
 from .logic import Plan
 from .manager import TtsSonerManager
@@ -32,6 +34,7 @@ async def async_setup_entry(
             Modus(manager),
             SisteVarsel(manager),
             SistVarslet(manager),
+            EnhetsvaktFeil(manager),
         ]
     )
 
@@ -199,3 +202,39 @@ class SistVarslet(_LoggSensor):
     @property
     def native_value(self) -> datetime | None:
         return self.manager.logg.sist_varslet
+
+
+class EnhetsvaktFeil(_LoggSensor):
+    """Antall enheter med feil akkurat nå, med lista som attributter."""
+
+    _attr_name = "Enhetsvakt"
+    _attr_icon = "mdi:shield-check-outline"
+    _attr_native_unit_of_measurement = "feil"
+    _unrecorded_attributes = frozenset(EV_KATEGORIER)
+
+    def __init__(self, manager: TtsSonerManager) -> None:
+        super().__init__(manager, "enhetsvakt")
+
+    @property
+    def native_value(self) -> int:
+        return sum(self.manager.enhetsvakt.antall().values())
+
+    @property
+    def icon(self) -> str:
+        return "mdi:shield-alert-outline" if self.native_value else "mdi:shield-check-outline"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        vakt = self.manager.enhetsvakt
+        ut: dict[str, Any] = {
+            "pa": vakt.oppsett.pa,
+            "antall": vakt.antall(),
+            "neste_samlemelding": vakt.neste_samlemelding(),
+        }
+        for kategori in EV_KATEGORIER:
+            ut[kategori] = [
+                linje(g).removeprefix("• ")
+                for g in vakt.grupper
+                if g.kategori == kategori and vakt.oppsett.modus[kategori] != "av"
+            ]
+        return ut

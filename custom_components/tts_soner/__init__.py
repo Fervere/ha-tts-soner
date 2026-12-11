@@ -43,13 +43,15 @@ from .const import (
     ATTR_VARSLE_TTS,
     ATTR_VENT,
     DOMAIN,
+    TJENESTE_EV_IGNORER,
+    TJENESTE_EV_SAMLE,
     TJENESTE_HENT_LOGG,
     TJENESTE_KVITTER,
     TJENESTE_SAY,
     TJENESTE_STILLE,
     TJENESTE_VARSLE,
 )
-from .lagring import AktiveAlarmer, NattKo, VarselLogg
+from .lagring import AktiveAlarmer, EnhetsvaktLager, NattKo, VarselLogg
 from .logic import ALARM_MODUSER, PRIORITET_INFO, PRIORITETER
 from .manager import TtsSonerManager
 from .panel import (
@@ -131,6 +133,11 @@ HENT_LOGG_SKJEMA = vol.Schema(
 )
 
 
+EV_IGNORER_SKJEMA = vol.Schema({vol.Required("entity_id"): cv.entity_ids})
+
+EV_SAMLE_SKJEMA = vol.Schema({vol.Optional("alle", default=False): cv.boolean})
+
+
 def _manager(hass: HomeAssistant) -> TtsSonerManager:
     for entry in hass.config_entries.async_entries(DOMAIN):
         if entry.state is ConfigEntryState.LOADED:
@@ -197,8 +204,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         )
         return {"antall": len(varsler), "varsler": varsler}
 
+    async def _ev_ignorer(call: ServiceCall) -> ServiceResponse:
+        nye = await _manager(hass).enhetsvakt.async_ignorer(call.data["entity_id"])
+        return {"ignorert": nye}
+
+    async def _ev_samle(call: ServiceCall) -> ServiceResponse:
+        return await _manager(hass).enhetsvakt.async_samlemelding(alle=call.data["alle"])
+
     for navn, funksjon, skjema in (
         (TJENESTE_SAY, _say, SAY_SKJEMA),
+        (TJENESTE_EV_IGNORER, _ev_ignorer, EV_IGNORER_SKJEMA),
+        (TJENESTE_EV_SAMLE, _ev_samle, EV_SAMLE_SKJEMA),
         (TJENESTE_VARSLE, _varsle, VARSLE_SKJEMA),
         (TJENESTE_KVITTER, _kvitter, KVITTER_SKJEMA),
         (TJENESTE_STILLE, _stille, STILLE_SKJEMA),
@@ -249,8 +265,9 @@ async def async_unload_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) ->
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None:
-    """Integrasjonen er slettet: fjern siden, lagret nattkø, logg og alarmer."""
+    """Integrasjonen er slettet: fjern siden, lagret nattkø, logg, alarmer og enhetsvakt."""
     async_fjern_panel_hvis_ubrukt(hass)
     await NattKo(hass, entry.entry_id).async_slett_fil()
     await VarselLogg(hass, entry.entry_id, 0).async_slett_fil()
     await AktiveAlarmer(hass, entry.entry_id).async_slett_fil()
+    await EnhetsvaktLager(hass, entry.entry_id).async_slett_fil()

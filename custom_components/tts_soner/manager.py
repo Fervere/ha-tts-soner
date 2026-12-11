@@ -43,6 +43,14 @@ from .const import (
     CONF_CHIME_ALARM_SLUTT,
     CONF_CHIME_INFO,
     CONF_EKSTRA,
+    CONF_EV_MODUS,
+    CONF_EV_MOTTAKERE,
+    CONF_EV_PA,
+    CONF_EV_PRIORITET,
+    CONF_EV_SAMLE_PA,
+    CONF_EV_SAMLE_TID,
+    CONF_EV_UNNTAK,
+    CONF_EV_VENT,
     CONF_FELLES,
     CONF_GRUPPE_MEDLEMMER,
     CONF_GRUPPER,
@@ -96,6 +104,7 @@ from .const import (
     STANDARD_TTS_PLATFORM,
     TEMPO,
 )
+from .enhetsvakt import Enhetsvakt
 from .lagring import AktiveAlarmer, NattKo, VarselLogg, na_iso, ny_id
 from .statistikk import Avspillinger
 from .logic import (
@@ -273,6 +282,7 @@ class TtsSonerManager:
         self._ko: deque[_Jobb] = deque()
         self._signal = asyncio.Event()
         self._malinger: set[Callable[[], None]] = set()
+        self.enhetsvakt = Enhetsvakt(hass, self)
 
     # --- Oppstart og stopp ---------------------------------------------------
 
@@ -318,6 +328,7 @@ class TtsSonerManager:
             )
         self._les_automatikk()
         self.entry.async_on_unload(async_at_started(self.hass, self._ved_oppstart))
+        await self.enhetsvakt.async_start()
 
     # --- Automatikk: Baby sover og Gjester ------------------------------------
 
@@ -518,6 +529,8 @@ class TtsSonerManager:
         *TEMPO_NOKLER.values(), CONF_PAUSE_FOR, CONF_SENK_MUSIKK,
         CONF_CHIME_INFO, CONF_CHIME_ADVARSEL, CONF_CHIME_ALARM, CONF_CHIME_ALARM_SLUTT,
         *CONF_GRUPPER, *CONF_GRUPPE_MEDLEMMER,
+        CONF_EV_PA, CONF_EV_MOTTAKERE, CONF_EV_SAMLE_PA, CONF_EV_SAMLE_TID, CONF_EV_UNNTAK,
+        *CONF_EV_MODUS.values(), *CONF_EV_PRIORITET.values(), *CONF_EV_VENT.values(),
     }
 
     @callback
@@ -531,6 +544,7 @@ class TtsSonerManager:
         self.oppsett = nye
         self.hoyttalere.testhoyttalere = les_testhoyttalere(nye)
         self.alarm_liste = list(nye.get(CONF_ALARM_LISTE) or [])
+        self.enhetsvakt.les_oppsett(nye)
         self.oppdatert()
         return True
 

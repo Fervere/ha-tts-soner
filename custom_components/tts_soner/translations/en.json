@@ -21,7 +21,8 @@
           "lyd": "Sound and voice",
           "alarm": "Alarm and acknowledgement",
           "logg": "Log",
-          "automatikk": "Automation (baby, guests)"
+          "automatikk": "Automation (baby, guests)",
+          "enhetsvakt": "Device watch (equipment that stops working)"
         }
       },
       "hoyttalere": {
@@ -170,6 +171,40 @@
           "baby_av_min": "Avoids turning off when the baby moves.",
           "gjester_entitet": "E.g. input_boolean.guest_mode. Empty = own switch.",
           "dagtid_kilde": "Daytime controls the night volume. Sleep sensors are chosen under sleep settings."
+        }
+      },
+      "enhetsvakt": {
+        "title": "TTS-soner – device watch",
+        "description": "Notifies when equipment stops working. Each kind can be sent at once, included in a daily summary, or turned off.",
+        "data": {
+          "ev_pa": "Device watch on",
+          "ev_mottakere": "Recipients",
+          "ev_samle_pa": "Daily summary",
+          "ev_samle_tid": "Summary at",
+          "ev_unntak": "Ignore these",
+          "ev_sikkerhet_modus": "Safety devices: notify",
+          "ev_sikkerhet_prioritet": "Safety devices: priority",
+          "ev_sikkerhet_vent": "Safety devices: wait before notifying",
+          "ev_problem_modus": "Problem sensors: notify",
+          "ev_problem_prioritet": "Problem sensors: priority",
+          "ev_problem_vent": "Problem sensors: wait before notifying",
+          "ev_tjeneste_modus": "Services (Uptime Kuma): notify",
+          "ev_tjeneste_prioritet": "Services (Uptime Kuma): priority",
+          "ev_tjeneste_vent": "Services (Uptime Kuma): wait before notifying",
+          "ev_frakoblet_modus": "Disconnected devices: notify",
+          "ev_frakoblet_prioritet": "Disconnected devices: priority",
+          "ev_frakoblet_vent": "Disconnected devices: wait before notifying"
+        },
+        "data_description": {
+          "ev_pa": "Watches safety devices, problem sensors, Uptime Kuma services and devices that drop out, and notifies by push (not speakers).",
+          "ev_mottakere": "Empty = the same recipients as regular push.",
+          "ev_samle_pa": "One message a day with what is new since last time. Only sent when something new has dropped out.",
+          "ev_unntak": "These are never reported. «Ignore» in the notification adds them here.",
+          "ev_sikkerhet_modus": "Smoke, gas, CO, leak sensors and locks that lose contact.",
+          "ev_problem_modus": "Binary sensors with device class «problem» that turn on.",
+          "ev_tjeneste_modus": "Uptime Kuma services that are down.",
+          "ev_frakoblet_modus": "Everything else that is unavailable.",
+          "ev_sikkerhet_prioritet": "Warning and alarm may also play on speakers, following the Sound and Alarm settings."
         }
       }
     },
@@ -342,6 +377,26 @@
           "description": "Text to find."
         }
       }
+    },
+    "enhetsvakt_ignorer": {
+      "name": "Device watch: ignore",
+      "description": "The device watch stops reporting these. Notifications about them are removed from the phones.",
+      "fields": {
+        "entity_id": {
+          "name": "Entities",
+          "description": "The entities to ignore."
+        }
+      }
+    },
+    "enhetsvakt_samlemelding": {
+      "name": "Device watch: send summary",
+      "description": "Send the summary now, with what is new since last time.",
+      "fields": {
+        "alle": {
+          "name": "Include everything",
+          "description": "Also faults that were in an earlier summary."
+        }
+      }
     }
   },
   "selector": {
@@ -383,6 +438,13 @@
         "tid": "Clock times",
         "sovn": "Sleep sensors: day when nobody sleeps",
         "begge": "Both: within times and nobody sleeps"
+      }
+    },
+    "ev_modus": {
+      "options": {
+        "straks": "At once",
+        "daglig": "Daily summary",
+        "av": "Off"
       }
     }
   }

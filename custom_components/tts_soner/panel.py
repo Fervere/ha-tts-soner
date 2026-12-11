@@ -29,6 +29,7 @@ from homeassistant.util import dt as dt_util
 from .config_flow import (
     ALARM_SKJEMA,
     AUTOMATIKK_SKJEMA,
+    ENHETSVAKT_SKJEMA,
     HOYTTALER_SKJEMA,
     LOGG_SKJEMA,
     LYD_SKJEMA,
@@ -44,6 +45,7 @@ from .const import (
     CONF_CHIME_INFO,
     CONF_BABYROM,
     CONF_EKSTRA,
+    CONF_EV_MOTTAKERE,
     CONF_FELLES,
     CONF_GRUPPE_MEDLEMMER,
     CONF_GRUPPER,
@@ -84,7 +86,14 @@ SEKSJONER: list[tuple[str, vol.Schema, list[str] | None]] = [
     ("alarm", ALARM_SKJEMA, None),
     ("lyd", LYD_SKJEMA, None),
     ("logg", LOGG_SKJEMA, None),
+    # Vises i egen fane, «Enhetsvakt».
+    ("enhetsvakt", ENHETSVAKT_SKJEMA, None),
 ]
+ALLE_SKJEMA = (
+    HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, VOLUM_SKJEMA,
+    LOGG_SKJEMA, ENHETSVAKT_SKJEMA,
+)
+MOTTAKER_NOKLER = (CONF_MOTTAKERE, CONF_EV_MOTTAKERE)
 
 
 async def async_setup_panel(hass: HomeAssistant, versjon: str) -> None:
@@ -168,10 +177,11 @@ async def _tekster(hass: HomeAssistant) -> dict[str, Any]:
 def _alle_felt() -> dict[str, Any]:
     """Nøkkel -> selector for alt som kan endres fra siden."""
     ut: dict[str, Any] = {}
-    for skjema in (HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, VOLUM_SKJEMA, LOGG_SKJEMA):
+    for skjema in ALLE_SKJEMA:
         for nokkel, felt in skjema.schema.items():
             ut[str(nokkel)] = felt
     ut[CONF_MOTTAKERE] = None  # Egen liste, se _mottakere.
+    ut[CONF_EV_MOTTAKERE] = None  # Likeså.
     ut[CONF_TESTHOYTTALER] = selector.EntitySelector(
         selector.EntitySelectorConfig(domain="media_player")
     )
@@ -179,7 +189,7 @@ def _alle_felt() -> dict[str, Any]:
 
 
 def _valgfri(nokkel: str) -> bool:
-    for skjema in (HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, VOLUM_SKJEMA, LOGG_SKJEMA):
+    for skjema in ALLE_SKJEMA:
         for k in skjema.schema:
             if str(k) == nokkel:
                 return isinstance(k, vol.Optional) and not isinstance(k, vol.Required)
@@ -187,7 +197,7 @@ def _valgfri(nokkel: str) -> bool:
 
 
 def _standard(nokkel: str) -> Any:
-    for skjema in (HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, VOLUM_SKJEMA, LOGG_SKJEMA):
+    for skjema in ALLE_SKJEMA:
         for k in skjema.schema:
             if str(k) == nokkel and k.default is not vol.UNDEFINED:
                 return k.default()
@@ -219,6 +229,8 @@ def _beskriv(nokkel: str, felt: Any, tekster: dict[str, Any]) -> dict[str, Any]:
         )
         ut.update(type="multi" if c.get("multiple") else "select", options=valg,
                   labels={v: etiketter.get(v, v) for v in valg})
+    elif isinstance(felt, selector.TimeSelector):
+        ut.update(type="time")
     elif isinstance(felt, selector.EntitySelector):
         domene = felt.config.get("domain")
         ut.update(type="entities" if felt.config.get("multiple") else "entity",
@@ -232,7 +244,7 @@ def _valider(nokkel: str, verdi: Any) -> Any:
     felt = _alle_felt()
     if nokkel not in felt:
         raise vol.Invalid(f"Ukjent innstilling: {nokkel}")
-    if nokkel == CONF_MOTTAKERE:
+    if nokkel in MOTTAKER_NOKLER:
         if not isinstance(verdi, list):
             raise vol.Invalid("Mottakere må være en liste")
         return [
@@ -375,9 +387,10 @@ async def ws_info(
     verdier = {
         k: oppsett.get(k, _standard(k))
         for k in felt
-        if k != CONF_MOTTAKERE
+        if k not in MOTTAKER_NOKLER
     }
-    verdier[CONF_MOTTAKERE] = list(oppsett.get(CONF_MOTTAKERE, []))
+    for k in MOTTAKER_NOKLER:
+        verdier[k] = list(oppsett.get(k, []))
 
     plan = manager.plan()
     connection.send_result(
@@ -389,7 +402,10 @@ async def ws_info(
                 "values": verdier,
                 "sections": seksjoner,
                 "speakers": _hoyttalere(hass, manager),
-                "recipients": _mottakere(hass, verdier[CONF_MOTTAKERE]),
+                "recipients": _mottakere(
+                    hass, [*verdier[CONF_MOTTAKERE], *verdier[CONF_EV_MOTTAKERE]]
+                ),
+                "watch": manager.enhetsvakt.status(),
                 "plan": {
                     "modus": plan.modus,
                     "grunn": plan.grunn,

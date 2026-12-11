@@ -595,7 +595,7 @@ async def test_side_info_logg_og_lagre(hass, freezer, chime_kall, push_kall, has
     info = (await klient.receive_json())["result"]["entry"]
     assert info["entities"]["baby_sover"] == "switch.tts_soner_baby_sover"
     assert info["values"]["felles"] == OPPSETT["felles"]
-    assert {s["name"] for s in info["sections"]} == {"sovn", "gruppe", "automatikk", "volum", "alarm", "lyd", "logg"}
+    assert {s["name"] for s in info["sections"]} == {"sovn", "gruppe", "automatikk", "volum", "alarm", "lyd", "logg", "enhetsvakt"}
     alarm = next(s for s in info["sections"] if s["name"] == "alarm")
     modus = next(f for f in alarm["fields"] if f["key"] == "alarm_modus")
     assert modus["type"] == "select" and modus["labels"]["regler"].startswith("Etter")

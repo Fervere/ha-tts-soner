@@ -1,15 +1,16 @@
 # TTS-soner for Home Assistant
 
-Alt-i-ett varsling: push til Android og iPhone (med bilde og knapper), høyttalere etter regler for babysøvn, gjester og natt, alarmer som må kvitteres, og en varsellogg du kan filtrere. Avspilling via [Chime TTS](https://github.com/nimroddolev/chime_tts).
+Alt-i-ett varsling: push til Android og iPhone (med bilde og knapper), høyttalere etter regler for babysøvn, gjester og natt, alarmer som må kvitteres, en varsellogg du kan filtrere, og en enhetsvakt som sier fra når utstyr slutter å virke. Avspilling via [Chime TTS](https://github.com/nimroddolev/chime_tts).
 
 ## Egen side i menyen: «Varsling»
 
-Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har seks faner:
+Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har sju faner:
 
 - **Oversikt**: aktiv alarm med *Stille* og *Kvitter*, modus og brytere (Høyttalervarsler, Baby sover, Gjester, Testmodus), hvilke høyttalere som får en melding akkurat nå og hvorfor ikke, volum, tider, nattkø og et skjema for å sende et varsel.
 - **Høyttalere**: velg rolle for hver høyttaler fra en liste gruppert på rom, og hvilke som er test- og alarmhøyttalere. Test og Alarm lagres med en gang; nye roller krever Lagre (integrasjonen lastes da på nytt).
 - **Varsler**: loggen med filter på info, advarsel og alarm, periode og søk. Trykk på et varsel for detaljer og hvem som trykket på knapper.
 - **Innstillinger**: push-mottakere (med Android/iPhone og testknapp), søvnsensorer, alarm, lyd og stemme, og hvor lenge loggen beholdes.
+- **Enhetsvakt**: hva som ikke virker akkurat nå, med *Åpne* og *Ignorer*, innstillingene for enhetsvakten og det som er ignorert.
 - **Statistikk**: meldinger per dag og time, tid til lyd per høyttaler, hvor lang tid stemmen bruker, og når reservestemmen tok over.
 - **Info**: hvordan det henger sammen, og hvordan du bruker handlingene og entitetene i automasjoner, med eksempler du kan kopiere.
 
@@ -179,10 +180,33 @@ data:
 response_variable: logg
 ```
 
+## Enhetsvakt
+
+Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det som skal følges med på, også utstyr du legger til senere.
+
+| Kategori | Hva | Standard |
+|---|---|---|
+| Sikkerhetsutstyr | Røykvarslere, gass, CO, vannlekkasje, sikkerhetssensorer og låser som mister kontakten | Straks, etter 5 min |
+| Problem-sensorer | Binærsensorer med enhetsklasse *problem* som slår inn (papirstopp, feil på støvsugeren, utdatert backup …) | Straks, etter 1 min |
+| Tjenester | Tjenester i Uptime Kuma som er nede | Straks, etter 1 min |
+| Frakoblet utstyr | Alt annet som er utilgjengelig | Daglig samlemelding, etter 60 min |
+
+- Hver kategori kan varsles **straks**, tas med i en **daglig samlemelding** eller slås **av**, med egen prioritet og ventetid.
+- Varsler gjelder per enhet: en røykvarsler med fem sensorer gir ett varsel. Knappene er *Åpne enheten* og *Ignorer*.
+- Når feilen er rettet, fjernes varselet fra telefonene.
+- Samlemeldingen kommer på valgt klokkeslett, bare når noe **nytt** har falt ut, og sier hvor mye som fortsatt er nede fra før. Den kan slås av.
+- *Ignorer* (i varselet eller på siden) gjør at enhetsvakten aldri varsler om det igjen. Lista kan endres på siden.
+- Når hver feil startet, lagres, så en omstart av Home Assistant ikke gjør gamle feil nye. De første 10 minuttene etter en omstart varsles ingenting, så alt rekker å koble til.
+- Varslene er push, med samme mottakere som vanlig push eller egne. Med prioritet *info* spilles de ikke på høyttalerne.
+- Enhetsvakten er av til du slår den på, under fanen *Enhetsvakt* eller i Konfigurer.
+- Skjulte og deaktiverte entiteter følges ikke med på, og heller ikke knapper, scener, skript, automasjoner og hjelpere.
+
 ## Andre handlinger
 
 - `tts_soner.say`: bare høyttalere, uten push.
 - `tts_soner.kvitter` / `tts_soner.stille`: for én `alarm_id`, eller alle.
+- `tts_soner.enhetsvakt_ignorer`: enhetsvakten varsler ikke lenger om disse entitetene.
+- `tts_soner.enhetsvakt_samlemelding`: send samlemeldingen nå (`alle: true` tar med også det som er meldt før).
 
 ## Entiteter (enheten «TTS-soner»)
 
@@ -191,14 +215,14 @@ response_variable: logg
 | Brytere | Høyttalervarsler, Baby sover, Gjester, Testmodus, «Høyttaler …» per høyttaler, «Push …» per mottaker |
 | Volum | felles (også gjesterom), babyrom, ekstra, natt (maks), når baby sover (maks), alarm, alarm om natta (maks), test |
 | Klokkeslett | Babyrom fra/til, Dagtid fra/til, Nattkø senest |
-| Sensorer | Aktive høyttalere, Modus, Siste varsel, Sist varslet, Aktiv alarm |
+| Sensorer | Aktive høyttalere, Modus, Siste varsel, Sist varslet, Aktiv alarm, Enhetsvakt (antall feil, med lista per kategori) |
 | Kalendere | Varsler info, Varsler advarsel, Varsler alarm |
 | Huskeliste | Nattkø |
 | Knapper | Spill nattkø nå, Gjenta siste, Kvitter alarm, Stille alarm |
 
 ## Oppsett
 
-**Konfigurer** på integrasjonen gir en meny: *Høyttalere og søvn*, *Push-mottakere*, *Volumgrenser*, *Lyd og stemme*, *Alarm og kvittering*, *Varsellogg*.
+**Konfigurer** på integrasjonen gir en meny: *Høyttalere og søvn*, *Push-mottakere*, *Volumgrenser*, *Lyd og stemme*, *Alarm og kvittering*, *Varsellogg*, *Enhetsvakt*.
 
 ## Bytte ut et eksisterende Master-script
 

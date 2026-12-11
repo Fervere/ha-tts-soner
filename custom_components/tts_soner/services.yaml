@@ -170,3 +170,18 @@ hent_logg:
     sok:
       selector:
         text:
+
+enhetsvakt_ignorer:
+  fields:
+    entity_id:
+      required: true
+      selector:
+        entity:
+          multiple: true
+
+enhetsvakt_samlemelding:
+  fields:
+    alle:
+      default: false
+      selector:
+        boolean:
