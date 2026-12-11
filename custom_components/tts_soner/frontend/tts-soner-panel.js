@@ -32,6 +32,17 @@ const ROLLER = [
   ["ekstra", "Ekstra"],
 ];
 const ROLLE_NAVN = { felles: "Felles", baby: "Babyrom", gjest: "Gjesterom", ekstra: "Ekstra", test: "Test" };
+// Regler som holder en høyttaler stille akkurat nå, med ikon. «slått av» er ditt eget valg og vises som før.
+const REGEL_IKON = [
+  ["gjester", "mdi:account-group"],
+  ["baby sover", "mdi:baby-carriage"],
+  ["babytid", "mdi:clock-outline"],
+  ["natt", "mdi:weather-night"],
+  ["høyttalervarsler er av", "mdi:volume-off"],
+  ["utilgjengelig", "mdi:lan-disconnect"],
+];
+const regelIkon = (grunn) => (REGEL_IKON.find(([k]) => (grunn || "").includes(k)) || [])[1];
+const storForbokstav = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 
 const BRYTERE = [
   ["varsler_pa", "Høyttalervarsler", "mdi:bullhorn"],
@@ -915,19 +926,23 @@ class TtsSonerPanel extends HTMLElement {
         const pa = bryter ? this._hass.states[bryter]?.state === "on" : true;
         const viaG = viaGruppe[d.entity_id];
         const iTakt = viaG ? `<span class="merke" title="Spilles via ${esc(this._hass.states[viaG]?.attributes?.friendly_name || viaG)}">i takt</span>` : "";
+        const ikon = !d.spiller ? regelIkon(d.grunn) : undefined;
+        const blokkert = Boolean(ikon) && pa;
         const status = d.spiller
           ? `<span class="ok"><ha-icon icon="mdi:check-circle"></ha-icon>${d.volum !== undefined ? `${d.volum} %` : "spiller"}</span>`
-          : `<span class="dempet">${esc(d.grunn)}</span>`;
+          : ikon
+            ? `<span class="chip regel"><ha-icon icon="${ikon}"></ha-icon>${esc(storForbokstav(d.grunn))}</span>`
+            : `<span class="dempet">${esc(d.grunn)}</span>`;
         return `<li>
           <div class="navn" data-action="mer" data-entity="${esc(d.entity_id)}"><b>${esc(d.navn || d.entity_id)}</b><span class="merke">${esc(ROLLE_NAVN[d.rolle] || d.rolle)}</span>${iTakt}</div>
           <div class="hoyre">${status}${
-            bryter ? `<label class="vippe" title="TTS på denne høyttaleren"><input type="checkbox" data-change="hoyttaler" data-entity="${esc(d.entity_id)}" ${pa ? "checked" : ""}><span></span></label>` : ""
+            bryter ? `<label class="vippe${blokkert ? " blokkert" : ""}" title="${blokkert ? `På, men stille nå: ${esc(d.grunn)}` : "TTS på denne høyttaleren"}"><input type="checkbox" data-change="hoyttaler" data-entity="${esc(d.entity_id)}" ${pa ? "checked" : ""}><span></span></label>` : ""
           }</div></li>`;
       })
       .join("");
     const forklaring = test
       ? "Testmodus er på: bare høyttalerne du slår på her, spiller. Endringen gjelder med en gang."
-      : "Hvem som får en vanlig melding akkurat nå, og hvorfor ikke. Bryteren slår TTS av for én høyttaler.";
+      : "Hvem som får en vanlig melding akkurat nå, og hvorfor ikke. Bryteren slår TTS av for én høyttaler. Grå bryter: på, men stille nå på grunn av regelen i merket.";
     return `<section class="kort ${test ? "testkort" : ""}"><header><ha-icon icon="${test ? "mdi:test-tube" : "mdi:speaker-multiple"}"></ha-icon><h2>${test ? "Høyttalere i testen" : "Høyttalere nå"}</h2></header>
       <p class="dempet liten">${forklaring}</p>
       <ul class="liste">${rader}</ul></section>`;
@@ -2111,6 +2126,9 @@ textarea { width: 100%; resize: vertical; }
 .vippe span::before { content: ""; position: absolute; width: 14px; height: 14px; left: 3px; top: 3px; border-radius: 50%; background: #fff; transition: .15s; }
 .vippe input:checked + span { background: var(--primary-color); }
 .vippe input:checked + span::before { transform: translateX(16px); }
+.vippe.blokkert input:checked + span { background: var(--disabled-text-color, #9e9e9e); }
+.vippe.blokkert span::after { content: ""; position: absolute; left: 6px; top: 6px; width: 2px; height: 8px; border-left: 2px solid #fff; border-right: 2px solid #fff; box-sizing: content-box; }
+.chip.regel { background: color-mix(in srgb, var(--ts-warn) 22%, transparent); font-size: 12px; padding: 2px 8px; white-space: nowrap; }
 .kort.info-del { padding: 0; }
 .chip.info { background: color-mix(in srgb, var(--ts-info) 18%, transparent); }
 .chip.warn { background: color-mix(in srgb, var(--ts-warn) 22%, transparent); }
