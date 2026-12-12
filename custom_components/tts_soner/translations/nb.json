@@ -193,24 +193,32 @@
           "ev_tjeneste_vent": "Tjenester (Uptime Kuma): vent før varsel",
           "ev_frakoblet_modus": "Frakoblet utstyr: varsling",
           "ev_frakoblet_prioritet": "Frakoblet utstyr: prioritet",
-          "ev_frakoblet_vent": "Frakoblet utstyr: vent før varsel"
+          "ev_frakoblet_vent": "Frakoblet utstyr: vent før varsel",
+          "ev_uten_enhet": "Ta med sensorer uten enhet",
+          "ev_unntak_enheter": "Ignorer disse enhetene",
+          "ev_unntak_omrader": "Ignorer disse rommene",
+          "ev_unntak_integrasjoner": "Ignorer disse integrasjonene"
         },
         "data_description": {
           "ev_pa": "Passer på sikkerhetsutstyr, problem-sensorer, tjenester i Uptime Kuma og utstyr som faller ut, og varsler med push (ikke høyttalere).",
-          "ev_mottakere": "Tomt = de samme som får vanlig push.",
+          "ev_mottakere": "Påkrevd når enhetsvakten er på. Enhetsvakten sender aldri til alle.",
           "ev_samle_pa": "Én melding om dagen med det som er nytt siden sist. Kommer bare når noe nytt har falt ut.",
           "ev_unntak": "Disse varsles aldri. «Ignorer» i varselet legger dem til her.",
           "ev_sikkerhet_modus": "Røykvarslere, gass, CO, vannlekkasje og låser som mister kontakten.",
           "ev_problem_modus": "Binærsensorer med enhetsklasse «problem» som slår inn.",
           "ev_tjeneste_modus": "Tjenester i Uptime Kuma som er nede.",
           "ev_frakoblet_modus": "Alt annet som er utilgjengelig.",
-          "ev_sikkerhet_prioritet": "Advarsel og alarm kan også spilles på høyttalerne, etter oppsettet under Lyd og Alarm."
+          "ev_sikkerhet_prioritet": "Advarsel og alarm kan også spilles på høyttalerne, etter oppsettet under Lyd og Alarm.",
+          "ev_uten_enhet": "Frakoblede sensorer som ikke hører til en enhet, f.eks. malsensorer og grupper. Av som standard, fordi de ofte er utilgjengelige med vilje.",
+          "ev_unntak_enheter": "Hele enheten, også sensorer som kommer senere.",
+          "ev_unntak_integrasjoner": "Domenet til integrasjonen, f.eks. dreame_vacuum."
         }
       }
     },
     "error": {
       "ingen_hoyttalere": "Velg minst én høyttaler.",
-      "duplikat": "En høyttaler kan bare ha én rolle."
+      "duplikat": "En høyttaler kan bare ha én rolle.",
+      "ev_mangler_mottakere": "Velg minst én mottaker før enhetsvakten slås på."
     }
   },
   "services": {
@@ -380,11 +388,23 @@
     },
     "enhetsvakt_ignorer": {
       "name": "Enhetsvakt: ignorer",
-      "description": "Enhetsvakten varsler ikke lenger om disse. Varsler om dem fjernes fra telefonene.",
+      "description": "Enhetsvakten varsler ikke lenger om disse entitetene, enhetene, rommene eller integrasjonene. Varsler om dem fjernes fra telefonene.",
       "fields": {
         "entity_id": {
           "name": "Entiteter",
           "description": "Entitetene som skal ignoreres."
+        },
+        "device_id": {
+          "name": "Enheter",
+          "description": "Hele enheter, også sensorer som kommer senere."
+        },
+        "area_id": {
+          "name": "Rom",
+          "description": "Alt i rommene."
+        },
+        "integrasjon": {
+          "name": "Integrasjoner",
+          "description": "Domenet, f.eks. dreame_vacuum."
         }
       }
     },

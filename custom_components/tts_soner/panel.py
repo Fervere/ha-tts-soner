@@ -46,6 +46,7 @@ from .const import (
     CONF_BABYROM,
     CONF_EKSTRA,
     CONF_EV_MOTTAKERE,
+    CONF_EV_PA,
     CONF_FELLES,
     CONF_GRUPPE_MEDLEMMER,
     CONF_GRUPPER,
@@ -464,6 +465,7 @@ def ws_logg(
         vol.Required("endringer"): dict,
     }
 )
+@websocket_api.require_admin
 @callback
 def ws_lagre(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
@@ -497,6 +499,12 @@ def ws_lagre(
             }.get(feil["base"], feil["base"])
             connection.send_error(msg["id"], "invalid_format", tekst)
             return
+    if nye.get(CONF_EV_PA) and not nye.get(CONF_EV_MOTTAKERE):
+        connection.send_error(
+            msg["id"], "invalid_format",
+            "Velg minst én mottaker før enhetsvakten slås på.",
+        )
+        return
 
     hass.config_entries.async_update_entry(entry, options=nye)
     connection.send_result(msg["id"], {"ok": True})
@@ -522,6 +530,12 @@ def ws_statistikk(
         return
     manager = entry.runtime_data
     if msg["nullstill"]:
+        if not connection.user.is_admin:
+            connection.send_error(
+                msg["id"], websocket_api.ERR_UNAUTHORIZED,
+                "Bare administratorer kan nullstille statistikken",
+            )
+            return
         manager.statistikk.nullstill()
     avspillinger = manager.statistikk.elementer
     navn = {

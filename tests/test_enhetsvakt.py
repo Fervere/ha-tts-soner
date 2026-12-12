@@ -4,6 +4,7 @@ from datetime import datetime, time, timedelta
 
 from freezegun.api import FrozenDateTimeFactory
 import pytest
+import voluptuous as vol
 
 from homeassistant.config_entries import ConfigEntryState
 from homeassistant.core import HomeAssistant, ServiceCall
@@ -351,3 +352,114 @@ async def test_siden_viser_enhetsvakten_og_lagrer_uten_omlasting(hass, freezer, 
     assert push_kall[KV] == []
     assert len(push_kall[SARAH]) == 3
     assert all(g["kategori"] != "frakoblet" for g in manager.enhetsvakt.status()["grupper"])
+
+
+# --- Forbedringer: mindre støy, ignorering, flomvern, mottakere ----------------------
+
+
+async def test_frakoblet_bare_naar_hele_enheten_er_nede(hass, freezer, push_kall):
+    entry, _ = await _sett_opp(hass, freezer, ev_frakoblet_modus="straks")
+    kilde = MockConfigEntry(domain="test")
+    kilde.add_to_hass(hass)
+    # Støvsuger: et rom finnes ikke (utilgjengelig), men støvsugeren virker.
+    _lag_entitet(hass, kilde, "sensor.pablo_rom_5", "unavailable", enhet="Pablo", navn="Rom 5")
+    _lag_entitet(hass, kilde, "sensor.pablo_batteri", "88", enhet="Pablo", navn="Batteri")
+    # Brannmelderen: røyk regnes som sikkerhet, batteriet skal ikke også gi «frakoblet».
+    _lag_entitet(hass, kilde, "sensor.brannmelder_batteri", "unavailable", enhet="Brannmelder",
+                 navn="Batteri")
+    # Uten enhet: tas bare med når bryteren er på.
+    _lag_entitet(hass, kilde, "sensor.malsensor", "unavailable", navn="Malsensor")
+    await _sjekk(hass, entry)
+    vakt = entry.runtime_data.enhetsvakt
+    assert {g.tittel_navn: g.kategori for g in vakt.grupper} == {
+        "Brannmelder": "sikkerhet", "Skriver": "problem", "Immich": "tjeneste",
+        "Termometer": "frakoblet",
+    }
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "ev_uten_enhet": True})
+    await _sjekk(hass, entry)
+    assert "Malsensor" in {g.tittel_navn for g in vakt.grupper}
+
+
+async def test_ignorer_enhet_rom_og_integrasjon(hass, freezer, push_kall):
+    entry, enheter = await _sett_opp(hass, freezer)
+    await _sjekk(hass, entry)
+    rom = ar.async_get(hass).async_get_area_by_name("Stue")
+    svar = await hass.services.async_call(
+        DOMAIN, "enhetsvakt_ignorer",
+        {"device_id": [enheter["skriver"]], "area_id": [rom.id], "integrasjon": ["uptime_kuma"]},
+        blocking=True, return_response=True,
+    )
+    assert set(svar["ignorert"]) == {"ev_unntak_enheter", "ev_unntak_omrader", "ev_unntak_integrasjoner"}
+    push_kall[KV].clear()
+    await _sjekk(hass, entry)
+    vakt = entry.runtime_data.enhetsvakt
+    assert [g.tittel_navn for g in vakt.grupper] == ["Termometer"]
+    # Varslene om det som nå er ignorert, fjernes fra telefonen.
+    assert sorted(k.data["message"] for k in push_kall[KV]) == ["clear_notification"] * 3
+    status = vakt.status()
+    assert [e["navn"] for e in status["ignorert_enheter"]] == ["Skriver"]
+    assert [a["navn"] for a in status["ignorert_omrader"]] == ["Stue"]
+    assert [i["id"] for i in status["ignorert_integrasjoner"]] == ["uptime_kuma"]
+    with pytest.raises(vol.Invalid):
+        await hass.services.async_call(DOMAIN, "enhetsvakt_ignorer", {}, blocking=True)
+
+
+async def test_mange_nye_feil_gir_ett_varsel(hass, freezer, push_kall):
+    entry, _ = await _sett_opp(hass, freezer, ev_frakoblet_modus="straks",
+                               ev_sikkerhet_modus="av", ev_problem_modus="av",
+                               ev_tjeneste_modus="av")
+    kilde = MockConfigEntry(domain="test")
+    kilde.add_to_hass(hass)
+    for i in range(4):
+        _lag_entitet(hass, kilde, f"sensor.lampe_{i}", "unavailable", enhet=f"Lampe {i}", navn="Lys")
+    await _sjekk(hass, entry)
+    [samlet] = push_kall[KV]
+    assert samlet.data["title"] == "🔌 Frakoblet: 5 nye"
+    assert samlet.data["message"] == (
+        "Mange feil på en gang (frakoblet utstyr):\n• Termometer (Ute): Temperatur\n"
+        "• Lampe 0: Lys\n• Lampe 1: Lys\n• Lampe 2: Lys\n• Lampe 3: Lys"
+    )
+
+    # Det felles varselet blir stående til alle er rettet.
+    push_kall[KV].clear()
+    for i in range(4):
+        hass.states.async_set(f"sensor.lampe_{i}", "on")
+    await _sjekk(hass, entry)
+    assert push_kall[KV] == []
+    hass.states.async_set("sensor.termometer_temp", "3")
+    await _sjekk(hass, entry)
+    [fjern] = push_kall[KV]
+    assert fjern.data["message"] == "clear_notification"
+    assert fjern.data["data"]["tag"] == "tts_soner_ev_mange_frakoblet"
+
+
+async def test_mottakere_er_paakrevd(hass, freezer, push_kall, hass_ws_client):
+    entry, _ = await _sett_opp(hass, freezer, ekte_klokke=True, ev_pa=False, ev_mottakere=[])
+    klient = await hass_ws_client(hass)
+    await klient.send_json({"id": 1, "type": f"{DOMAIN}/lagre", "endringer": {"ev_pa": True}})
+    svar = await klient.receive_json()
+    assert not svar["success"]
+    assert "mottaker" in svar["error"]["message"]
+    # Slått på uten mottakere (eldre oppsett): sender ingenting, heller ikke til alle.
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "ev_pa": True})
+    await _sjekk(hass, entry)
+    assert push_kall[KV] == [] and push_kall[SARAH] == []
+    assert entry.runtime_data.enhetsvakt.status()["mangler_mottakere"] is True
+    svar = await hass.services.async_call(DOMAIN, "enhetsvakt_samlemelding", {"alle": True},
+                                          blocking=True, return_response=True)
+    assert svar["sendt"] is False
+
+
+async def test_bare_administrator_kan_lagre(hass, freezer, push_kall, hass_ws_client, hass_read_only_access_token):
+    entry, _ = await _sett_opp(hass, freezer, ekte_klokke=True)
+    klient = await hass_ws_client(hass, hass_read_only_access_token)
+    await klient.send_json({"id": 1, "type": f"{DOMAIN}/lagre", "endringer": {"ev_pa": False}})
+    svar = await klient.receive_json()
+    assert not svar["success"] and svar["error"]["code"] == "unauthorized"
+    await klient.send_json({"id": 2, "type": f"{DOMAIN}/statistikk", "nullstill": True})
+    svar = await klient.receive_json()
+    assert not svar["success"] and svar["error"]["code"] == "unauthorized"
+    await klient.send_json({"id": 3, "type": f"{DOMAIN}/info"})
+    assert (await klient.receive_json())["success"]
+    assert entry.options["ev_pa"] is True
+

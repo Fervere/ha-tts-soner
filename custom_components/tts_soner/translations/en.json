@@ -193,24 +193,32 @@
           "ev_tjeneste_vent": "Services (Uptime Kuma): wait before notifying",
           "ev_frakoblet_modus": "Disconnected devices: notify",
           "ev_frakoblet_prioritet": "Disconnected devices: priority",
-          "ev_frakoblet_vent": "Disconnected devices: wait before notifying"
+          "ev_frakoblet_vent": "Disconnected devices: wait before notifying",
+          "ev_uten_enhet": "Include sensors without a device",
+          "ev_unntak_enheter": "Ignore these devices",
+          "ev_unntak_omrader": "Ignore these areas",
+          "ev_unntak_integrasjoner": "Ignore these integrations"
         },
         "data_description": {
           "ev_pa": "Watches safety devices, problem sensors, Uptime Kuma services and devices that drop out, and notifies by push (not speakers).",
-          "ev_mottakere": "Empty = the same recipients as regular push.",
+          "ev_mottakere": "Required when the device watch is on. It never sends to everyone.",
           "ev_samle_pa": "One message a day with what is new since last time. Only sent when something new has dropped out.",
           "ev_unntak": "These are never reported. «Ignore» in the notification adds them here.",
           "ev_sikkerhet_modus": "Smoke, gas, CO, leak sensors and locks that lose contact.",
           "ev_problem_modus": "Binary sensors with device class «problem» that turn on.",
           "ev_tjeneste_modus": "Uptime Kuma services that are down.",
           "ev_frakoblet_modus": "Everything else that is unavailable.",
-          "ev_sikkerhet_prioritet": "Warning and alarm may also play on speakers, following the Sound and Alarm settings."
+          "ev_sikkerhet_prioritet": "Warning and alarm may also play on speakers, following the Sound and Alarm settings.",
+          "ev_uten_enhet": "Disconnected sensors that do not belong to a device, e.g. template sensors and groups. Off by default, as they are often unavailable on purpose.",
+          "ev_unntak_enheter": "The whole device, including sensors added later.",
+          "ev_unntak_integrasjoner": "The integration's domain, e.g. dreame_vacuum."
         }
       }
     },
     "error": {
       "ingen_hoyttalere": "Pick at least one speaker.",
-      "duplikat": "A speaker can only have one role."
+      "duplikat": "A speaker can only have one role.",
+      "ev_mangler_mottakere": "Choose at least one recipient before turning the device watch on."
     }
   },
   "services": {
@@ -380,11 +388,23 @@
     },
     "enhetsvakt_ignorer": {
       "name": "Device watch: ignore",
-      "description": "The device watch stops reporting these. Notifications about them are removed from the phones.",
+      "description": "The device watch stops reporting these entities, devices, areas or integrations. Notifications about them are removed from the phones.",
       "fields": {
         "entity_id": {
           "name": "Entities",
           "description": "The entities to ignore."
+        },
+        "device_id": {
+          "name": "Devices",
+          "description": "Whole devices, including sensors added later."
+        },
+        "area_id": {
+          "name": "Areas",
+          "description": "Everything in the areas."
+        },
+        "integrasjon": {
+          "name": "Integrations",
+          "description": "The domain, e.g. dreame_vacuum."
         }
       }
     },

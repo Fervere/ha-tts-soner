@@ -14,7 +14,11 @@ from homeassistant.config_entries import (
 )
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers.selector import (
+    AreaSelector,
+    AreaSelectorConfig,
     BooleanSelector,
+    DeviceSelector,
+    DeviceSelectorConfig,
     EntitySelector,
     EntitySelectorConfig,
     NumberSelector,
@@ -95,6 +99,10 @@ from .const import (
     CONF_EV_SAMLE_PA,
     CONF_EV_SAMLE_TID,
     CONF_EV_UNNTAK,
+    CONF_EV_UNNTAK_ENHETER,
+    CONF_EV_UNNTAK_INTEGRASJONER,
+    CONF_EV_UNNTAK_OMRADER,
+    CONF_EV_UTEN_ENHET,
     CONF_EV_VENT,
     EV_KATEGORIER,
     EV_MODUSER,
@@ -260,8 +268,18 @@ ENHETSVAKT_SKJEMA = vol.Schema(
                 ),
             )
         },
+        vol.Required(CONF_EV_UTEN_ENHET, default=False): BooleanSelector(),
         vol.Optional(CONF_EV_UNNTAK, default=[]): EntitySelector(
             EntitySelectorConfig(multiple=True)
+        ),
+        vol.Optional(CONF_EV_UNNTAK_ENHETER, default=[]): DeviceSelector(
+            DeviceSelectorConfig(multiple=True)
+        ),
+        vol.Optional(CONF_EV_UNNTAK_OMRADER, default=[]): AreaSelector(
+            AreaSelectorConfig(multiple=True)
+        ),
+        vol.Optional(CONF_EV_UNNTAK_INTEGRASJONER, default=[]): SelectSelector(
+            SelectSelectorConfig(options=[], multiple=True, custom_value=True)
         ),
     }
 )
@@ -526,15 +544,20 @@ class TtsSonerOptionsFlow(OptionsFlow):
     ) -> ConfigFlowResult:
         valgte = list(self.config_entry.options.get(CONF_EV_MOTTAKERE, []))
         skjema = enhetsvakt_skjema(self.hass, valgte)
+        feil: dict[str, str] = {}
         if user_input is not None:
             svar = dict(user_input)
             svar[CONF_EV_MOTTAKERE] = _rens_mottakere(
                 {CONF_MOTTAKERE: svar.get(CONF_EV_MOTTAKERE, [])}
             )[CONF_MOTTAKERE]
-            return self._lagre(ENHETSVAKT_SKJEMA, svar)
+            if svar.get(CONF_EV_PA) and not svar[CONF_EV_MOTTAKERE]:
+                feil["base"] = "ev_mangler_mottakere"
+            else:
+                return self._lagre(ENHETSVAKT_SKJEMA, svar)
         return self.async_show_form(
             step_id="enhetsvakt",
             data_schema=self.add_suggested_values_to_schema(
-                skjema, dict(self.config_entry.options)
+                skjema, {**self.config_entry.options, **(user_input or {})}
             ),
+            errors=feil,
         )

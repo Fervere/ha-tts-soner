@@ -50,6 +50,10 @@ from .const import (
     CONF_EV_SAMLE_PA,
     CONF_EV_SAMLE_TID,
     CONF_EV_UNNTAK,
+    CONF_EV_UNNTAK_ENHETER,
+    CONF_EV_UNNTAK_INTEGRASJONER,
+    CONF_EV_UNNTAK_OMRADER,
+    CONF_EV_UTEN_ENHET,
     CONF_EV_VENT,
     CONF_FELLES,
     CONF_GRUPPE_MEDLEMMER,
@@ -223,6 +227,9 @@ MAKS_GENERERING = 60
 # Hvor lenge vi venter på at høyttalere som ikke har startet, skal starte.
 MALING_ETTERPA = 10
 PROVE_VENT = 5
+# Lengste tid én melding får bruke på høyttalerne. Henger avspillingen,
+# går køen videre, så ingenting (og aller minst en alarm) blir stående og vente.
+SPILL_MAKS = 180
 
 
 class TtsSonerManager:
@@ -530,6 +537,8 @@ class TtsSonerManager:
         CONF_CHIME_INFO, CONF_CHIME_ADVARSEL, CONF_CHIME_ALARM, CONF_CHIME_ALARM_SLUTT,
         *CONF_GRUPPER, *CONF_GRUPPE_MEDLEMMER,
         CONF_EV_PA, CONF_EV_MOTTAKERE, CONF_EV_SAMLE_PA, CONF_EV_SAMLE_TID, CONF_EV_UNNTAK,
+        CONF_EV_UNNTAK_ENHETER, CONF_EV_UNNTAK_OMRADER, CONF_EV_UNNTAK_INTEGRASJONER,
+        CONF_EV_UTEN_ENHET,
         *CONF_EV_MODUS.values(), *CONF_EV_PRIORITET.values(), *CONF_EV_VENT.values(),
     }
 
@@ -935,8 +944,10 @@ class TtsSonerManager:
         for alarm_id, alarm in list(self.alarmer.alarmer.items()):
             slutt = dt_util.parse_datetime(alarm["slutt"]) if alarm.get("slutt") else None
             if slutt and na >= slutt:
-                self.hass.async_create_task(
-                    self.async_kvitter(alarm_id, av=None, grunn="utløpt")
+                self.entry.async_create_task(
+                    self.hass,
+                    self.async_kvitter(alarm_id, av=None, grunn="utløpt"),
+                    f"{DOMAIN}_alarm_utlopt",
                 )
                 continue
             neste = dt_util.parse_datetime(alarm["neste"]) if alarm.get("neste") else None
@@ -946,7 +957,9 @@ class TtsSonerManager:
                 na + timedelta(minutes=alarm["gjenta_min"])
             ).isoformat(timespec="seconds")
             self.alarmer.lagre()
-            self.hass.async_create_task(self._async_gjenta_alarm(alarm))
+            self.entry.async_create_task(
+                self.hass, self._async_gjenta_alarm(alarm), f"{DOMAIN}_alarm_gjenta"
+            )
 
     async def _async_gjenta_alarm(self, alarm: dict[str, Any]) -> None:
         """Send push på nytt og spill på høyttalerne, hvis ikke stilnet."""
@@ -967,6 +980,16 @@ class TtsSonerManager:
             alarm_id = slugify(alarm_id)
             return [alarm_id] if alarm_id in self.alarmer.alarmer else []
         return list(self.alarmer.alarmer)
+
+    async def _stopp(self, maal: list[str]) -> None:
+        """Stopp avspillingen på høyttalerne (etter at den hang)."""
+        try:
+            async with asyncio.timeout(10):
+                await self.hass.services.async_call(
+                    "media_player", "media_stop", target={"entity_id": maal}, blocking=True,
+                )
+        except Exception as err:  # noqa: BLE001
+            _LOGGER.debug("Klarte ikke å stoppe avspillingen: %s", err)
 
     async def _stopp_lyd(self, alarm_ider: list[str]) -> None:
         """Fjern alarmen fra køen og stopp den hvis den spilles nå."""
@@ -1434,9 +1457,18 @@ class TtsSonerManager:
         )
         maling = self._start_maling([*grupper, *deling[1]] if deling else list(plan.maal))
         try:
-            await self._si(
-                self.chime_data(jobb.melding, jobb.prioritet, plan, stemme), plan, deling
+            async with asyncio.timeout(SPILL_MAKS):
+                await self._si(
+                    self.chime_data(jobb.melding, jobb.prioritet, plan, stemme), plan, deling
+                )
+        except TimeoutError:
+            rad["chime_feil"] = f"brukte mer enn {SPILL_MAKS} s, hoppet videre"
+            _LOGGER.warning(
+                "Avspillingen av '%s' brukte mer enn %s s. Køen går videre.",
+                jobb.melding, SPILL_MAKS,
             )
+            await self._stopp(plan.maal)
+            raise
         except Exception as err:
             rad["chime_feil"] = str(err) or type(err).__name__
             raise

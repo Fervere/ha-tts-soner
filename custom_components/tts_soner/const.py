@@ -119,6 +119,12 @@ CONF_EV_MOTTAKERE = "ev_mottakere"
 CONF_EV_SAMLE_PA = "ev_samle_pa"
 CONF_EV_SAMLE_TID = "ev_samle_tid"
 CONF_EV_UNNTAK = "ev_unntak"
+CONF_EV_UNNTAK_ENHETER = "ev_unntak_enheter"
+CONF_EV_UNNTAK_OMRADER = "ev_unntak_omrader"
+CONF_EV_UNNTAK_INTEGRASJONER = "ev_unntak_integrasjoner"
+CONF_EV_UTEN_ENHET = "ev_uten_enhet"
+# Flere nye feil av samme type på én gang enn dette: ett felles varsel.
+EV_MANGE = 3
 CONF_EV_MODUS = {k: f"ev_{k}_modus" for k in EV_KATEGORIER}
 CONF_EV_PRIORITET = {k: f"ev_{k}_prioritet" for k in EV_KATEGORIER}
 CONF_EV_VENT = {k: f"ev_{k}_vent" for k in EV_KATEGORIER}

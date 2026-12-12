@@ -1121,3 +1121,34 @@ async def test_gammel_gjesterom_volum_fjernes(hass, freezer, chime_kall):
     await hass.async_block_till_done()
     assert register.async_get("number.tts_soner_volum_gjesterom") is None
     assert hass.states.get("number.tts_soner_volum_alarm_om_natta_maks") is not None
+
+
+async def test_hengende_avspilling_stopper_ikke_koen(hass, freezer, push_kall, monkeypatch):
+    """Henger Chime TTS, går køen videre etter tidsgrensen, så neste melding spilles."""
+    from custom_components.tts_soner import manager as manager_modul
+
+    monkeypatch.setattr(manager_modul, "SPILL_MAKS", 0.2)
+    spilt: list[str] = []
+    henger = asyncio.Event()
+
+    async def _say(call: ServiceCall) -> None:
+        spilt.append(call.data["message"])
+        if call.data["message"] == "Henger":
+            await henger.wait()
+
+    hass.services.async_register("chime_tts", "say", _say)
+    hass.services.async_register("media_player", "media_stop", lambda call: None)
+    entry = await _sett_opp(hass, freezer, "12:00:00")
+    manager = entry.runtime_data
+    forste = asyncio.ensure_future(manager.async_say("Henger", "info", vent=True))
+    andre_oppgave = asyncio.ensure_future(manager.async_say("Neste", "info", vent=True))
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert spilt == ["Henger"]
+    freezer.tick(1)
+    async_fire_time_changed(hass)
+    andre = await asyncio.wait_for(andre_oppgave, 5)
+    assert spilt == ["Henger", "Neste"]
+    assert andre["status"] == "spilt"
+    with pytest.raises(TimeoutError):
+        await forste

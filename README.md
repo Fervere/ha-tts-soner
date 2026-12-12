@@ -14,7 +14,7 @@ Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyri
 - **Statistikk**: meldinger per dag og time, tid til lyd per høyttaler, hvor lang tid stemmen bruker, og når reservestemmen tok over.
 - **Info**: hvordan det henger sammen, og hvordan du bruker handlingene og entitetene i automasjoner, med eksempler du kan kopiere.
 
-Alle kort kan legges sammen ved å trykke på overskriften, og nettleseren husker hva du har lagt sammen. Under *Innstillinger* er kortene lukket hver gang du åpner siden. Alt som lagres her, er det samme som under *Konfigurer* på integrasjonen.
+Bare administratorer kan endre innstillingene; andre brukere ser dem, men kan ikke lagre. Alle kort kan legges sammen ved å trykke på overskriften, og nettleseren husker hva du har lagt sammen. Under *Innstillinger* er kortene lukket hver gang du åpner siden. Alt som lagres her, er det samme som under *Konfigurer* på integrasjonen.
 
 ## `tts_soner.varsle` – alt i ett
 
@@ -160,6 +160,10 @@ Voice-satellitt) spilles samtidig som før.
 
 Velges under *Automatikk* på Varsling-siden eller i Konfigurer.
 
+## Køen
+
+Meldingene til høyttalerne spilles én etter én, så de ikke snakker i munnen på hverandre, og alarmer går foran alt som venter. Bruker én melding mer enn 3 minutter (f.eks. fordi en høyttaler ikke svarer), stoppes den og køen går videre, så ingenting blir stående og vente. Aktive alarmer lagres og gjentas også etter en omstart.
+
 ## Søvn og nattkø
 
 Velg én eller flere **søvnsensorer** (f.eks. søvnmodus på hver klokke), og om nattkøen skal brukes når *noen* eller *alle* sover. Info og advarsler venter i **Nattkø** og spilles når ingen sover lenger, eller senest ved *Nattkø senest*. En klokke som mister kontakt, regnes ikke som at noen har stått opp.
@@ -189,15 +193,18 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 | Sikkerhetsutstyr | Røykvarslere, gass, CO, vannlekkasje, sikkerhetssensorer og låser som mister kontakten | Straks, etter 5 min |
 | Problem-sensorer | Binærsensorer med enhetsklasse *problem* som slår inn (papirstopp, feil på støvsugeren, utdatert backup …) | Straks, etter 1 min |
 | Tjenester | Tjenester i Uptime Kuma som er nede | Straks, etter 1 min |
-| Frakoblet utstyr | Alt annet som er utilgjengelig | Daglig samlemelding, etter 60 min |
+| Frakoblet utstyr | Enheter der alle hovedsensorene er utilgjengelige. Én død sensor på en enhet som ellers virker (f.eks. et rom støvsugeren ikke har), regnes ikke. Diagnose- og innstillingssensorer teller ikke | Daglig samlemelding, etter 60 min |
 
 - Hver kategori kan varsles **straks**, tas med i en **daglig samlemelding** eller slås **av**, med egen prioritet og ventetid.
-- Varsler gjelder per enhet: en røykvarsler med fem sensorer gir ett varsel. Knappene er *Åpne enheten* og *Ignorer*.
+- Varsler gjelder per enhet: en røykvarsler med fem sensorer gir ett varsel, og den meldes bare som sikkerhetsutstyr, ikke også som frakoblet. Knappene er *Åpne enheten* og *Ignorer*.
+- Mer enn 3 nye feil av samme type på én gang (f.eks. når Zigbee faller ut) kommer i ett varsel. Det fjernes når alle er rettet.
 - Når feilen er rettet, fjernes varselet fra telefonene.
 - Samlemeldingen kommer på valgt klokkeslett, bare når noe **nytt** har falt ut, og sier hvor mye som fortsatt er nede fra før. Den kan slås av.
-- *Ignorer* (i varselet eller på siden) gjør at enhetsvakten aldri varsler om det igjen. Lista kan endres på siden.
+- *Ignorer* på fanen Enhetsvakt kan gjelde bare sensorene, **hele enheten** (også sensorer som kommer senere), **hele rommet** eller **hele integrasjonen**. *Ignorer* i et push-varsel gjelder sensorene i varselet. Alt som er ignorert, kan tas med igjen på siden.
+- Fanen Enhetsvakt viser feilene gruppert per rom, med filter per type og søk.
+- Frakoblede sensorer uten enhet (malsensorer, grupper) tas bare med hvis du slår det på.
 - Når hver feil startet, lagres, så en omstart av Home Assistant ikke gjør gamle feil nye. De første 10 minuttene etter en omstart varsles ingenting, så alt rekker å koble til.
-- Varslene er push, med samme mottakere som vanlig push eller egne. Med prioritet *info* spilles de ikke på høyttalerne.
+- Varslene er push til mottakerne du velger. Enhetsvakten kan ikke slås på uten mottakere, og sender aldri til alle. Med prioritet *info* spilles de ikke på høyttalerne.
 - Enhetsvakten er av til du slår den på, under *Innstillinger → Enhetsvakt* eller i Konfigurer.
 - Skjulte og deaktiverte entiteter følges ikke med på, og heller ikke knapper, scener, skript, automasjoner og hjelpere.
 
@@ -205,7 +212,7 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 
 - `tts_soner.say`: bare høyttalere, uten push.
 - `tts_soner.kvitter` / `tts_soner.stille`: for én `alarm_id`, eller alle.
-- `tts_soner.enhetsvakt_ignorer`: enhetsvakten varsler ikke lenger om disse entitetene.
+- `tts_soner.enhetsvakt_ignorer`: enhetsvakten varsler ikke lenger om disse entitetene (`entity_id`), enhetene (`device_id`), rommene (`area_id`) eller integrasjonene (`integrasjon`).
 - `tts_soner.enhetsvakt_samlemelding`: send samlemeldingen nå (`alle: true` tar med også det som er meldt før).
 
 ## Entiteter (enheten «TTS-soner»)

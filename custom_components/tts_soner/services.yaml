@@ -174,9 +174,20 @@ hent_logg:
 enhetsvakt_ignorer:
   fields:
     entity_id:
-      required: true
       selector:
         entity:
+          multiple: true
+    device_id:
+      selector:
+        device:
+          multiple: true
+    area_id:
+      selector:
+        area:
+          multiple: true
+    integrasjon:
+      selector:
+        text:
           multiple: true
 
 enhetsvakt_samlemelding:

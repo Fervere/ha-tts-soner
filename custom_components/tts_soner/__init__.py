@@ -133,7 +133,23 @@ HENT_LOGG_SKJEMA = vol.Schema(
 )
 
 
-EV_IGNORER_SKJEMA = vol.Schema({vol.Required("entity_id"): cv.entity_ids})
+EV_IGNORER_SKJEMA = vol.All(
+    vol.Schema(
+        {
+            vol.Optional("entity_id", default=[]): cv.entity_ids,
+            vol.Optional("device_id", default=[]): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("area_id", default=[]): vol.All(cv.ensure_list, [cv.string]),
+            vol.Optional("integrasjon", default=[]): vol.All(cv.ensure_list, [cv.string]),
+        }
+    ),
+    vol.Any(
+        vol.Schema({vol.Required("entity_id"): vol.Length(min=1)}, extra=vol.ALLOW_EXTRA),
+        vol.Schema({vol.Required("device_id"): vol.Length(min=1)}, extra=vol.ALLOW_EXTRA),
+        vol.Schema({vol.Required("area_id"): vol.Length(min=1)}, extra=vol.ALLOW_EXTRA),
+        vol.Schema({vol.Required("integrasjon"): vol.Length(min=1)}, extra=vol.ALLOW_EXTRA),
+        msg="Velg minst én entitet, enhet, område eller integrasjon",
+    ),
+)
 
 EV_SAMLE_SKJEMA = vol.Schema({vol.Optional("alle", default=False): cv.boolean})
 
@@ -205,7 +221,10 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         return {"antall": len(varsler), "varsler": varsler}
 
     async def _ev_ignorer(call: ServiceCall) -> ServiceResponse:
-        nye = await _manager(hass).enhetsvakt.async_ignorer(call.data["entity_id"])
+        nye = await _manager(hass).enhetsvakt.async_ignorer(
+            call.data["entity_id"], call.data["device_id"], call.data["area_id"],
+            call.data["integrasjon"],
+        )
         return {"ignorert": nye}
 
     async def _ev_samle(call: ServiceCall) -> ServiceResponse:

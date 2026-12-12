@@ -30,6 +30,7 @@ from homeassistant.helpers import (
 )
 from homeassistant.helpers.event import async_call_later, async_track_time_change
 from homeassistant.helpers.start import async_at_started
+from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
@@ -40,12 +41,17 @@ from .const import (
     CONF_EV_SAMLE_PA,
     CONF_EV_SAMLE_TID,
     CONF_EV_UNNTAK,
+    CONF_EV_UNNTAK_ENHETER,
+    CONF_EV_UNNTAK_INTEGRASJONER,
+    CONF_EV_UNNTAK_OMRADER,
+    CONF_EV_UTEN_ENHET,
     CONF_EV_VENT,
     DOMAIN,
     EV_AV,
     EV_DAGLIG,
     EV_FRAKOBLET,
     EV_KATEGORIER,
+    EV_MANGE,
     EV_MODUSER,
     EV_OPPSTART_MIN,
     EV_PROBLEM,
@@ -87,6 +93,12 @@ TITTEL = {
     EV_PROBLEM: "⚠️ Problem",
     EV_TJENESTE: "🔴 Nede",
     EV_FRAKOBLET: "🔌 Frakoblet",
+}
+KATEGORI_NAVN = {
+    EV_SIKKERHET: "Sikkerhetsutstyr",
+    EV_PROBLEM: "Problem-sensorer",
+    EV_TJENESTE: "Tjenester",
+    EV_FRAKOBLET: "Frakoblet utstyr",
 }
 OVERSKRIFT = {
     EV_SIKKERHET: "Sikkerhetsutstyr uten kontakt",
@@ -148,6 +160,8 @@ class Funn:
     enhet_id: str | None = None
     enhet: str | None = None
     rom: str | None = None
+    omrade_id: str | None = None
+    plattform: str | None = None
 
 
 @dataclass
@@ -161,6 +175,8 @@ class Gruppe:
     rom: str | None
     funn: list[Funn] = field(default_factory=list)
     detalj: str | None = None
+    omrade_id: str | None = None
+    plattform: str | None = None
 
     @property
     def entiteter(self) -> list[str]:
@@ -190,7 +206,10 @@ def grupper(funn: Iterable[Funn]) -> list[Gruppe]:
     for f in funn:
         nokkel = f"{f.kategori}:{f.enhet_id or f.entity_id}"
         if nokkel not in ut:
-            ut[nokkel] = Gruppe(nokkel, f.kategori, f.enhet_id, f.enhet, f.rom)
+            ut[nokkel] = Gruppe(
+                nokkel, f.kategori, f.enhet_id, f.enhet, f.rom, omrade_id=f.omrade_id,
+                plattform=f.plattform,
+            )
         ut[nokkel].funn.append(f)
     return sorted(
         ut.values(),
@@ -230,6 +249,15 @@ def straksmelding(gruppe: Gruppe) -> tuple[str, str]:
     if gruppe.enhet is None:
         return tittel, f"{hvor}{gruppe.funn[0].navn} har ikke kontakt."
     return tittel, f"{hvor}{sensorliste(gruppe)} har ikke kontakt."
+
+
+def mangemelding(kategori: str, grupper_: list[Gruppe], maks_linjer: int = 8) -> tuple[str, str]:
+    """Ett varsel for mange nye feil av samme type på én gang."""
+    tittel = f"{TITTEL[kategori]}: {len(grupper_)} nye"
+    linjer = [linje(g) for g in grupper_[:maks_linjer]]
+    if len(grupper_) > maks_linjer:
+        linjer.append(f"… og {len(grupper_) - maks_linjer} til. Se Varsling → Enhetsvakt.")
+    return tittel, f"Mange feil på en gang ({KATEGORI_NAVN[kategori].lower()}):\n" + "\n".join(linjer)
 
 
 def samlemelding(
@@ -286,6 +314,10 @@ class Oppsett:
     samle_pa: bool = True
     samle_tid: time = field(default_factory=lambda: les_tid(None))
     unntak: set[str] = field(default_factory=set)
+    unntak_enheter: set[str] = field(default_factory=set)
+    unntak_omrader: set[str] = field(default_factory=set)
+    unntak_integrasjoner: set[str] = field(default_factory=set)
+    uten_enhet: bool = False
     modus: dict[str, str] = field(default_factory=lambda: dict(STANDARD_EV_MODUS))
     prioritet: dict[str, str] = field(
         default_factory=lambda: dict.fromkeys(EV_KATEGORIER, PRIORITET_INFO)
@@ -303,6 +335,10 @@ class Oppsett:
         o.samle_pa = bool(opt.get(CONF_EV_SAMLE_PA, True))
         o.samle_tid = les_tid(opt.get(CONF_EV_SAMLE_TID))
         o.unntak = set(opt.get(CONF_EV_UNNTAK) or [])
+        o.unntak_enheter = set(opt.get(CONF_EV_UNNTAK_ENHETER) or [])
+        o.unntak_omrader = set(opt.get(CONF_EV_UNNTAK_OMRADER) or [])
+        o.unntak_integrasjoner = set(opt.get(CONF_EV_UNNTAK_INTEGRASJONER) or [])
+        o.uten_enhet = bool(opt.get(CONF_EV_UTEN_ENHET, False))
         for k in EV_KATEGORIER:
             modus = opt.get(CONF_EV_MODUS[k], STANDARD_EV_MODUS[k])
             o.modus[k] = modus if modus in EV_MODUSER else STANDARD_EV_MODUS[k]
@@ -397,17 +433,28 @@ class Enhetsvakt:
     def skann(self, na: datetime | None = None) -> dict[str, Funn]:
         """Finn alle feil akkurat nå. Oppdaterer når hver feil startet."""
         na = na or dt_util.now()
+        o = self.oppsett
         ent_reg = er.async_get(self.hass)
         enh_reg = dr.async_get(self.hass)
         om_reg = ar.async_get(self.hass)
         siden = self.lager.siden
+        hoved = self._hovedentiteter(ent_reg)
+        enhet_nede: dict[str, bool] = {}
         funn: dict[str, Funn] = {}
         for tilstand in self.hass.states.async_all():
             entity_id = tilstand.entity_id
-            if entity_id in self.oppsett.unntak:
+            if entity_id in o.unntak:
                 continue
             oppforing = ent_reg.async_get(entity_id)
             if oppforing is None or oppforing.disabled_by or oppforing.hidden_by:
+                continue
+            if oppforing.platform in o.unntak_integrasjoner:
+                continue
+            enhet = enh_reg.async_get(oppforing.device_id) if oppforing.device_id else None
+            if enhet and enhet.id in o.unntak_enheter:
+                continue
+            omrade_id = oppforing.area_id or (enhet.area_id if enhet else None)
+            if omrade_id and omrade_id in o.unntak_omrader:
                 continue
             enhetsklasse = (
                 oppforing.device_class
@@ -423,9 +470,18 @@ class Enhetsvakt:
             )
             if kategori is None:
                 continue
+            if kategori == EV_FRAKOBLET:
+                if enhet is None:
+                    if not o.uten_enhet:
+                        continue
+                else:
+                    # Bare når hele enheten er nede: én død sensor på en enhet
+                    # som ellers virker (f.eks. et rom støvsugeren ikke har), er støy.
+                    if enhet.id not in enhet_nede:
+                        enhet_nede[enhet.id] = self._enhet_nede(hoved.get(enhet.id))
+                    if not enhet_nede[enhet.id]:
+                        continue
             start = dt_util.parse_datetime(siden.get(entity_id) or "") or na
-            enhet = enh_reg.async_get(oppforing.device_id) if oppforing.device_id else None
-            omrade_id = oppforing.area_id or (enhet.area_id if enhet else None)
             omrade = om_reg.async_get_area(omrade_id) if omrade_id else None
             funn[entity_id] = Funn(
                 entity_id=entity_id,
@@ -436,7 +492,15 @@ class Enhetsvakt:
                 enhet_id=enhet.id if enhet else None,
                 enhet=(enhet.name_by_user or enhet.name) if enhet else None,
                 rom=omrade.name if omrade else None,
+                omrade_id=omrade_id,
+                plattform=oppforing.platform,
             )
+        # En brannmelder uten kontakt meldes som sikkerhetsutstyr, ikke også som frakoblet.
+        sikkerhet = {f.enhet_id for f in funn.values() if f.kategori == EV_SIKKERHET and f.enhet_id}
+        for entity_id in [
+            e for e, f in funn.items() if f.kategori == EV_FRAKOBLET and f.enhet_id in sikkerhet
+        ]:
+            del funn[entity_id]
         # Husk når hver feil startet; glem det som er i orden igjen.
         endret = False
         for entity_id, f in funn.items():
@@ -456,6 +520,29 @@ class Enhetsvakt:
         self.grupper = grupper(funn.values())
         self.sist_skannet = na
         return funn
+
+    @staticmethod
+    def _hovedentiteter(ent_reg: er.EntityRegistry) -> dict[str, list[str]]:
+        """Enhet -> hovedentitetene (ikke diagnose/innstilling) som følges med på."""
+        hoved: dict[str, list[str]] = {}
+        for o in ent_reg.entities.values():
+            if (
+                o.device_id
+                and not o.disabled_by
+                and not o.hidden_by
+                and o.entity_category is None
+                and entitetstype(o.domain, None, o.platform, o.translation_key) is not None
+            ):
+                hoved.setdefault(o.device_id, []).append(o.entity_id)
+        return hoved
+
+    def _enhet_nede(self, hovedentiteter: list[str] | None) -> bool:
+        """Er alle hovedentitetene utilgjengelige? Uten hovedentiteter: ja."""
+        for entity_id in hovedentiteter or ():
+            tilstand = self.hass.states.get(entity_id)
+            if tilstand is not None and tilstand.state != STATE_UNAVAILABLE:
+                return False
+        return True
 
     @staticmethod
     def _navn(tilstand: State, oppforing: er.RegistryEntry) -> str:
@@ -480,8 +567,13 @@ class Enhetsvakt:
     def i_oppstart(self) -> bool:
         return self.oppstart_til is not None and dt_util.now() < self.oppstart_til
 
-    def _mottakere(self) -> list[str] | None:
-        return list(self.oppsett.mottakere) or None
+    def _mottakere(self) -> list[str]:
+        """Bare de valgte. Enhetsvakten sender aldri til alle."""
+        return list(self.oppsett.mottakere)
+
+    @property
+    def mangler_mottakere(self) -> bool:
+        return self.oppsett.pa and not self.oppsett.mottakere
 
     async def async_sjekk(self, na: datetime | None = None) -> None:
         """Skann, send det som skal sendes straks, fjern det som er rettet."""
@@ -491,7 +583,7 @@ class Enhetsvakt:
     async def _async_sjekk(self, na: datetime) -> None:
         try:
             self.skann(na)
-            if self.oppsett.pa and not self.i_oppstart:
+            if self.oppsett.pa and not self.i_oppstart and not self.mangler_mottakere:
                 await self._async_straks(na)
                 samle = self.oppsett.samle_tid
                 if (
@@ -500,7 +592,7 @@ class Enhetsvakt:
                     and not self._samlet_i_dag(na)
                 ):
                     await self._async_samlemelding(na, alle=False)
-            elif not self.oppsett.pa and self.lager.varslet:
+            elif (not self.oppsett.pa or self.mangler_mottakere) and self.lager.varslet:
                 await self._async_fjern_alle()
         except Exception:  # noqa: BLE001 - én feil skal ikke stoppe vakten
             _LOGGER.exception("Enhetsvakten feilet")
@@ -528,6 +620,7 @@ class Enhetsvakt:
         # Rettet, ignorert eller ikke lenger «straks»: fjern fra telefonene.
         for nokkel in [n for n in varslet if n not in aktuelle]:
             await self._async_fjern(nokkel)
+        nye: dict[str, list[Gruppe]] = {}
         for nokkel, gruppe in aktuelle.items():
             tidligere = varslet.get(nokkel)
             if tidligere and set(gruppe.entiteter) <= set(tidligere["entiteter"]):
@@ -535,7 +628,37 @@ class Enhetsvakt:
                     tidligere["entiteter"] = gruppe.entiteter
                     self.lager.lagre()
                 continue
-            await self._async_send(gruppe)
+            nye.setdefault(gruppe.kategori, []).append(gruppe)
+        for kategori, liste in nye.items():
+            if len(liste) > EV_MANGE:
+                await self._async_send_mange(kategori, liste)
+            else:
+                for gruppe in liste:
+                    await self._async_send(gruppe)
+
+    async def _async_send_mange(self, kategori: str, liste: list[Gruppe]) -> None:
+        """Mange nye feil av samme type på én gang (f.eks. Zigbee nede): ett varsel."""
+        tittel, melding = mangemelding(kategori, liste)
+        tag = f"tts_soner_ev_mange_{kategori}"
+        svar = await self.manager.async_varsle(
+            melding,
+            self.oppsett.prioritet[kategori],
+            varsle_tts=False,
+            mottakere=self._mottakere(),
+            tag=tag,
+            tittel=tittel,
+            url=PANEL_STI,
+            knapper=[{"tittel": "Åpne Enhetsvakt", "uri": PANEL_STI}],
+        )
+        for gruppe in liste:
+            self.lager.varslet[gruppe.nokkel] = {
+                "entiteter": gruppe.entiteter,
+                "tag": tag,
+                "mottakere": list(svar.get("push") or []),
+                "kategori": kategori,
+                "tid": na_iso(),
+            }
+        self.lager.lagre()
 
     async def _async_send(self, gruppe: Gruppe) -> None:
         if gruppe.kategori == EV_TJENESTE:
@@ -575,6 +698,9 @@ class Enhetsvakt:
     async def _async_fjern(self, nokkel: str) -> None:
         varsel = self.lager.varslet.pop(nokkel, None)
         self.lager.lagre()
+        # Et felles varsel for mange feil fjernes først når alle er rettet.
+        if varsel and any(v["tag"] == varsel["tag"] for v in self.lager.varslet.values()):
+            return
         if varsel and varsel.get("mottakere"):
             await self.manager._async_fjern_push(varsel["mottakere"], varsel["tag"])  # noqa: SLF001
 
@@ -594,6 +720,8 @@ class Enhetsvakt:
 
     async def _async_samlemelding(self, na: datetime, alle: bool) -> dict[str, Any]:
         o = self.oppsett
+        if not o.mottakere:
+            return {"sendt": False, "nye": 0, "fortsatt": 0, "grunn": "ingen_mottakere"}
         kandidater = [
             f for f in self.funn.values()
             if o.modus[f.kategori] == EV_DAGLIG and klar(f, o, na)
@@ -624,16 +752,39 @@ class Enhetsvakt:
 
     # --- Ignorer ---------------------------------------------------------------------
 
-    async def async_ignorer(self, entity_ids: list[str]) -> list[str]:
-        """Legg entitetene i unntakslista. Varsler om dem fjernes fra telefonene."""
+    async def async_ignorer(
+        self,
+        entity_ids: Iterable[str] = (),
+        enheter: Iterable[str] = (),
+        omrader: Iterable[str] = (),
+        integrasjoner: Iterable[str] = (),
+    ) -> dict[str, list[str]]:
+        """Legg i unntakslistene. Varsler om dem fjernes fra telefonene."""
         entry = self.manager.entry
-        unntak = list(entry.options.get(CONF_EV_UNNTAK) or [])
-        nye = [e for e in entity_ids if e not in unntak]
-        if nye:
-            self.hass.config_entries.async_update_entry(
-                entry, options={**entry.options, CONF_EV_UNNTAK: unntak + nye}
-            )
-        return nye
+        nye_opt = dict(entry.options)
+        lagt_til: dict[str, list[str]] = {}
+        for nokkel, verdier in (
+            (CONF_EV_UNNTAK, entity_ids),
+            (CONF_EV_UNNTAK_ENHETER, enheter),
+            (CONF_EV_UNNTAK_OMRADER, omrader),
+            (CONF_EV_UNNTAK_INTEGRASJONER, integrasjoner),
+        ):
+            liste = list(nye_opt.get(nokkel) or [])
+            nye = [v for v in dict.fromkeys(verdier) if v and v not in liste]
+            if nye:
+                nye_opt[nokkel] = liste + nye
+                lagt_til[nokkel] = nye
+        if lagt_til:
+            self.hass.config_entries.async_update_entry(entry, options=nye_opt)
+        return lagt_til
+
+    def _integrasjonsnavn(self, plattform: str | None) -> str | None:
+        if not plattform:
+            return None
+        try:
+            return async_get_loaded_integration(self.hass, plattform).name
+        except Exception:  # noqa: BLE001 - ukjent eller ikke lastet: bruk domenet
+            return plattform
 
     # --- Status til siden og sensoren -------------------------------------------------
 
@@ -652,6 +803,8 @@ class Enhetsvakt:
     def status(self) -> dict[str, Any]:
         o = self.oppsett
         na = dt_util.now()
+        enh_reg = dr.async_get(self.hass)
+        om_reg = ar.async_get(self.hass)
         rapportert = set(self.lager.rapportert)
         ut_grupper = []
         for g in self.grupper:
@@ -664,6 +817,9 @@ class Enhetsvakt:
                     "enhet": g.enhet,
                     "enhet_id": g.enhet_id,
                     "rom": g.rom,
+                    "omrade_id": g.omrade_id,
+                    "plattform": g.plattform,
+                    "integrasjon": self._integrasjonsnavn(g.plattform),
                     "siden": g.siden.isoformat(timespec="seconds"),
                     "klar": any(klar(f, o, na) for f in g.funn),
                     "varslet": g.nokkel in self.lager.varslet
@@ -685,7 +841,19 @@ class Enhetsvakt:
             "sist_samle": self.lager.sist_samle,
             "neste_samle": self.neste_samlemelding(),
             "grupper": ut_grupper,
+            "mangler_mottakere": self.mangler_mottakere,
             "ignorert": sorted(o.unntak),
+            "ignorert_enheter": [
+                {"id": e, "navn": (d.name_by_user or d.name) if (d := enh_reg.async_get(e)) else e}
+                for e in sorted(o.unntak_enheter)
+            ],
+            "ignorert_omrader": [
+                {"id": a, "navn": om.name if (om := om_reg.async_get_area(a)) else a}
+                for a in sorted(o.unntak_omrader)
+            ],
+            "ignorert_integrasjoner": [
+                {"id": i, "navn": self._integrasjonsnavn(i)} for i in sorted(o.unntak_integrasjoner)
+            ],
         }
 
     def antall(self) -> dict[str, int]:
