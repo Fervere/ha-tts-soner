@@ -6,15 +6,15 @@ Alt-i-ett varsling: push til Android og iPhone (med bilde og knapper), høyttale
 
 Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har sju faner:
 
-- **Oversikt**: aktiv alarm med *Stille* og *Kvitter*, modus og brytere (Høyttalervarsler, Baby sover, Gjester, Testmodus), hvilke høyttalere som får en melding akkurat nå og hvorfor ikke, volum, tider, nattkø og et skjema for å sende et varsel.
+- **Oversikt**: aktiv alarm med *Stille* og *Kvitter*, modus og brytere (Høyttalervarsler, Baby sover, Gjester, Testmodus), hvilke høyttalere som får en melding akkurat nå og hvorfor ikke, volum, tider, nattkø og et skjema for å sende et varsel. Volumet er låst med en hengelås, så det ikke endres ved et uhell; trykk på låsen for å endre, så låses det igjen etter ett minutt uten endringer.
 - **Høyttalere**: velg rolle for hver høyttaler fra en liste gruppert på rom, og hvilke som er test- og alarmhøyttalere. Test og Alarm lagres med en gang; nye roller krever Lagre (integrasjonen lastes da på nytt).
 - **Varsler**: loggen med filter på info, advarsel og alarm, periode og søk. Trykk på et varsel for detaljer og hvem som trykket på knapper.
-- **Innstillinger**: push-mottakere (med Android/iPhone og testknapp), søvnsensorer, alarm, lyd og stemme, og hvor lenge loggen beholdes.
-- **Enhetsvakt**: hva som ikke virker akkurat nå, med *Åpne* og *Ignorer*, innstillingene for enhetsvakten og det som er ignorert.
+- **Innstillinger**: push-mottakere (med Android/iPhone og testknapp), søvnsensorer, alarm, lyd og stemme, hvor lenge loggen beholdes, og enhetsvakten.
+- **Enhetsvakt**: hva som ikke virker akkurat nå, med *Åpne* og *Ignorer*, og det som er ignorert.
 - **Statistikk**: meldinger per dag og time, tid til lyd per høyttaler, hvor lang tid stemmen bruker, og når reservestemmen tok over.
 - **Info**: hvordan det henger sammen, og hvordan du bruker handlingene og entitetene i automasjoner, med eksempler du kan kopiere.
 
-Alt som lagres her, er det samme som under *Konfigurer* på integrasjonen.
+Alle kort kan legges sammen ved å trykke på overskriften, og nettleseren husker hva du har lagt sammen. Alt som lagres her, er det samme som under *Konfigurer* på integrasjonen.
 
 ## `tts_soner.varsle` – alt i ett
 
@@ -198,7 +198,7 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 - *Ignorer* (i varselet eller på siden) gjør at enhetsvakten aldri varsler om det igjen. Lista kan endres på siden.
 - Når hver feil startet, lagres, så en omstart av Home Assistant ikke gjør gamle feil nye. De første 10 minuttene etter en omstart varsles ingenting, så alt rekker å koble til.
 - Varslene er push, med samme mottakere som vanlig push eller egne. Med prioritet *info* spilles de ikke på høyttalerne.
-- Enhetsvakten er av til du slår den på, under fanen *Enhetsvakt* eller i Konfigurer.
+- Enhetsvakten er av til du slår den på, under *Innstillinger → Enhetsvakt* eller i Konfigurer.
 - Skjulte og deaktiverte entiteter følges ikke med på, og heller ikke knapper, scener, skript, automasjoner og hjelpere.
 
 ## Andre handlinger
