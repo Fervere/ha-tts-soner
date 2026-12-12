@@ -482,3 +482,20 @@ async def test_lagres_ikke_i_loggen_som_standard(hass, freezer, push_kall):
     hass.states.async_set("binary_sensor.skriver_papirstopp", "on")
     await _sjekk(hass, entry)
     assert [e["tittel"] for e in manager.logg.elementer] == ["⚠️ Problem: Skriver"]
+
+
+async def test_slett_varsler_fra_loggen(hass, freezer, push_kall, hass_ws_client, hass_read_only_access_token):
+    entry, _ = await _sett_opp(hass, freezer, ekte_klokke=True, ev_pa=False)
+    for tekst in ("En", "To", "Tre"):
+        await hass.services.async_call(DOMAIN, "varsle", {"message": tekst}, blocking=True)
+    logg = entry.runtime_data.logg
+    ider = {e["melding"]: e["id"] for e in logg.elementer}
+    vanlig = await hass_ws_client(hass, hass_read_only_access_token)
+    await vanlig.send_json({"id": 1, "type": f"{DOMAIN}/slett_varsler", "ider": [ider["En"]]})
+    assert (await vanlig.receive_json())["error"]["code"] == "unauthorized"
+    klient = await hass_ws_client(hass)
+    await klient.send_json({"id": 1, "type": f"{DOMAIN}/slett_varsler", "ider": [ider["En"], ider["Tre"], "finnes-ikke"]})
+    svar = await klient.receive_json()
+    assert svar["result"] == {"slettet": 2}
+    assert [e["melding"] for e in logg.elementer] == ["To"]
+    assert hass.states.get("sensor.tts_soner_siste_varsel").attributes["melding"] == "To"

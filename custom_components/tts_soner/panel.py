@@ -152,6 +152,7 @@ def async_fjern_panel_hvis_ubrukt(hass: HomeAssistant) -> None:
 def async_setup_websocket(hass: HomeAssistant) -> None:
     websocket_api.async_register_command(hass, ws_info)
     websocket_api.async_register_command(hass, ws_logg)
+    websocket_api.async_register_command(hass, ws_slett_varsler)
     websocket_api.async_register_command(hass, ws_lagre)
     websocket_api.async_register_command(hass, ws_statistikk)
     websocket_api.async_register_command(hass, ws_prov)
@@ -456,6 +457,29 @@ def ws_logg(
         tekst=msg.get("sok"),
     )
     connection.send_result(msg["id"], {"varsler": varsler})
+
+
+@websocket_api.websocket_command(
+    {
+        vol.Required("type"): f"{DOMAIN}/slett_varsler",
+        vol.Optional("entry_id"): str,
+        vol.Required("ider"): [str],
+    }
+)
+@websocket_api.require_admin
+@callback
+def ws_slett_varsler(
+    hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
+) -> None:
+    """Slett varsler fra loggen (også fra kalenderne og «Siste varsel»)."""
+    entry = _entry(hass, msg.get("entry_id"))
+    if entry is None:
+        connection.send_error(msg["id"], "not_found", "TTS-soner er ikke satt opp")
+        return
+    manager = entry.runtime_data
+    slettet = manager.logg.slett(msg["ider"])
+    manager.oppdatert()
+    connection.send_result(msg["id"], {"slettet": slettet})
 
 
 @websocket_api.websocket_command(

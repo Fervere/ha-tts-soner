@@ -8,7 +8,7 @@ Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyri
 
 - **Oversikt**: aktiv alarm med *Stille* og *Kvitter*, modus og brytere (Høyttalervarsler, Baby sover, Gjester, Testmodus), hvilke høyttalere som får en melding akkurat nå og hvorfor ikke, volum, tider, nattkø og et skjema for å sende et varsel. Volumet er låst med en hengelås, så det ikke endres ved et uhell; trykk på låsen for å endre, så låses det igjen etter ett minutt uten endringer.
 - **Høyttalere**: velg rolle for hver høyttaler fra en liste gruppert på rom, og hvilke som er test- og alarmhøyttalere. Test og Alarm lagres med en gang; nye roller krever Lagre (integrasjonen lastes da på nytt).
-- **Varsler**: loggen med filter på info, advarsel og alarm, periode og søk. Trykk på et varsel for detaljer og hvem som trykket på knapper.
+- **Varsler**: loggen med filter på info, advarsel og alarm, periode og søk. Trykk på et varsel for detaljer og hvem som trykket på knapper. Åpne et varsel for å slette det, eller søk og slett alle som vises (bare administratorer).
 - **Innstillinger**: push-mottakere (med Android/iPhone og testknapp), søvnsensorer, alarm, lyd og stemme, hvor lenge loggen beholdes, og enhetsvakten.
 - **Enhetsvakt**: hva som ikke virker akkurat nå, med *Åpne* og *Ignorer*, og det som er ignorert.
 - **Statistikk**: meldinger per dag og time, tid til lyd per høyttaler, hvor lang tid stemmen bruker, og når reservestemmen tok over.

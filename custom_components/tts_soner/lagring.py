@@ -101,6 +101,16 @@ class VarselLogg(_Lagret):
         self.lagre()
 
     @callback
+    def slett(self, ider: list[str]) -> int:
+        """Slett varsler fra loggen. Gir antall som ble slettet."""
+        for_ = len(self.elementer)
+        self.data["elementer"] = [e for e in self.elementer if e.get("id") not in set(ider)]
+        slettet = for_ - len(self.elementer)
+        if slettet:
+            self.lagre()
+        return slettet
+
+    @callback
     def rydd(self) -> None:
         """Fjern det som er eldre enn grensen."""
         grense = dt_util.now() - timedelta(days=self.dager)

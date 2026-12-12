@@ -441,6 +441,29 @@ class TtsSonerPanel extends HTMLElement {
         this._hentLogg();
         break;
       }
+      case "slett-varsel":
+      case "slett-viste": {
+        const ider = a === "slett-varsel" ? [d.id] : (this._logg || []).map((v) => v.id);
+        const nokkel = a === "slett-varsel" ? d.id : "alle";
+        if (this._slettKlar !== nokkel) {
+          // Første trykk: be om bekreftelse. Glemmes etter noen sekunder.
+          this._slettKlar = nokkel;
+          clearTimeout(this._slettTimer);
+          this._slettTimer = setTimeout(() => { this._slettKlar = null; this._tegn(); }, 5000);
+          this._tegn();
+          break;
+        }
+        this._slettKlar = null;
+        try {
+          const svar = await this._hass.callWS({ type: "tts_soner/slett_varsler", ider });
+          this._logg = (this._logg || []).filter((v) => !ider.includes(v.id));
+          this._vis(`Slettet ${svar.slettet} ${svar.slettet === 1 ? "varsel" : "varsler"}`);
+        } catch (err) {
+          this._vis(err?.message || String(err), true);
+        }
+        this._tegn();
+        break;
+      }
       case "apne": {
         if (this._apen.has(d.id)) this._apen.delete(d.id);
         else this._apen.add(d.id);
@@ -1734,7 +1757,9 @@ actions:
     if (logg === null) liste = `<p class="dempet">Laster …</p>`;
     else if (!logg.length) liste = `<p class="dempet">Ingen varsler med dette filteret.</p>`;
     else
-      liste = `<p class="dempet liten">${logg.length} varsler${logg.length >= 300 ? " (de 300 nyeste)" : ""}</p><ul class="logg">${logg.map((v) => this._loggRad(v)).join("")}</ul>`;
+      liste = `<div class="logg-topp"><p class="dempet liten">${logg.length} varsler${logg.length >= 300 ? " (de 300 nyeste)" : ""}</p>
+        ${f.sok.trim() && this._erAdmin() ? `<button class="knapp ${this._slettKlar === "alle" ? "fare" : ""}" data-action="slett-viste"><ha-icon icon="mdi:delete-sweep-outline"></ha-icon>${this._slettKlar === "alle" ? (logg.length === 1 ? "Trykk igjen for å slette" : `Trykk igjen for å slette ${logg.length}`) : (logg.length === 1 ? "Slett varselet som vises" : `Slett de ${logg.length} som vises`)}</button>` : ""}</div>
+        <ul class="logg">${logg.map((v) => this._loggRad(v)).join("")}</ul>`;
     return `<section class="kort">
       <header><ha-icon icon="mdi:history"></ha-icon><h2>Varsler</h2></header>
       <div class="filter">${chips}<select data-change="periode">${perioder}</select>
@@ -1760,6 +1785,8 @@ actions:
           ${v.alarm_id ? `<div><b>Alarm-id:</b> ${esc(v.alarm_id)}</div>` : ""}
           ${v.bilde ? `<div><b>Bilde:</b> ${esc(v.bilde)}</div>` : ""}
           ${hendelser ? `<ul class="hendelser">${hendelser}</ul>` : ""}
+          ${this._erAdmin() ? `<div class="slett-rad"><button class="knapp ${this._slettKlar === v.id ? "fare" : ""}" data-action="slett-varsel" data-id="${esc(v.id)}">
+            <ha-icon icon="mdi:delete-outline"></ha-icon>${this._slettKlar === v.id ? "Trykk igjen for å slette" : "Slett"}</button></div>` : ""}
         </div>`
       : "";
     const merker = [];
@@ -2662,6 +2689,9 @@ td.endret select, td.endret input { outline: 2px solid color-mix(in srgb, var(--
 }
 .filter { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; margin: 6px 0 10px; }
 .filter input { flex: 1; min-width: 160px; }
+.logg-topp { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex-wrap: wrap; }
+.slett-rad { margin-top: 8px; }
+.knapp.fare { color: var(--ts-bad); border-color: var(--ts-bad); }
 .logg { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .logg li { border: 1px solid var(--ts-linje); border-left: 4px solid var(--ts-info); border-radius: 8px; padding: 8px 10px; cursor: pointer; }
 .logg li.warn { border-left-color: var(--ts-warn); } .logg li.bad { border-left-color: var(--ts-bad); }
