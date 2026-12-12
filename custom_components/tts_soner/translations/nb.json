@@ -197,7 +197,8 @@
           "ev_uten_enhet": "Ta med sensorer uten enhet",
           "ev_unntak_enheter": "Ignorer disse enhetene",
           "ev_unntak_omrader": "Ignorer disse rommene",
-          "ev_unntak_integrasjoner": "Ignorer disse integrasjonene"
+          "ev_unntak_integrasjoner": "Ignorer disse integrasjonene",
+          "ev_lagre": "Lagre i varselloggen"
         },
         "data_description": {
           "ev_pa": "Passer på sikkerhetsutstyr, problem-sensorer, tjenester i Uptime Kuma og utstyr som faller ut, og varsler med push (ikke høyttalere).",
@@ -211,7 +212,8 @@
           "ev_sikkerhet_prioritet": "Advarsel og alarm kan også spilles på høyttalerne, etter oppsettet under Lyd og Alarm.",
           "ev_uten_enhet": "Frakoblede sensorer som ikke hører til en enhet, f.eks. malsensorer og grupper. Av som standard, fordi de ofte er utilgjengelige med vilje.",
           "ev_unntak_enheter": "Hele enheten, også sensorer som kommer senere.",
-          "ev_unntak_integrasjoner": "Domenet til integrasjonen, f.eks. dreame_vacuum."
+          "ev_unntak_integrasjoner": "Domenet til integrasjonen, f.eks. dreame_vacuum.",
+          "ev_lagre": "Av: enhetsvaktens varsler vises ikke i Varsellogg eller «Siste varsel». De sendes som vanlig."
         }
       }
     },

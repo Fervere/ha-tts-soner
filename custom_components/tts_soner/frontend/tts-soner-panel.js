@@ -1891,6 +1891,8 @@ actions:
           <div class="dempet liten ${mangler ? "advar-tekst" : ""}">${mangler ? "Velg minst én mottaker. Enhetsvakten sender aldri til alle." : "Bare disse får varsler fra enhetsvakten."}</div></div>
         <div class="felt ${endret("ev_pa")}"><label class="hake stor-hake"><input type="checkbox" data-change="felt" data-key="ev_pa" ${pa ? "checked" : ""} ${mangler && !pa ? "disabled" : ""}>
           <span>Enhetsvakt er på<div class="dempet liten">Varsler med push. Spilles ikke på høyttalerne, med mindre du gir en kategori prioritet advarsel eller alarm.</div></span></label></div>
+        <div class="felt ${endret("ev_lagre")}"><label class="hake"><input type="checkbox" data-change="felt" data-key="ev_lagre" ${this._verdi("ev_lagre") ? "checked" : ""}>
+          <span>Lagre i varselloggen<div class="dempet liten">Uten haken vises enhetsvaktens varsler ikke i Varsellogg eller «Siste varsel». De sendes som vanlig.</div></span></label></div>
         <div class="felt ${endret("ev_samle_pa")} ${endret("ev_samle_tid")}"><label class="hake stor-hake"><input type="checkbox" data-change="felt" data-key="ev_samle_pa" ${samlePa ? "checked" : ""}>
           <span>Daglig samlemelding kl. <input class="ev-tid" type="time" value="${esc(tid)}" data-change="felt" data-key="ev_samle_tid" ${samlePa ? "" : "disabled"}>
           <div class="dempet liten">Én melding med det som er nytt siden sist, for kategorier med «Daglig samlemelding». Kommer bare når noe nytt har falt ut. Uten haken sendes ingen samlemelding.</div></span></label></div>

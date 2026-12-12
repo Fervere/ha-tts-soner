@@ -92,6 +92,7 @@ from .const import (
     CONF_CHIME_ALARM_SLUTT,
     CONF_CHIME_INFO,
     CONF_EKSTRA,
+    CONF_EV_LAGRE,
     CONF_EV_MODUS,
     CONF_EV_MOTTAKERE,
     CONF_EV_PA,
@@ -252,6 +253,7 @@ ENHETSVAKT_SKJEMA = vol.Schema(
             SelectSelectorConfig(options=[], multiple=True, custom_value=True)
         ),
         vol.Required(CONF_EV_SAMLE_PA, default=True): BooleanSelector(),
+        vol.Required(CONF_EV_LAGRE, default=False): BooleanSelector(),
         vol.Required(CONF_EV_SAMLE_TID, default=STANDARD_EV_SAMLE_TID): TimeSelector(),
         **{
             felt: valg

@@ -123,6 +123,7 @@ CONF_EV_UNNTAK_ENHETER = "ev_unntak_enheter"
 CONF_EV_UNNTAK_OMRADER = "ev_unntak_omrader"
 CONF_EV_UNNTAK_INTEGRASJONER = "ev_unntak_integrasjoner"
 CONF_EV_UTEN_ENHET = "ev_uten_enhet"
+CONF_EV_LAGRE = "ev_lagre"
 # Flere nye feil av samme type på én gang enn dette: ett felles varsel.
 EV_MANGE = 3
 CONF_EV_MODUS = {k: f"ev_{k}_modus" for k in EV_KATEGORIER}

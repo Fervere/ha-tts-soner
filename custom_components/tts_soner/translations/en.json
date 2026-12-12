@@ -197,7 +197,8 @@
           "ev_uten_enhet": "Include sensors without a device",
           "ev_unntak_enheter": "Ignore these devices",
           "ev_unntak_omrader": "Ignore these areas",
-          "ev_unntak_integrasjoner": "Ignore these integrations"
+          "ev_unntak_integrasjoner": "Ignore these integrations",
+          "ev_lagre": "Save in the notification log"
         },
         "data_description": {
           "ev_pa": "Watches safety devices, problem sensors, Uptime Kuma services and devices that drop out, and notifies by push (not speakers).",
@@ -211,7 +212,8 @@
           "ev_sikkerhet_prioritet": "Warning and alarm may also play on speakers, following the Sound and Alarm settings.",
           "ev_uten_enhet": "Disconnected sensors that do not belong to a device, e.g. template sensors and groups. Off by default, as they are often unavailable on purpose.",
           "ev_unntak_enheter": "The whole device, including sensors added later.",
-          "ev_unntak_integrasjoner": "The integration's domain, e.g. dreame_vacuum."
+          "ev_unntak_integrasjoner": "The integration's domain, e.g. dreame_vacuum.",
+          "ev_lagre": "Off: device watch notifications are not shown in the log or «Last notification». They are still sent."
         }
       }
     },

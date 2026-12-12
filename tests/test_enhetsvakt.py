@@ -466,3 +466,19 @@ async def test_bare_administrator_kan_lagre(hass, freezer, push_kall, hass_ws_cl
     assert (await klient.receive_json())["success"]
     assert entry.options["ev_pa"] is True
 
+
+
+async def test_lagres_ikke_i_loggen_som_standard(hass, freezer, push_kall):
+    entry, _ = await _sett_opp(hass, freezer)
+    await _sjekk(hass, entry)
+    manager = entry.runtime_data
+    assert len(_tittel(push_kall[KV])) == 3
+    assert manager.logg.elementer == []
+    assert hass.states.get("sensor.tts_soner_siste_varsel").attributes["historikk"] == []
+
+    hass.config_entries.async_update_entry(entry, options={**entry.options, "ev_lagre": True})
+    hass.states.async_set("binary_sensor.skriver_papirstopp", "off")
+    await _sjekk(hass, entry)
+    hass.states.async_set("binary_sensor.skriver_papirstopp", "on")
+    await _sjekk(hass, entry)
+    assert [e["tittel"] for e in manager.logg.elementer] == ["⚠️ Problem: Skriver"]

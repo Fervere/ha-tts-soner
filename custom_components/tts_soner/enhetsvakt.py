@@ -34,6 +34,7 @@ from homeassistant.loader import async_get_loaded_integration
 from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
+    CONF_EV_LAGRE,
     CONF_EV_MODUS,
     CONF_EV_MOTTAKERE,
     CONF_EV_PA,
@@ -318,6 +319,7 @@ class Oppsett:
     unntak_omrader: set[str] = field(default_factory=set)
     unntak_integrasjoner: set[str] = field(default_factory=set)
     uten_enhet: bool = False
+    lagre: bool = False
     modus: dict[str, str] = field(default_factory=lambda: dict(STANDARD_EV_MODUS))
     prioritet: dict[str, str] = field(
         default_factory=lambda: dict.fromkeys(EV_KATEGORIER, PRIORITET_INFO)
@@ -339,6 +341,7 @@ class Oppsett:
         o.unntak_omrader = set(opt.get(CONF_EV_UNNTAK_OMRADER) or [])
         o.unntak_integrasjoner = set(opt.get(CONF_EV_UNNTAK_INTEGRASJONER) or [])
         o.uten_enhet = bool(opt.get(CONF_EV_UTEN_ENHET, False))
+        o.lagre = bool(opt.get(CONF_EV_LAGRE, False))
         for k in EV_KATEGORIER:
             modus = opt.get(CONF_EV_MODUS[k], STANDARD_EV_MODUS[k])
             o.modus[k] = modus if modus in EV_MODUSER else STANDARD_EV_MODUS[k]
@@ -645,6 +648,7 @@ class Enhetsvakt:
             self.oppsett.prioritet[kategori],
             varsle_tts=False,
             mottakere=self._mottakere(),
+            lagre=self.oppsett.lagre,
             tag=tag,
             tittel=tittel,
             url=PANEL_STI,
@@ -681,6 +685,7 @@ class Enhetsvakt:
             self.oppsett.prioritet[gruppe.kategori],
             varsle_tts=False,
             mottakere=self._mottakere(),
+            lagre=self.oppsett.lagre,
             tag=tag,
             tittel=tittel,
             url=url or PANEL_STI,
@@ -741,6 +746,7 @@ class Enhetsvakt:
             hoyeste_prioritet(o.prioritet[g.kategori] for g in nye_grupper),
             varsle_tts=False,
             mottakere=self._mottakere(),
+            lagre=self.oppsett.lagre,
             tag=SAMLE_TAG,
             tittel=tittel,
             url=PANEL_STI,

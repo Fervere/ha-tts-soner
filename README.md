@@ -203,6 +203,7 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 - *Ignorer* på fanen Enhetsvakt kan gjelde bare sensorene, **hele enheten** (også sensorer som kommer senere), **hele rommet** eller **hele integrasjonen**. *Ignorer* i et push-varsel gjelder sensorene i varselet. Alt som er ignorert, kan tas med igjen på siden.
 - Fanen Enhetsvakt viser feilene gruppert per rom, med filter per type og søk.
 - Frakoblede sensorer uten enhet (malsensorer, grupper) tas bare med hvis du slår det på.
+- Enhetsvaktens varsler lagres ikke i varselloggen («Siste varsel» og Varsellogg), med mindre du slår på *Lagre i varselloggen*.
 - Når hver feil startet, lagres, så en omstart av Home Assistant ikke gjør gamle feil nye. De første 10 minuttene etter en omstart varsles ingenting, så alt rekker å koble til.
 - Varslene er push til mottakerne du velger. Enhetsvakten kan ikke slås på uten mottakere, og sender aldri til alle. Med prioritet *info* spilles de ikke på høyttalerne.
 - Enhetsvakten er av til du slår den på, under *Innstillinger → Enhetsvakt* eller i Konfigurer.
