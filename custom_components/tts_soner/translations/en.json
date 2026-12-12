@@ -163,14 +163,20 @@
           "baby_pa_min": "Wait before turning on",
           "baby_av_min": "Wait before turning off",
           "gjester_entitet": "Guests follow",
-          "dagtid_kilde": "Daytime is decided by"
+          "dagtid_kilde": "Daytime is decided by",
+          "borte_personer": "Away mode: people who must be out",
+          "hjemme_tegn": "Away mode: other signs that someone is home",
+          "hjemkomst_sensorer": "Away mode: play the queue when this opens"
         },
         "data_description": {
           "baby_sensorer": "E.g. a bed pressure sensor or a Frigate count. Numbers above 0 count as on. Empty = manual switch only.",
           "baby_pa_min": "Avoids short visits turning it on.",
           "baby_av_min": "Avoids turning off when the baby moves.",
           "gjester_entitet": "E.g. input_boolean.guest_mode. Empty = own switch.",
-          "dagtid_kilde": "Daytime controls the night volume. Sleep sensors are chosen under sleep settings."
+          "dagtid_kilde": "Daytime controls the night volume. Sleep sensors are chosen under sleep settings.",
+          "borte_personer": "When all of these are out, speaker messages wait in the night queue and are sent as push. The queue plays when someone comes home. Alarms always play. Unknown location counts as home. Empty = no away mode.",
+          "hjemme_tegn": "E.g. input_boolean.babysitter. If any of these or Guests is on, it is not away mode.",
+          "hjemkomst_sensorer": "E.g. the front door. The queue plays as soon as the door opens, before the phone reports you are home."
         }
       },
       "enhetsvakt": {

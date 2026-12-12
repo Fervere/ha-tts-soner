@@ -163,14 +163,20 @@
           "baby_pa_min": "Vent før Baby sover slås på",
           "baby_av_min": "Vent før Baby sover slås av",
           "gjester_entitet": "Gjester følger",
-          "dagtid_kilde": "Dagtid bestemmes av"
+          "dagtid_kilde": "Dagtid bestemmes av",
+          "borte_personer": "Bortemodus: personer som må være ute",
+          "hjemme_tegn": "Bortemodus: andre tegn på at noen er hjemme",
+          "hjemkomst_sensorer": "Bortemodus: spill køen når denne åpnes"
         },
         "data_description": {
           "baby_sensorer": "F.eks. trykksensor i senga eller Frigate-telling på krybbekameraet. Tall over 0 regnes som på. Tomt = bryteren styres bare for hånd.",
           "baby_pa_min": "Hindrer at et kort besøk i senga slår den på.",
           "baby_av_min": "Hindrer at den slås av når babyen snur seg.",
           "gjester_entitet": "F.eks. input_boolean.gjeste_modus. Bryteren i TTS-soner styrer da den. Tomt = egen bryter.",
-          "dagtid_kilde": "Dagtid styrer nattvolumet. Søvnsensorene velges under «Søvn og nattkø»."
+          "dagtid_kilde": "Dagtid styrer nattvolumet. Søvnsensorene velges under «Søvn og nattkø».",
+          "borte_personer": "Når alle disse er ute, venter varsler på høyttalerne i nattkøen og sendes på push. Køen spilles når noen kommer hjem. Alarmer spilles alltid. Ukjent posisjon teller som hjemme. Tomt = ingen bortemodus.",
+          "hjemme_tegn": "F.eks. input_boolean.barnevakt. Er en av disse eller Gjester på, er det ikke bortemodus.",
+          "hjemkomst_sensorer": "F.eks. inngangsdøren. Køen spilles straks døren åpnes, før telefonen har meldt at du er hjemme."
         }
       },
       "enhetsvakt": {

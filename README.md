@@ -150,10 +150,11 @@ Voice-satellitt) spilles samtidig som før.
   når babyen sover. Oversikten sier fra om en gruppe ikke kan brukes, og merker høyttalerne som spilles i takt.
 - Chime TTS sitt `join_players` brukes ikke: det virker bare på systemer som kan koble sammen høyttalere selv.
 
-## Automatikk: Baby sover og Gjester
+## Automatikk: Baby sover, Gjester og bortemodus
 
-- **Baby sover** kan styres av sensorer, f.eks. en trykksensor i senga eller Frigate-tellingen på krybbekameraet (tall over 0 regnes som på). Den slås på etter *Vent før på* (standard 1 min) og av etter *Vent før av* (standard 15 min), så et kort besøk eller en baby som snur seg ikke slår den av og på. Trykker du på bryteren selv, gjelder det til sensoren endrer seg neste gang. En sensor som mister kontakt, endrer ingenting.
+- **Baby sover** kan styres av sensorer, f.eks. en trykksensor i senga eller Frigate-tellingen på krybbekameraet (tall over 0 regnes som på). Den slås på etter *Vent før på* (standard 1 min) og av etter *Vent før av* (standard 15 min), så et kort besøk eller en baby som snur seg ikke slår den av og på. Slår du den **på** selv, er den låst på til neste *Babyrom fra* (standard 07:00): sensoren får ikke slå den av før da, heller ikke etter en omstart. Attributtet `laast_til` viser til når. Slår du den **av** selv, styrer sensoren igjen fra neste endring. En sensor som mister kontakt, endrer ingenting.
 - **Gjester** kan følge en bryter dere allerede har (f.eks. `input_boolean.gjeste_modus`). Bryteren i TTS-soner styrer da den, begge veier. Er ingen valgt, har TTS-soner sin egen.
+- **Bortemodus**: velg *personer som må være ute*. Når alle er ute, og verken Gjester eller noen av *andre tegn på at noen er hjemme* (f.eks. `input_boolean.barnevakt`) er på, spilles ikke info og advarsler på sonene. De venter i **Nattkø** og sendes på push (har varselet alt push, sendes det ikke to ganger). Køen spilles når noen kommer hjem, eller straks en *hjemkomst-sensor* (f.eks. inngangsdøren) åpnes. Sover noen da, venter den til morgenen som vanlig. Alarmer spilles alltid, og ekstra-høyttalerne får meldingen med en gang. Ukjent posisjon teller som hjemme.
 
 - **Dagtid** (som styrer nattvolumet) kan bestemmes av klokkeslett, av søvnsensorene (dag når ingen sover), eller begge. Sensoren `binary_sensor.tts_soner_dagtid` viser resultatet og kan brukes i andre automasjoner.
 - Søvnsensorer kan være av/på-sensorer (f.eks. søvnmodus på klokka) eller tekst-sensorer som fokusnavnet fra iPhone: tekst som «Søvn» eller «Sleep» regnes som sover.

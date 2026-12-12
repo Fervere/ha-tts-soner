@@ -59,7 +59,10 @@ from .const import (
     CONF_FELLES,
     CONF_GRUPPE_MEDLEMMER,
     CONF_GRUPPER,
+    CONF_BORTE_PERSONER,
     CONF_GJESTER_ENTITET,
+    CONF_HJEMKOMST,
+    CONF_HJEMME_TEGN,
     CONF_GJESTEROM,
     CONF_KVITTER_GJENTA,
     CONF_KVITTER_MAKS,
@@ -266,6 +269,12 @@ class TtsSonerManager:
         self.baby_pa_min = _minutter(opt.get(CONF_BABY_PA_MIN), STANDARD_BABY_PA_MIN)
         self.baby_av_min = _minutter(opt.get(CONF_BABY_AV_MIN), STANDARD_BABY_AV_MIN)
         self.gjester_entitet: str | None = opt.get(CONF_GJESTER_ENTITET) or None
+        self.borte_personer: list[str] = list(opt.get(CONF_BORTE_PERSONER, []))
+        self.hjemme_tegn: list[str] = list(opt.get(CONF_HJEMME_TEGN, []))
+        self.hjemkomst_sensorer: list[str] = list(opt.get(CONF_HJEMKOMST, []))
+        self._borte_sist = False
+        # Trykket på Baby sover for hånd: sensorene får ikke endre den før dette
+        self.baby_last_til: datetime | None = None
         kilde = opt.get(CONF_DAGTID_KILDE, DAGTID_TID)
         self.dagtid_kilde: str = kilde if kilde in (DAGTID_TID, DAGTID_SOVN, DAGTID_BEGGE) else DAGTID_TID
         self.baby_venter: dict[str, Any] | None = None  # {"til": bool, "tid": iso}
@@ -334,7 +343,19 @@ class TtsSonerManager:
                     self.hass, [self.gjester_entitet], self._gjester_endret
                 )
             )
+        hjemme = [*self.borte_personer, *self.hjemme_tegn]
+        if self.borte_personer:
+            self.entry.async_on_unload(
+                async_track_state_change_event(self.hass, hjemme, self._hjemme_endret)
+            )
+        if self.borte_personer and self.hjemkomst_sensorer:
+            self.entry.async_on_unload(
+                async_track_state_change_event(
+                    self.hass, self.hjemkomst_sensorer, self._hjemkomst
+                )
+            )
         self._les_automatikk()
+        self._borte_sist = self.alle_borte()
         self.entry.async_on_unload(async_at_started(self.hass, self._ved_oppstart))
         await self.enhetsvakt.async_start()
 
@@ -348,7 +369,10 @@ class TtsSonerManager:
         """Sett Baby sover og Gjester rett fra sensorene (ved oppstart)."""
         if self.baby_sensorer:
             self._baby_maal = self.baby_detektert()
-            self.tilstand.baby_sover = self._baby_maal
+            if self.baby_last():
+                self.tilstand.baby_sover = True  # trykket på for hånd: gjelder fortsatt
+            else:
+                self.tilstand.baby_sover = self._baby_maal
         if self.gjester_entitet:
             self.tilstand.gjester = er_aktiv(self.hass.states.get(self.gjester_entitet))
 
@@ -369,6 +393,10 @@ class TtsSonerManager:
             return
         self._baby_maal = maal
         self._avbryt_baby_timer()
+        if self.baby_last():
+            # Trykket på for hånd: sensoren får ikke slå den av før låsen går ut
+            self.oppdatert()
+            return
         if maal == self.tilstand.baby_sover:
             self.oppdatert()
             return
@@ -398,10 +426,97 @@ class TtsSonerManager:
 
     @callback
     def manuell_baby(self, verdi: bool) -> None:
-        """Noen trykket på bryteren: det gjelder til sensoren endrer seg igjen."""
+        """Noen trykket på bryteren.
+
+        På: låst på til neste babytid starter (sensorene får ikke slå den av).
+        Av: av nå, og sensorene styrer igjen fra neste endring."""
         self._avbryt_baby_timer()
+        self.baby_last_til = self._neste_babytid() if (verdi and self.baby_sensorer) else None
         self.tilstand.baby_sover = verdi
         self.oppdatert()
+
+    def baby_last(self, na: datetime | None = None) -> bool:
+        """Er Baby sover låst på for hånd nå?"""
+        if self.baby_last_til is None:
+            return False
+        return (na or dt_util.now()) < self.baby_last_til
+
+    def _neste_babytid(self) -> datetime:
+        """Neste gang babytiden starter (standard 07:00), minst en time fram."""
+        na = dt_util.now()
+        fra = self.tilstand.baby_fra
+        neste = na.replace(hour=fra.hour, minute=fra.minute, second=0, microsecond=0)
+        if neste <= na + timedelta(hours=1):
+            neste += timedelta(days=1)
+        return neste
+
+    @callback
+    def gjenopprett_baby_las(self, til: datetime) -> None:
+        """Etter omstart: låsen fra før gjelder fortsatt."""
+        if not self.baby_sensorer or dt_util.now() >= til:
+            return
+        self.baby_last_til = til
+        self.tilstand.baby_sover = True
+        self.oppdatert()
+
+    @callback
+    def _sjekk_baby_las(self, na: datetime) -> None:
+        if self.baby_last_til is None or self.baby_last(na):
+            return
+        self.baby_last_til = None
+        _LOGGER.debug("Baby sover: låsen gikk ut, sensorene styrer igjen")
+        maal = self.baby_detektert()
+        self._baby_maal = maal
+        if maal != self.tilstand.baby_sover:
+            self._sett_baby(maal)
+        else:
+            self.oppdatert()
+
+    # --- Bortemodus: alle er ute ---------------------------------------------
+
+    def hjemme_tegn_pa(self) -> list[str]:
+        """Gjester, barnevakt og lignende som er på nå."""
+        return [e for e in self.hjemme_tegn if er_aktiv(self.hass.states.get(e))]
+
+    def alle_borte(self) -> bool:
+        """Alle valgte personer er ute, og ingen gjester eller barnevakt er hjemme.
+        Ukjent posisjon teller som hjemme."""
+        if not self.borte_personer:
+            return False
+        if self.tilstand.gjester or self.hjemme_tegn_pa():
+            return False
+        for person in self.borte_personer:
+            tilstand = self.hass.states.get(person)
+            if tilstand is None or tilstand.state in (
+                STATE_UNAVAILABLE, STATE_UNKNOWN, "home"
+            ):
+                return False
+        return True
+
+    @callback
+    def _hjemme_endret(self, _event: Event | None = None) -> None:
+        borte = self.alle_borte()
+        var_borte = self._borte_sist
+        self._borte_sist = borte
+        if var_borte and not borte:
+            _LOGGER.debug("Noen er hjemme: spiller bortekøen")
+            self._spill_ko_hjemme()
+        self.oppdatert()
+
+    @callback
+    def _hjemkomst(self, event: Event) -> None:
+        """Inngangsdøren åpnes: spill det som venter, selv om telefonen ikke er hjemme ennå."""
+        ny = event.data.get("new_state")
+        gammel = event.data.get("old_state")
+        if ny is None or not er_aktiv(ny) or (gammel is not None and er_aktiv(gammel)):
+            return
+        self._spill_ko_hjemme()
+
+    @callback
+    def _spill_ko_hjemme(self) -> None:
+        # Sover noen, venter køen til morgenen som vanlig.
+        if self.nattko.elementer and not self.sover():
+            self.spill_nattko()
 
     @callback
     def _gjester_endret(self, event: Event) -> None:
@@ -409,13 +524,13 @@ class TtsSonerManager:
         if ny is None or ny.state in (STATE_UNAVAILABLE, STATE_UNKNOWN):
             return
         self.tilstand.gjester = er_aktiv(ny)
-        self.oppdatert()
+        self._hjemme_endret()
 
     async def async_sett_gjester(self, verdi: bool) -> None:
         """Gjester-bryteren: styrer den valgte entiteten hvis det er valgt en."""
         if not self.gjester_entitet:
             self.tilstand.gjester = verdi
-            self.oppdatert()
+            self._hjemme_endret()
             return
         domene = self.gjester_entitet.split(".", 1)[0]
         if domene not in ("input_boolean", "switch"):
@@ -437,6 +552,7 @@ class TtsSonerManager:
     @callback
     def _ved_oppstart(self, _hass: HomeAssistant) -> None:
         self._les_automatikk()
+        self._borte_sist = self.alle_borte()
         self._sov_sist = self.sover()
         # Ble Home Assistant startet på nytt etter at alle sto opp?
         if self.nattko.elementer and not self._sov_sist:
@@ -626,6 +742,7 @@ class TtsSonerManager:
     @callback
     def _hvert_minutt(self, na: datetime) -> None:
         senest = self.tilstand.nattko_senest
+        self._sjekk_baby_las(na)
         if self.nattko.elementer and (na.hour, na.minute) == (senest.hour, senest.minute):
             _LOGGER.debug("Nattkø: senest-tid nådd, spiller av")
             self.spill_nattko()
@@ -659,9 +776,12 @@ class TtsSonerManager:
         soner: bool = True,
         alarm_modus: str | None = None,
         alarm_id: str | None = None,
+        pushet: bool = False,
     ) -> dict[str, Any]:
         """Spill av på høyttalerne. Sover noen, venter sonene i nattkøen,
-        mens ekstra-høyttalerne får meldingen med en gang."""
+        mens ekstra-høyttalerne får meldingen med en gang. Er alle ute, venter
+        sonene til noen kommer hjem, og meldingen sendes på push (om den ikke
+        alt er sendt)."""
         melding = (melding or "").strip()
         if not melding:
             raise ServiceValidationError("Meldingen er tom")
@@ -679,6 +799,31 @@ class TtsSonerManager:
                 "status": "nattko",
                 "i_nattko": len(self.nattko.elementer),
             }
+            if self.hoyttalere.ekstra:
+                self._legg_i_ko(_Jobb(melding, prioritet, soner=False, ekstra=True))
+            self.oppdatert()
+            return svar
+
+        if (
+            soner
+            and prioritet != PRIORITET_ALARM
+            and not ignorer_sovn
+            and not self.tilstand.testmodus
+            and self.alle_borte()
+        ):
+            self.nattko.legg_til(melding, prioritet)
+            svar = {"status": "borte", "i_nattko": len(self.nattko.elementer)}
+            if not pushet:
+                varsel_id = ny_id()
+                svar["push"] = await self._async_push(
+                    self.aktive_mottakere(None),
+                    {
+                        "prioritet": prioritet, "melding": melding, "tittel": None,
+                        "undertittel": None, "tag": f"tts_soner_{varsel_id}",
+                        "bilde": None, "url": None, "knapper": [],
+                        "varsel_id": varsel_id, "alarm_id": None,
+                    },
+                )
             if self.hoyttalere.ekstra:
                 self._legg_i_ko(_Jobb(melding, prioritet, soner=False, ekstra=True))
             self.oppdatert()
@@ -775,6 +920,7 @@ class TtsSonerManager:
                 hoyttaler_svar = await self.async_say(
                     tale, prioritet, ignorer_sovn=ignorer_sovn, soner=soner,
                     alarm_modus=alarm_hoyttalere, alarm_id=kvitter_id,
+                    pushet=bool(svar["push"]),
                 )
         elif soner:
             _LOGGER.warning("Chime TTS mangler, kan ikke spille '%s'", tale)

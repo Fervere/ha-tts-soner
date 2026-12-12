@@ -1152,3 +1152,113 @@ async def test_hengende_avspilling_stopper_ikke_koen(hass, freezer, push_kall, m
     assert andre["status"] == "spilt"
     with pytest.raises(TimeoutError):
         await forste
+
+
+# --- Baby sover låst på for hånd, og bortemodus ---------------------------------
+
+
+async def test_baby_sover_last_pa_for_haand_til_babytid(hass, freezer, chime_kall):
+    hass.states.async_set("binary_sensor.seng_trykk", "off")
+    await _sett_opp(hass, freezer, "20:40:00",
+                    baby_sensorer=["binary_sensor.seng_trykk"],
+                    baby_pa_min=1, baby_av_min=15)
+    bryter = "switch.tts_soner_baby_sover"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": bryter}, blocking=True)
+    await hass.async_block_till_done()
+    attr = hass.states.get(bryter).attributes
+    assert attr["laast_til"].startswith("2026-12-09T07:00")
+
+    # Sensoren hopper av og på: bryteren står på hele kvelden.
+    for verdi in ("on", "off", "on", "off"):
+        hass.states.async_set("binary_sensor.seng_trykk", verdi)
+        await _gaa_frem(hass, freezer, 20)
+        assert hass.states.get(bryter).state == "on"
+
+    # Kl. 07:00 går låsen ut, og sensoren (av) bestemmer igjen.
+    freezer.move_to(datetime.fromisoformat("2026-12-09T07:00:00+01:00"))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    assert hass.states.get(bryter).state == "off"
+    assert hass.states.get(bryter).attributes["laast_til"] is None
+
+    # Av for hånd låser ikke: sensoren slår den på igjen.
+    hass.states.async_set("binary_sensor.seng_trykk", "on")
+    await _gaa_frem(hass, freezer, 2)
+    assert hass.states.get(bryter).state == "on"
+    await hass.services.async_call("switch", "turn_off", {"entity_id": bryter}, blocking=True)
+    hass.states.async_set("binary_sensor.seng_trykk", "off")
+    await _gaa_frem(hass, freezer, 1)
+    hass.states.async_set("binary_sensor.seng_trykk", "on")
+    await _gaa_frem(hass, freezer, 2)
+    assert hass.states.get(bryter).state == "on"
+
+
+async def test_bortemodus_venter_til_noen_kommer_hjem(hass, freezer, chime_kall, push_kall):
+    hass.states.async_set("person.a", "not_home")
+    hass.states.async_set("person.b", "not_home")
+    hass.states.async_set("input_boolean.barnevakt", "off")
+    hass.states.async_set("binary_sensor.inngangsdor", "off")
+    await _sett_opp(hass, freezer, "10:00:00",
+                    borte_personer=["person.a", "person.b"],
+                    hjemme_tegn=["input_boolean.barnevakt"],
+                    hjemkomst_sensorer=["binary_sensor.inngangsdor"])
+    ko = "todo.tts_soner_nattko"
+
+    # Alle ute: sonene venter, push sendes, ekstra-høyttaleren får den.
+    svar = await _si(hass, "Posten har kommet", vent=False)
+    assert svar["status"] == "borte"
+    await _vent_paa_ko(hass)
+    assert hass.states.get(ko).state == "1"
+    assert push_kall[KV] and push_kall[SARAH]
+    assert all(_maal(k) == [VERKSTED] for k in chime_kall)
+
+    # varsle med push sender ikke push to ganger.
+    for liste in push_kall.values():
+        liste.clear()
+    svar = await _varsle(hass, "Vaskemaskinen er ferdig", varsle_tts=True)
+    assert svar["hoyttalere"]["status"] == "borte"
+    assert len(push_kall[KV]) == 1
+    assert hass.states.get(ko).state == "2"
+
+    # Alarm spilles alltid.
+    chime_kall.clear()
+    await _si(hass, "Brann", prioritet="alarm")
+    assert any("media_player.kjokken" in _maal(k) for k in chime_kall)
+
+    # Inngangsdøren åpnes: køen spilles.
+    chime_kall.clear()
+    hass.states.async_set("binary_sensor.inngangsdor", "on")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert hass.states.get(ko).state == "0"
+    assert len([k for k in chime_kall if "media_player.kjokken" in _maal(k)]) == 2
+
+
+async def test_barnevakt_og_hjemkomst_avslutter_bortemodus(hass, freezer, chime_kall, push_kall):
+    hass.states.async_set("person.a", "not_home")
+    hass.states.async_set("input_boolean.barnevakt", "on")
+    await _sett_opp(hass, freezer, "10:00:00",
+                    borte_personer=["person.a"],
+                    hjemme_tegn=["input_boolean.barnevakt"])
+    ko = "todo.tts_soner_nattko"
+    # Barnevakt hjemme: spilles som vanlig.
+    assert (await _si(hass, "Hei"))["status"] != "borte"
+
+    hass.states.async_set("input_boolean.barnevakt", "off")
+    await hass.async_block_till_done()
+    assert (await _si(hass, "Hei", vent=False))["status"] == "borte"
+    await _vent_paa_ko(hass)
+    assert hass.states.get(ko).state == "1"
+
+    # Person kommer hjem: køen spilles.
+    chime_kall.clear()
+    hass.states.async_set("person.a", "home")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert hass.states.get(ko).state == "0"
+    assert any("media_player.kjokken" in _maal(k) for k in chime_kall)
+
+    # Ukjent posisjon teller som hjemme.
+    hass.states.async_set("person.a", "unknown")
+    await hass.async_block_till_done()
+    assert (await _si(hass, "Hei"))["status"] != "borte"
