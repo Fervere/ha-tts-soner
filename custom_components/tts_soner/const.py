@@ -91,6 +91,10 @@ CONF_BABY_SENSORER = "baby_sensorer"
 CONF_BABY_PA_MIN = "baby_pa_min"
 CONF_BABY_AV_MIN = "baby_av_min"
 CONF_GJESTER_ENTITET = "gjester_entitet"
+# Bortemodus: sonevarsler venter i nattkøen til noen kommer hjem
+CONF_BORTE_PERSONER = "borte_personer"
+CONF_HJEMME_TEGN = "hjemme_tegn"  # gjester, barnevakt …: noen er hjemme
+CONF_HJEMKOMST = "hjemkomst_sensorer"  # f.eks. inngangsdøren: spill køen når den åpnes
 CONF_DAGTID_KILDE = "dagtid_kilde"
 DAGTID_TID = "tid"
 DAGTID_SOVN = "sovn"

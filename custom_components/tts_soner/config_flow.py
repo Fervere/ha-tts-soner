@@ -65,7 +65,10 @@ from .const import (
     CONF_BABY_PA_MIN,
     CONF_BABY_SENSORER,
     CONF_DAGTID_KILDE,
+    CONF_BORTE_PERSONER,
     CONF_GJESTER_ENTITET,
+    CONF_HJEMKOMST,
+    CONF_HJEMME_TEGN,
     DAGTID_BEGGE,
     DAGTID_SOVN,
     DAGTID_TID,
@@ -217,6 +220,17 @@ AUTOMATIKK_SKJEMA = vol.Schema(
         ),
         vol.Optional(CONF_GJESTER_ENTITET): EntitySelector(
             EntitySelectorConfig(domain=["input_boolean", "switch", "binary_sensor"])
+        ),
+        vol.Optional(CONF_BORTE_PERSONER, default=[]): EntitySelector(
+            EntitySelectorConfig(domain="person", multiple=True)
+        ),
+        vol.Optional(CONF_HJEMME_TEGN, default=[]): EntitySelector(
+            EntitySelectorConfig(
+                domain=["input_boolean", "switch", "binary_sensor"], multiple=True
+            )
+        ),
+        vol.Optional(CONF_HJEMKOMST, default=[]): EntitySelector(
+            EntitySelectorConfig(domain="binary_sensor", multiple=True)
         ),
         vol.Required(CONF_DAGTID_KILDE, default=DAGTID_TID): _valg(
             CONF_DAGTID_KILDE, [DAGTID_TID, DAGTID_SOVN, DAGTID_BEGGE]

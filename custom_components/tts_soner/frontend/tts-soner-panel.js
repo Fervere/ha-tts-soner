@@ -5,6 +5,30 @@
  */
 
 const INFO_HVERT = 30000;
+
+// Feil fra callWS kan være et objekt uten message: { code, message } eller
+// { type: "result", success: false, error: { code, message } } når forbindelsen
+// brytes (for eksempel når fanen har ligget i bakgrunnen). Kode 3 = forbindelsen er borte.
+const FEIL_MISTET_FORBINDELSE = 3;
+
+function feiltekst(err) {
+  if (!err) return "ukjent feil";
+  if (typeof err === "string") return err;
+  const melding = err.message || err.error?.message;
+  if (melding) return String(melding);
+  const kode = err.code ?? err.error?.code;
+  if (kode === FEIL_MISTET_FORBINDELSE) return "Mistet forbindelsen til Home Assistant";
+  if (kode !== undefined) return `feilkode ${kode}`;
+  try {
+    return JSON.stringify(err);
+  } catch (_e) {
+    return String(err);
+  }
+}
+
+function mistetForbindelse(err) {
+  return (err?.code ?? err?.error?.code ?? err) === FEIL_MISTET_FORBINDELSE;
+}
 const MIN_PAUSE = 400;
 
 const VIEWS = { "": "oversikt", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/statistikk": "statistikk", "/enhetsvakt": "enhetsvakt", "/innstillinger": "innstillinger", "/info": "info" };
@@ -67,7 +91,7 @@ const VOLUM = [
 const SEKSJON_NAVN = {
   sovn: ["Søvn og nattkø", "mdi:sleep"],
   gruppe: ["Høyttalergrupper", "mdi:speaker-multiple"],
-  automatikk: ["Automatikk: Baby sover og Gjester", "mdi:robot-outline"],
+  automatikk: ["Automatikk: Baby sover, Gjester og bortemodus", "mdi:robot-outline"],
   alarm: ["Alarm og kvittering", "mdi:alarm-light-outline"],
   volum: ["Volumgrenser", "mdi:volume-high"],
   lyd: ["Lyd og stemme", "mdi:account-voice"],
@@ -189,7 +213,8 @@ class TtsSonerPanel extends HTMLElement {
       this._hentInfo();
       if (this._view === "varsler") this._hentLogg();
       if (this._view === "statistikk") this._hentStat();
-      this._timer = setInterval(() => this._hentInfo(), INFO_HVERT);
+      // Ikke spør mens fanen ligger i bakgrunnen: vi henter når den vises igjen
+      this._timer = setInterval(() => !document.hidden && this._hentInfo(), INFO_HVERT);
     }
     // Hent på nytt når noe viktig endrer seg: nytt varsel, alarm, nattkø.
     const e = this._info?.entities || {};
@@ -235,9 +260,17 @@ class TtsSonerPanel extends HTMLElement {
 
   connectedCallback() {
     if (!this._bundet) this._bind();
+    if (!this._vedSynlig) {
+      this._vedSynlig = () => {
+        if (!document.hidden) this._hentInfo();
+      };
+    }
+    document.addEventListener("visibilitychange", this._vedSynlig);
   }
 
   disconnectedCallback() {
+    if (this._vedSynlig) document.removeEventListener("visibilitychange", this._vedSynlig);
+    this._sluttAVente();
     clearInterval(this._timer);
     clearTimeout(this._provIgjen);
     clearTimeout(this._volumTimer);
@@ -266,9 +299,33 @@ class TtsSonerPanel extends HTMLElement {
       this._feil = null;
       if (this._info && !this._rollerEndret) this._roller = this._rollerFraInfo();
     } catch (err) {
-      this._feil = err?.message || String(err);
+      if (mistetForbindelse(err)) {
+        // Forbindelsen kommer tilbake av seg selv: behold det vi har og hent da
+        this._ventPaForbindelse();
+      } else {
+        this._feil = feiltekst(err);
+      }
     }
     this._planlegg(true);
+  }
+
+  _ventPaForbindelse() {
+    const conn = this._hass?.connection;
+    if (!conn || this._venterConn) return;
+    this._venterConn = conn;
+    this._vedKlar = () => {
+      this._sluttAVente();
+      this._hentInfo();
+      if (this._view === "varsler") this._hentLogg();
+      if (this._view === "statistikk") this._hentStat();
+    };
+    conn.addEventListener("ready", this._vedKlar);
+  }
+
+  _sluttAVente() {
+    if (this._venterConn && this._vedKlar) this._venterConn.removeEventListener("ready", this._vedKlar);
+    this._venterConn = null;
+    this._vedKlar = null;
   }
 
   async _hentLogg() {
@@ -282,7 +339,7 @@ class TtsSonerPanel extends HTMLElement {
       this._logg = svar.varsler;
     } catch (err) {
       this._logg = [];
-      this._vis(err?.message || String(err), true);
+      this._vis(feiltekst(err), true);
     }
     this._planlegg(true);
   }
@@ -310,7 +367,7 @@ class TtsSonerPanel extends HTMLElement {
       await this._hass.callService(domene, tjeneste, data, mal);
       return true;
     } catch (err) {
-      this._vis(err?.message || String(err), true);
+      this._vis(feiltekst(err), true);
       return false;
     }
   }
@@ -325,7 +382,7 @@ class TtsSonerPanel extends HTMLElement {
       setTimeout(() => this._hentInfo(), lasterPaNytt ? 1500 : 300);
       return true;
     } catch (err) {
-      this._vis(err?.message || String(err), true);
+      this._vis(feiltekst(err), true);
       return false;
     } finally {
       this._lagrer = false;
@@ -352,7 +409,7 @@ class TtsSonerPanel extends HTMLElement {
       this._stat.data = await this._hass.callWS(melding);
       this._stat.feil = null;
     } catch (err) {
-      this._stat.feil = err?.message || String(err);
+      this._stat.feil = feiltekst(err);
     }
     this._planlegg(true);
   }
@@ -459,7 +516,7 @@ class TtsSonerPanel extends HTMLElement {
           this._logg = (this._logg || []).filter((v) => !ider.includes(v.id));
           this._vis(`Slettet ${svar.slettet} ${svar.slettet === 1 ? "varsel" : "varsler"}`);
         } catch (err) {
-          this._vis(err?.message || String(err), true);
+          this._vis(feiltekst(err), true);
         }
         this._tegn();
         break;
@@ -801,7 +858,7 @@ class TtsSonerPanel extends HTMLElement {
       const r = svar?.response || {};
       this._vis(r.sendt ? `Samlemelding sendt (${r.nye} ${r.nye === 1 ? "enhet" : "enheter"})` : "Ingen nye feil å melde");
     } catch (err) {
-      this._vis(err?.message || String(err), true);
+      this._vis(feiltekst(err), true);
     }
     setTimeout(() => this._hentInfo(), 500);
   }
@@ -871,7 +928,9 @@ class TtsSonerPanel extends HTMLElement {
     if (!this._hass) return;
     const e = this._info;
     let innhold;
-    if (this._feil) innhold = `<div class="kort feil">Kunne ikke hente data: ${esc(this._feil)}</div>`;
+    // Har vi data fra før, vises de videre: feilen står bare øverst
+    const feil = this._feil && !e;
+    if (feil) innhold = `<div class="kort feil">Kunne ikke hente data: ${esc(this._feil)}</div>`;
     else if (!e && this._hentet) innhold = this._ikkeSattOpp();
     else if (!e) innhold = `<div class="laster">Laster …</div>`;
     else if (this._view === "hoyttalere") innhold = this._hoyttalerFane();
@@ -881,8 +940,9 @@ class TtsSonerPanel extends HTMLElement {
     else if (this._view === "statistikk") innhold = this._statistikkFane();
     else if (this._view === "enhetsvakt") innhold = this._enhetsvaktFane();
     else innhold = this._oversikt();
-    if (e && !this._feil) innhold = this._sammenleggbar(innhold);
-    const kunLese = e && !this._feil && !this._erAdmin() && KUN_ADMIN_FANER.has(this._view);
+    if (e) innhold = this._sammenleggbar(innhold);
+    if (e && this._feil) innhold = `<div class="kort feil">Kunne ikke oppdatere: ${esc(this._feil)}</div>${innhold}`;
+    const kunLese = e && !this._erAdmin() && KUN_ADMIN_FANER.has(this._view);
     if (kunLese) {
       innhold = `<div class="kort kun-lese-info"><ha-icon icon="mdi:lock-outline"></ha-icon><span>Du kan se innstillingene, men bare en administrator kan endre dem.</span></div>${innhold}`;
     }
@@ -2133,7 +2193,7 @@ actions:
       const deler = [sek(svar.generering_s) && `talen tok ${sek(svar.generering_s)}`, sek(svar.start_s) && `høyttaleren startet etter ${sek(svar.start_s)}`].filter(Boolean);
       this._vis(deler.length ? `Spilt: ${deler.join(", ")}` : "Spilt");
     } catch (err) {
-      this._vis(err?.message || String(err), true);
+      this._vis(feiltekst(err), true);
     }
     this._prover = null;
     this._planlegg(true);

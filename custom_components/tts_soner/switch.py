@@ -10,6 +10,7 @@ from homeassistant.core import HomeAssistant
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
 from homeassistant.helpers.restore_state import RestoreEntity
+from homeassistant.util import dt as dt_util
 
 from . import TtsSonerConfigEntry
 from .const import DOMAIN
@@ -90,7 +91,17 @@ class KontrollBryter(TtsSonerEntitet, SwitchEntity, RestoreEntity):
         await super().async_added_to_hass()
         self.async_on_remove(self.manager.lytt(self.async_write_ha_state))
         if self._automatisk():
-            return  # Sensorene bestemmer, ikke forrige tilstand.
+            # Sensorene bestemmer, ikke forrige tilstand. Unntak: Baby sover
+            # som var låst på for hånd, er det fortsatt til låsen går ut.
+            siste = await self.async_get_last_state()
+            if (
+                self._felt == "baby_sover"
+                and siste is not None
+                and siste.state == STATE_ON
+                and (til := dt_util.parse_datetime(str(siste.attributes.get("laast_til") or "")))
+            ):
+                self.manager.gjenopprett_baby_las(til)
+            return
         if (siste := await self.async_get_last_state()) and siste.state in (
             STATE_ON,
             STATE_OFF,
@@ -109,7 +120,11 @@ class KontrollBryter(TtsSonerEntitet, SwitchEntity, RestoreEntity):
             return {
                 "styres_av": m.baby_sensorer,
                 "detektert": m.baby_detektert(),
-                "endres": m.baby_venter,
+                "endres": None if m.baby_last() else m.baby_venter,
+                # Trykket på for hånd: sensorene får ikke slå den av før dette
+                "laast_til": m.baby_last_til.isoformat(timespec="seconds")
+                if m.baby_last()
+                else None,
             }
         if self._felt == "gjester" and m.gjester_entitet:
             return {"styres_av": [m.gjester_entitet]}
