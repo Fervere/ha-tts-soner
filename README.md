@@ -14,7 +14,7 @@ Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyri
 - **Statistikk**: meldinger per dag og time, tid til lyd per høyttaler, hvor lang tid stemmen bruker, og når reservestemmen tok over.
 - **Info**: hvordan det henger sammen, og hvordan du bruker handlingene og entitetene i automasjoner, med eksempler du kan kopiere.
 
-Alle kort kan legges sammen ved å trykke på overskriften, og nettleseren husker hva du har lagt sammen. Alt som lagres her, er det samme som under *Konfigurer* på integrasjonen.
+Alle kort kan legges sammen ved å trykke på overskriften, og nettleseren husker hva du har lagt sammen. Under *Innstillinger* er kortene lukket hver gang du åpner siden. Alt som lagres her, er det samme som under *Konfigurer* på integrasjonen.
 
 ## `tts_soner.varsle` – alt i ett
 

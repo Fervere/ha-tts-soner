@@ -154,6 +154,8 @@ class TtsSonerPanel extends HTMLElement {
     // Volum er låst til man trykker på hengelåsen, så det ikke endres ved et uhell.
     this._volumApen = false;
     this._volumTimer = null;
+    // Under Innstillinger er kortene lukket hver gang siden åpnes; disse er åpnet nå.
+    this._apneInnst = new Set();
     this._lukket = new Set();
     try {
       this._lukket = new Set(JSON.parse(localStorage.getItem("tts_soner_lukket") || "[]"));
@@ -376,7 +378,11 @@ class TtsSonerPanel extends HTMLElement {
     const d = el.dataset;
     switch (a) {
       case "fane":
-        if (d.til === "ev") this._hoppTil = "ev-innstillinger";
+        if (d.til === "ev") {
+          this._hoppTil = "ev-innstillinger";
+          this._apneInnst.add("innstillinger:Enhetsvakt");
+          this._apneInnst.add("innstillinger:Enhetsvakt: hva den passer på");
+        }
         this._naviger(d.view);
         break;
       case "bryter": {
@@ -886,7 +892,7 @@ class TtsSonerPanel extends HTMLElement {
       const tittel = (hode.match(/<h2>([\s\S]*?)<\/h2>/) || [])[1];
       if (!tittel) return hele;
       const id = `${this._view}:${tittel.replace(/<[^>]+>/g, "").trim()}`;
-      const lukket = this._lukket.has(id);
+      const lukket = this._view === "innstillinger" ? !this._apneInnst.has(id) : this._lukket.has(id);
       return `<section class="kort${klasse}${lukket ? " lukket" : ""}"${attr}>${mellom}<header class="sammenlegg" data-action="kort-sammenlegg" data-kort="${esc(id)}" title="${lukket ? "Vis" : "Legg sammen"}">${hode}<ha-icon class="pil" icon="${lukket ? "mdi:chevron-down" : "mdi:chevron-up"}"></ha-icon></header>`;
     });
   }
@@ -899,6 +905,12 @@ class TtsSonerPanel extends HTMLElement {
   }
 
   _settLukket(id) {
+    if (id.startsWith("innstillinger:")) {
+      if (this._apneInnst.has(id)) this._apneInnst.delete(id);
+      else this._apneInnst.add(id);
+      this._tegn();
+      return;
+    }
     if (this._lukket.has(id)) this._lukket.delete(id);
     else this._lukket.add(id);
     try {
