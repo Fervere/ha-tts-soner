@@ -361,7 +361,9 @@ async def test_frakoblet_bare_naar_hele_enheten_er_nede(hass, freezer, push_kall
     entry, enheter = await _sett_opp(hass, freezer, ev_frakoblet_modus="straks")
     # Samme integrasjon som brannmelderen, så batteriet havner på samme enhet.
     brannmelder = dr.async_get(hass).async_get(enheter["royk"])
-    kilde = hass.config_entries.async_get_entry(next(iter(brannmelder.config_entries)))
+    # Home Assistant 2026.10+: én integrasjon per enhet (config_entry_id).
+    kilde_id = getattr(brannmelder, "config_entry_id", None) or next(iter(brannmelder.config_entries))
+    kilde = hass.config_entries.async_get_entry(kilde_id)
     # Støvsuger: et rom finnes ikke (utilgjengelig), men støvsugeren virker.
     _lag_entitet(hass, kilde, "sensor.pablo_rom_5", "unavailable", enhet="Pablo", navn="Rom 5")
     _lag_entitet(hass, kilde, "sensor.pablo_batteri", "88", enhet="Pablo", navn="Batteri")
