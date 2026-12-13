@@ -125,6 +125,21 @@ varsle:
                 - regler
                 - valgte
                 - av
+    alarmliste_felt:
+      collapsed: true
+      fields:
+        alarmliste:
+          default: true
+          selector:
+            boolean:
+        entitet:
+          example: "binary_sensor.vannlekkasje_kjeller"
+          selector:
+            entity:
+        normal_tilstand:
+          example: "off"
+          selector:
+            text:
     annet:
       collapsed: true
       fields:
@@ -136,6 +151,14 @@ varsle:
 kvitter:
   fields:
     alarm_id:
+      selector:
+        text:
+
+normal:
+  fields:
+    alarm_id:
+      required: true
+      example: "vannlekkasje"
       selector:
         text:
 

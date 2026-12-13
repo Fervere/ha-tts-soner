@@ -21,6 +21,9 @@ from homeassistant.util import dt as dt_util
 from .const import (
     ATTR_ALARM_HOYTTALERE,
     ATTR_ALARM_ID,
+    ATTR_ALARMLISTE,
+    ATTR_ENTITET,
+    ATTR_NORMAL_TILSTAND,
     ATTR_ANTALL,
     ATTR_BILDE,
     ATTR_GJENTA_HVERT,
@@ -48,6 +51,7 @@ from .const import (
     TJENESTE_EV_SAMLE,
     TJENESTE_HENT_LOGG,
     TJENESTE_KVITTER,
+    TJENESTE_NORMAL,
     TJENESTE_SAY,
     TJENESTE_STILLE,
     TJENESTE_VARSLE,
@@ -109,10 +113,15 @@ VARSLE_SKJEMA = vol.Schema(
         vol.Optional(ATTR_GJENTA_HVERT): vol.Any(None, vol.Coerce(float)),
         vol.Optional(ATTR_MAKS_VARIGHET): vol.Any(None, vol.Coerce(float)),
         vol.Optional(ATTR_ALARM_HOYTTALERE): vol.Any(None, vol.In(ALARM_MODUSER)),
+        vol.Optional(ATTR_ALARMLISTE, default=True): cv.boolean,
+        vol.Optional(ATTR_ENTITET): vol.Any(None, cv.entity_id),
+        vol.Optional(ATTR_NORMAL_TILSTAND): vol.Any(None, cv.string),
     }
 )
 
 KVITTER_SKJEMA = vol.Schema({vol.Optional(ATTR_ALARM_ID): vol.Any(None, cv.string)})
+
+NORMAL_SKJEMA = vol.Schema({vol.Required(ATTR_ALARM_ID): cv.string})
 
 STILLE_SKJEMA = vol.Schema(
     {
@@ -198,11 +207,17 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
             gjenta_hvert=d.get(ATTR_GJENTA_HVERT),
             maks_varighet=d.get(ATTR_MAKS_VARIGHET),
             alarm_hoyttalere=d.get(ATTR_ALARM_HOYTTALERE),
+            alarmliste=d[ATTR_ALARMLISTE],
+            entitet=d.get(ATTR_ENTITET),
+            normal_tilstand=d.get(ATTR_NORMAL_TILSTAND),
         )
 
     async def _kvitter(call: ServiceCall) -> ServiceResponse:
         ider = await _manager(hass).async_kvitter(call.data.get(ATTR_ALARM_ID))
         return {"kvittert": ider}
+
+    async def _normal(call: ServiceCall) -> ServiceResponse:
+        return {"normal": _manager(hass).async_normal(call.data[ATTR_ALARM_ID])}
 
     async def _stille(call: ServiceCall) -> ServiceResponse:
         ider = await _manager(hass).async_stille(
@@ -240,6 +255,7 @@ async def async_setup(hass: HomeAssistant, config: ConfigType) -> bool:
         (TJENESTE_VARSLE, _varsle, VARSLE_SKJEMA),
         (TJENESTE_KVITTER, _kvitter, KVITTER_SKJEMA),
         (TJENESTE_STILLE, _stille, STILLE_SKJEMA),
+        (TJENESTE_NORMAL, _normal, NORMAL_SKJEMA),
     ):
         hass.services.async_register(
             DOMAIN,

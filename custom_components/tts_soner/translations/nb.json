@@ -343,7 +343,7 @@
         },
         "alarm_id": {
           "name": "Alarm-id",
-          "description": "Bare med kvittering. Samme id erstatter en aktiv alarm."
+          "description": "Samme id erstatter en aktiv alarm. Brukes også i alarmlista, så samme feil blir én rad, og med «Alarm tilbake til normal»."
         },
         "gjenta_hvert": {
           "name": "Gjenta hvert",
@@ -364,6 +364,18 @@
         "tag": {
           "name": "Tag",
           "description": "Samme tag erstatter forrige push."
+        },
+        "alarmliste": {
+          "name": "Vis i alarmlista",
+          "description": "Advarsler og alarmer står i alarmlista til de er kvittert og feilen er borte. Slå av for å holde dette varselet utenfor."
+        },
+        "entitet": {
+          "name": "Feilen er borte når",
+          "description": "Entiteten som viser feilen, f.eks. vannlekkasjesensoren. Når den er tilbake i normal tilstand, blir raden lyseblå (eller forsvinner hvis den er kvittert). Uten entitet: raden forsvinner når den kvitteres."
+        },
+        "normal_tilstand": {
+          "name": "Normal tilstand",
+          "description": "Tilstanden som betyr at alt er i orden. Standard «off». Flere kan skilles med komma, f.eks. «off,closed»."
         }
       },
       "sections": {
@@ -376,6 +388,9 @@
         "kvittering_felt": {
           "name": "Kvittering og alarm"
         },
+        "alarmliste_felt": {
+          "name": "Alarmlista"
+        },
         "annet": {
           "name": "Annet"
         }
@@ -383,11 +398,21 @@
     },
     "kvitter": {
       "name": "Kvitter alarm",
-      "description": "Avslutt alarm: lyden stopper og push fjernes.",
+      "description": "Avslutt alarm: lyden stopper og push fjernes. Kvitterer også i alarmlista.",
       "fields": {
         "alarm_id": {
           "name": "Alarm-id",
-          "description": "Tomt = alle aktive alarmer."
+          "description": "Tomt = alle aktive alarmer og alt i alarmlista."
+        }
+      }
+    },
+    "normal": {
+      "name": "Alarm tilbake til normal",
+      "description": "Si fra at feilen bak en rad i alarmlista er borte. Raden blir lyseblå til den kvitteres, eller forsvinner hvis den allerede er kvittert.",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm-id",
+          "description": "Samme alarm_id som i varselet."
         }
       }
     },

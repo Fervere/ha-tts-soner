@@ -343,7 +343,7 @@
         },
         "alarm_id": {
           "name": "Alarm id",
-          "description": "Only with acknowledgement. The same id replaces an active alarm."
+          "description": "The same id replaces an active alarm. Also used in the alarm list, so the same fault is one row, and with «Alarm back to normal»."
         },
         "gjenta_hvert": {
           "name": "Repeat every",
@@ -364,6 +364,18 @@
         "tag": {
           "name": "Tag",
           "description": "Same tag replaces previous push."
+        },
+        "alarmliste": {
+          "name": "Show in alarm list",
+          "description": "Warnings and alarms stay in the alarm list until they are acknowledged and the fault is gone. Turn off to keep this notification out of it."
+        },
+        "entitet": {
+          "name": "Fault is gone when",
+          "description": "The entity that shows the fault, e.g. the water leak sensor. When it is back to its normal state, the row turns light blue (or disappears if acknowledged). Without an entity the row disappears when acknowledged."
+        },
+        "normal_tilstand": {
+          "name": "Normal state",
+          "description": "The state that means everything is fine. Default «off». Separate several with commas, e.g. «off,closed»."
         }
       },
       "sections": {
@@ -376,6 +388,9 @@
         "kvittering_felt": {
           "name": "Acknowledgement and alarm"
         },
+        "alarmliste_felt": {
+          "name": "Alarm list"
+        },
         "annet": {
           "name": "Other"
         }
@@ -383,11 +398,21 @@
     },
     "kvitter": {
       "name": "Acknowledge alarm",
-      "description": "End alarm: sound stops, push cleared.",
+      "description": "End alarm: sound stops, push cleared. Also acknowledges in the alarm list.",
       "fields": {
         "alarm_id": {
           "name": "Alarm id",
-          "description": "Empty = all active alarms."
+          "description": "Empty = all active alarms and everything in the alarm list."
+        }
+      }
+    },
+    "normal": {
+      "name": "Alarm back to normal",
+      "description": "Tell TTS-soner that the fault behind a row in the alarm list is gone. The row turns light blue until acknowledged, or disappears if already acknowledged.",
+      "fields": {
+        "alarm_id": {
+          "name": "Alarm ID",
+          "description": "Same alarm_id as in the notification."
         }
       }
     },

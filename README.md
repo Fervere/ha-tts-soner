@@ -4,9 +4,10 @@ Alt-i-ett varsling: push til Android og iPhone (med bilde og knapper), høyttale
 
 ## Egen side i menyen: «Varsling»
 
-Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har sju faner:
+Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har åtte faner:
 
 - **Oversikt**: aktiv alarm med *Stille* og *Kvitter*, modus og brytere (Høyttalervarsler, Baby sover, Gjester, Testmodus), hvilke høyttalere som får en melding akkurat nå og hvorfor ikke, volum, tider, nattkø og et skjema for å sende et varsel. Volumet er låst med en hengelås, så det ikke endres ved et uhell; trykk på låsen for å endre, så låses det igjen etter ett minutt uten endringer.
+- **Alarmliste**: alle advarsler og alarmer som ikke er ferdige, som på en båt eller i en fabrikk. Se [Alarmliste](#alarmliste).
 - **Høyttalere**: velg rolle for hver høyttaler fra en liste gruppert på rom, og hvilke som er test- og alarmhøyttalere. Test og Alarm lagres med en gang; nye roller krever Lagre (integrasjonen lastes da på nytt).
 - **Varsler**: loggen med filter på info, advarsel og alarm, periode og søk. Trykk på et varsel for detaljer og hvem som trykket på knapper. Åpne et varsel for å slette det, eller søk og slett alle som vises (bare administratorer).
 - **Innstillinger**: push-mottakere (med Android/iPhone og testknapp), søvnsensorer, alarm, lyd og stemme, hvor lenge loggen beholdes, og enhetsvakten.
@@ -96,6 +97,31 @@ data:
       mal: light.utelys
 ```
 
+## Alarmliste
+
+Fanen **Alarmliste** viser advarsler og alarmer slik et alarmsystem på en båt eller i en bedrift gjør det. Alt med prioritet advarsel eller alarm havner her: fra automasjonene dine, brannalarmen og enhetsvakten (når den er satt til advarsel eller alarm). Info havner ikke her.
+
+| Slik ser raden ut | Betyr | Forsvinner når |
+|---|---|---|
+| Blinker (rødt = alarm, gult = advarsel) | Aktiv og ikke kvittert | Kvittert og feilen er borte |
+| Lyseblå | Gikk over av seg selv før noen kvitterte | Noen kvitterer |
+| Fast rød eller gul | Kvittert, men feilen er der fortsatt | Feilen er borte |
+
+- **Kvitter** i lista, i push-varselet eller med `tts_soner.kvitter`. Det er samme kvittering som før, så en alarm som gjentas, stopper også. *Kvitter alle* kvitterer alt.
+- **Når er feilen borte?** Brannalarmen vet det fra røykvarslerne, og enhetsvakten vet det når utstyret virker igjen. For egne varsler velger du en entitet i `entitet` (under *Alarmlista* i `tts_soner.varsle`). Raden går til normal når entiteten får `normal_tilstand` (standard `off`, flere kan skilles med komma). Du kan også kalle `tts_soner.normal` med samme `alarm_id`.
+- **Uten entitet** er varselet en engangshendelse: det blinker til det kvitteres, og forsvinner da.
+- **Samme `alarm_id`** er samme rad. Kommer feilen igjen, blinker raden på nytt og teller hvor mange ganger.
+- `alarmliste: false` holder et varsel utenfor lista. Lista overlever omstart, og sensoren *Alarmliste* viser antall ukvitterte.
+
+```yaml
+- action: tts_soner.varsle
+  data:
+    message: Vannlekkasje under oppvaskmaskinen
+    prioritet: alarm
+    alarm_id: vann_kjokken
+    entitet: binary_sensor.vannlekkasje_kjokken
+```
+
 ## Brannalarm
 
 Velg røykvarslerne under *Innstillinger → Alarm* (eller *Konfigurer → Alarm og kvittering*). Når en av dem melder røyk:
@@ -103,7 +129,7 @@ Velg røykvarslerne under *Innstillinger → Alarm* (eller *Konfigurer → Alarm
 - Alarm som må kvitteres, på **alle** høyttalere med alarmvolum, også babyrommet, gjesterommet og om natta.
 - Kritisk push til alle mottakerne (lyd selv på lydløs på iPhone, alarmkanalen på Android), med *Kvitter*.
 - Gjentas hvert minutt og gir aldri opp før noen kvitterer.
-- Når røyken er borte, kommer en push om det, men alarmen må fortsatt kvitteres.
+- Når røyken er borte, kommer en push om det, men alarmen må fortsatt kvitteres. I alarmlista blir den lyseblå.
 - En røykvarsler som mister kontakten, er ikke brann: det melder enhetsvakten som sikkerhetsutstyr.
 
 Effektstyring bruker de samme røykvarslerne til å slå av lader, ovner og bereder, og sender da bare en kort info om at strømmen er koblet ut. Røykvarslernes egen sirene er det viktigste; dette kommer i tillegg.
@@ -238,7 +264,8 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 ## Andre handlinger
 
 - `tts_soner.say`: bare høyttalere, uten push.
-- `tts_soner.kvitter` / `tts_soner.stille`: for én `alarm_id`, eller alle.
+- `tts_soner.kvitter` / `tts_soner.stille`: for én `alarm_id`, eller alle. Kvitter gjelder også alarmlista.
+- `tts_soner.normal`: feilen bak `alarm_id` i alarmlista er borte.
 - `tts_soner.enhetsvakt_ignorer`: enhetsvakten varsler ikke lenger om disse entitetene (`entity_id`), enhetene (`device_id`), rommene (`area_id`) eller integrasjonene (`integrasjon`).
 - `tts_soner.enhetsvakt_samlemelding`: send samlemeldingen nå (`alle: true` tar med også det som er meldt før).
 
@@ -249,7 +276,7 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 | Brytere | Høyttalervarsler, Baby sover, Gjester, Sover på gjesterommet, Testmodus, «Høyttaler …» per høyttaler, «Push …» per mottaker |
 | Volum | felles (også gjesterom), soverom, babyrom, ekstra, natt (maks), når baby sover (maks), alarm, alarm om natta (maks), test |
 | Klokkeslett | Babyrom fra/til, Dagtid fra/til, Nattkø senest |
-| Sensorer | Aktive høyttalere, Modus, Siste varsel, Sist varslet, Aktiv alarm, Enhetsvakt (antall feil, med lista per kategori) |
+| Sensorer | Aktive høyttalere, Modus, Siste varsel, Sist varslet, Aktiv alarm, Enhetsvakt (antall feil, med lista per kategori), Alarmliste (antall ukvitterte) |
 | Kalendere | Varsler info, Varsler advarsel, Varsler alarm |
 | Huskeliste | Nattkø |
 | Knapper | Spill nattkø nå, Gjenta siste, Kvitter alarm, Stille alarm |

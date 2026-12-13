@@ -35,6 +35,7 @@ async def async_setup_entry(
             SisteVarsel(manager),
             SistVarslet(manager),
             EnhetsvaktFeil(manager),
+            Alarmliste(manager),
         ]
     )
 
@@ -238,3 +239,39 @@ class EnhetsvaktFeil(_LoggSensor):
                 if g.kategori == kategori and vakt.oppsett.modus[kategori] != "av"
             ]
         return ut
+
+
+class Alarmliste(_LoggSensor):
+    """Antall rader i alarmlista som ikke er kvittert, med lista som attributt."""
+
+    _attr_name = "Alarmliste"
+    _attr_native_unit_of_measurement = "ukvittert"
+    _unrecorded_attributes = frozenset({"rader"})
+
+    def __init__(self, manager: TtsSonerManager) -> None:
+        super().__init__(manager, "alarmliste")
+
+    @property
+    def native_value(self) -> int:
+        return self.manager.alarmliste.antall_ukvitterte
+
+    @property
+    def icon(self) -> str:
+        return "mdi:bell-alert" if self.native_value else "mdi:bell-check-outline"
+
+    @property
+    def extra_state_attributes(self) -> dict[str, Any]:
+        liste = self.manager.alarmliste
+        return {
+            "antall": liste.antall(),
+            "rader": [
+                {
+                    "id": r["id"],
+                    "status": r["status"],
+                    "prioritet": r["prioritet"],
+                    "melding": r["melding"],
+                    "start": r["start"],
+                }
+                for r in liste.liste()
+            ],
+        }

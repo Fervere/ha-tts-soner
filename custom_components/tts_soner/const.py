@@ -199,12 +199,16 @@ ATTR_ALARM_ID = "alarm_id"
 ATTR_GJENTA_HVERT = "gjenta_hvert"
 ATTR_MAKS_VARIGHET = "maks_varighet"
 ATTR_ALARM_HOYTTALERE = "alarm_hoyttalere"
+ATTR_ALARMLISTE = "alarmliste"
+ATTR_ENTITET = "entitet"
+ATTR_NORMAL_TILSTAND = "normal_tilstand"
 ATTR_ANTALL = "antall"
 ATTR_SIDEN = "siden"
 ATTR_SOK = "sok"
 
 TJENESTE_KVITTER = "kvitter"
 TJENESTE_STILLE = "stille"
+TJENESTE_NORMAL = "normal"
 TJENESTE_HENT_LOGG = "hent_logg"
 
 # Prefiks på knapper i push, så vi kjenner igjen våre egne

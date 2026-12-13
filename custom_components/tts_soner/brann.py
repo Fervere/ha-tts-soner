@@ -21,6 +21,7 @@ from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.event import async_track_state_change_event
 from homeassistant.helpers.start import async_at_started
 
+from .alarmliste import KILDE_BRANN
 from .const import BRANN_ALARM_ID, BRANN_GJENTA_MIN, CONF_BRANN_SENSORER, DOMAIN
 from .logic import ALARM_ALLE, PRIORITET_ALARM, PRIORITET_INFO
 
@@ -77,6 +78,9 @@ class Brannvakt:
         # aktiv, er lagret og gjentas som før.
         if (utlost := self.utlost()) and not self.aktiv:
             self._start(utlost)
+        elif not utlost:
+            # Røyken forsvant mens Home Assistant var av: lyseblå i alarmlista.
+            self.manager.alarmliste.til_normal(BRANN_ALARM_ID)
 
     @callback
     def _endret(self, event: Event) -> None:
@@ -117,12 +121,15 @@ class Brannvakt:
                 gjenta_hvert=BRANN_GJENTA_MIN,
                 maks_varighet=0,
                 alarm_hoyttalere=ALARM_ALLE,
+                kilde=KILDE_BRANN,
+                folges=True,
             )
         except Exception:  # En brannalarm skal aldri stoppe på en feil
             _LOGGER.exception("Klarte ikke å sende brannalarmen")
 
     async def _async_stille(self) -> None:
         """Røyken er borte: si fra på push. Alarmen må fortsatt kvitteres."""
+        self.manager.alarmliste.til_normal(BRANN_ALARM_ID)
         if not self.aktiv:
             return
         await self.manager.async_varsle(

@@ -65,6 +65,7 @@ from .const import (
     STANDARD_EV_VENT,
     TJENESTE_EV_IGNORER,
 )
+from .alarmliste import KILDE_ENHETSVAKT
 from .lagring import EnhetsvaktLager, na_iso
 from .logic import PRIORITET_INFO, PRIORITETER
 
@@ -599,9 +600,19 @@ class Enhetsvakt:
                     await self._async_samlemelding(na, alle=False)
             elif (not self.oppsett.pa or self.mangler_mottakere) and self.lager.varslet:
                 await self._async_fjern_alle()
+            if not self.i_oppstart:
+                self._rydd_alarmliste()
         except Exception:  # noqa: BLE001 - én feil skal ikke stoppe vakten
             _LOGGER.exception("Enhetsvakten feilet")
         self._si_fra()
+
+    def _rydd_alarmliste(self) -> None:
+        """Rader fra enhetsvakten som ikke lenger er varslet (f.eks. vakten er slått av)."""
+        varslet = {slugify(v["tag"]) for v in self.lager.varslet.values()}
+        liste = self.manager.alarmliste
+        for rad_id, rad in list(liste.rader.items()):
+            if rad.get("kilde") == KILDE_ENHETSVAKT and rad.get("aktiv") and rad_id not in varslet:
+                liste.til_normal(rad_id)
 
     def _samlet_i_dag(self, na: datetime) -> bool:
         """Er dagens samlemelding allerede sendt (f.eks. to sjekker samme minutt)?"""
@@ -656,6 +667,9 @@ class Enhetsvakt:
             tittel=tittel,
             url=PANEL_STI,
             knapper=[{"tittel": "Åpne Enhetsvakt", "uri": PANEL_STI}],
+            alarm_id=tag,
+            kilde=KILDE_ENHETSVAKT,
+            folges=True,
         )
         for gruppe in liste:
             self.lager.varslet[gruppe.nokkel] = {
@@ -694,6 +708,9 @@ class Enhetsvakt:
             tittel=tittel,
             url=url or PANEL_STI,
             knapper=knapper,
+            alarm_id=tag,
+            kilde=KILDE_ENHETSVAKT,
+            folges=True,
         )
         self.lager.varslet[gruppe.nokkel] = {
             "entiteter": gruppe.entiteter,
@@ -710,6 +727,9 @@ class Enhetsvakt:
         # Et felles varsel for mange feil fjernes først når alle er rettet.
         if varsel and any(v["tag"] == varsel["tag"] for v in self.lager.varslet.values()):
             return
+        if varsel:
+            # Feilen er rettet: lyseblå i alarmlista til noen kvitterer.
+            self.manager.alarmliste.til_normal(slugify(varsel["tag"]))
         if varsel and varsel.get("mottakere"):
             await self.manager._async_fjern_push(varsel["mottakere"], varsel["tag"])  # noqa: SLF001
 
@@ -756,6 +776,7 @@ class Enhetsvakt:
             tittel=tittel,
             url=PANEL_STI,
             knapper=[{"tittel": "Åpne Enhetsvakt", "uri": PANEL_STI}],
+            alarmliste=False,  # En rapport, ikke en feil. Feilene står i Enhetsvakt.
         )
         self.lager.data["rapportert"] = sorted(rapportert | {f.entity_id for f in nye})
         self.lager.lagre()

@@ -121,6 +121,7 @@ from .const import (
     STANDARD_TTS_PLATFORM,
     TEMPO,
 )
+from .alarmliste import KILDE_VARSLE, LISTE_PRIORITETER, AlarmListe
 from .brann import Brannvakt
 from .enhetsvakt import Enhetsvakt
 from .lagring import AktiveAlarmer, NattKo, VarselLogg, na_iso, ny_id
@@ -304,6 +305,7 @@ class TtsSonerManager:
             hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
         )
         self.alarmer = AktiveAlarmer(hass, entry.entry_id)
+        self.alarmliste = AlarmListe(hass, entry.entry_id)
         self.statistikk = Avspillinger(
             hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
         )
@@ -326,6 +328,8 @@ class TtsSonerManager:
         await self.nattko.async_last()
         await self.logg.async_last()
         await self.alarmer.async_last()
+        await self.alarmliste.async_start(self.entry)
+        self.entry.async_on_unload(self.alarmliste.lytt(self.oppdatert))
         await self.statistikk.async_last()
         self.logg.rydd()
         self._sov_sist = self.hele_huset_sover()
@@ -922,8 +926,18 @@ class TtsSonerManager:
         gjenta_hvert: float | None = None,
         maks_varighet: float | None = None,
         alarm_hoyttalere: str | None = None,
+        alarmliste: bool = True,
+        entitet: str | None = None,
+        normal_tilstand: str | None = None,
+        kilde: str = KILDE_VARSLE,
+        folges: bool = False,
     ) -> dict[str, Any]:
-        """Alt i ett: push, høyttalere, logg, og eventuelt alarm som må kvitteres."""
+        """Alt i ett: push, høyttalere, logg, alarmlista og eventuelt alarm som må kvitteres.
+
+        Advarsler og alarmer havner i alarmlista. `entitet` sier når feilen er borte
+        (når den får `normal_tilstand`, standard «off»). `folges` betyr at kilden selv
+        sier fra med `async_normal`.
+        """
         melding = (melding or "").strip()
         if not melding:
             raise ServiceValidationError("Meldingen er tom")
@@ -1011,6 +1025,23 @@ class TtsSonerManager:
                 },
             )
             svar["alarm_id"] = kvitter_id
+
+        if alarmliste and prioritet in LISTE_PRIORITETER:
+            liste_id = kvitter_id or (slugify(alarm_id) if alarm_id else None) or varsel_id
+            self.alarmliste.meld(
+                liste_id,
+                prioritet=prioritet,
+                melding=melding,
+                tittel=tittel,
+                kilde=kilde,
+                varsel_id=varsel_id,
+                alarm_id=kvitter_id,
+                folges=folges,
+                entitet=(entitet or "").strip() or None,
+                normal_tilstand=normal_tilstand,
+                url=url,
+            )
+            svar["alarmliste_id"] = liste_id
 
         self.logg.merk_sendt()
         if lagre:
@@ -1209,10 +1240,26 @@ class TtsSonerManager:
     async def async_kvitter(
         self, alarm_id: str | None = None, av: str | None = None, grunn: str = "kvittert"
     ) -> list[str]:
-        """Avslutt alarmen(e): ingen flere gjentakelser, lyden stopper, push fjernes."""
+        """Avslutt alarmen(e): ingen flere gjentakelser, lyden stopper, push fjernes.
+
+        Kvittering gjelder også alarmlista. En alarm som bare er utløpt (ingen har
+        kvittert), blir stående i lista.
+        """
         ider = self._valgte_alarmer(alarm_id)
-        if not ider:
+        rader = (
+            self.alarmliste.velg(slugify(alarm_id) if alarm_id else None)
+            if grunn == "kvittert" else []
+        )
+        if not ider and not rader:
             return []
+        varsler = {r: self.alarmliste.rader[r].get("varsel_id") for r in rader}
+        kvitterte_rader = self.alarmliste.kvitter(rader, av)
+        for rad_id in kvitterte_rader:
+            if rad_id not in ider and (varsel_id := varsler.get(rad_id)):
+                self.logg.legg_til_hendelse(varsel_id, {"hva": grunn, "av": av})
+        if not ider:
+            self.oppdatert()
+            return kvitterte_rader
         await self._stopp_lyd(ider)
         for alarm_id in ider:
             if alarm := self.alarmer.fjern(alarm_id):
@@ -1221,7 +1268,12 @@ class TtsSonerManager:
                     alarm["varsel_id"], {"hva": grunn, "av": av}
                 )
         self.oppdatert()
-        return ider
+        return sorted({*ider, *kvitterte_rader})
+
+    @callback
+    def async_normal(self, alarm_id: str) -> bool:
+        """Feilen bak en rad i alarmlista er borte."""
+        return self.alarmliste.til_normal(slugify(alarm_id))
 
     async def async_stille(
         self, alarm_id: str | None = None, minutter: float | None = None,
