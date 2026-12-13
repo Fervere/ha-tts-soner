@@ -50,6 +50,7 @@ from .const import (
     DOMAIN,
     EV_AV,
     EV_DAGLIG,
+    EV_EGNE_VARSLER,
     EV_FRAKOBLET,
     EV_KATEGORIER,
     EV_MANGE,
@@ -128,7 +129,8 @@ def entitetstype(
     if plattform == "uptime_kuma" and domene == "sensor" and oversettelse == "status":
         return TYPE_TJENESTE
     if domene == "binary_sensor" and enhetsklasse == "problem":
-        return TYPE_PROBLEM
+        # Effektstyring o.l. varsler selv om sine avvik og samlesensorer.
+        return None if plattform in EV_EGNE_VARSLER else TYPE_PROBLEM
     if domene in SIKKERHET_DOMENER or (
         domene == "binary_sensor" and enhetsklasse in SIKKERHET_KLASSER
     ):
@@ -647,6 +649,7 @@ class Enhetsvakt:
             melding,
             self.oppsett.prioritet[kategori],
             varsle_tts=False,
+            tale=False,
             mottakere=self._mottakere(),
             lagre=self.oppsett.lagre,
             tag=tag,
@@ -684,6 +687,7 @@ class Enhetsvakt:
             melding,
             self.oppsett.prioritet[gruppe.kategori],
             varsle_tts=False,
+            tale=False,
             mottakere=self._mottakere(),
             lagre=self.oppsett.lagre,
             tag=tag,
@@ -745,6 +749,7 @@ class Enhetsvakt:
             melding,
             hoyeste_prioritet(o.prioritet[g.kategori] for g in nye_grupper),
             varsle_tts=False,
+            tale=False,
             mottakere=self._mottakere(),
             lagre=self.oppsett.lagre,
             tag=SAMLE_TAG,

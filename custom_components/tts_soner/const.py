@@ -48,6 +48,14 @@ CONF_TEMPO_ADVARSEL = "tempo_advarsel"
 CONF_TEMPO_ALARM = "tempo_alarm"
 # Advarsel på høyttalere: alltid eller bare med varsle_tts (samme valg som for alarm).
 CONF_ADVARSEL_SPILL = "advarsel_spill"
+# Ekstra-høyttalerne: alt (unntatt bare push), bare det sonene også får, eller advarsel og alarm.
+CONF_EKSTRA_SPILL = "ekstra_spill"
+EKSTRA_ALLE = "alle"
+EKSTRA_SOM_SONENE = "som_sonene"
+EKSTRA_ADVARSEL = "advarsel_alarm"
+EKSTRA_VALG = (EKSTRA_ALLE, EKSTRA_SOM_SONENE, EKSTRA_ADVARSEL)
+# Lengre meldinger enn dette leses ikke opp i sin helhet (0 = ingen grense).
+CONF_TALE_MAKS = "tale_maks"
 CONF_PAUSE_FOR = "pause_for"
 CONF_SENK_MUSIKK = "senk_musikk"
 
@@ -82,6 +90,10 @@ CONF_ALARM_LISTE = "alarm_liste"
 CONF_KVITTER_GJENTA = "kvitter_gjenta_min"
 CONF_KVITTER_MAKS = "kvitter_maks_min"
 CONF_STILLE_MIN = "stille_min"
+# Brannalarm: røykvarslere som gir alarm på alle høyttalere og kritisk push
+CONF_BRANN_SENSORER = "brann_sensorer"
+BRANN_ALARM_ID = "brann"
+BRANN_GJENTA_MIN = 1
 STANDARD_KVITTER_GJENTA = 2
 STANDARD_KVITTER_MAKS = 60
 STANDARD_STILLE_MIN = 15
@@ -128,6 +140,9 @@ CONF_EV_UNNTAK_OMRADER = "ev_unntak_omrader"
 CONF_EV_UNNTAK_INTEGRASJONER = "ev_unntak_integrasjoner"
 CONF_EV_UTEN_ENHET = "ev_uten_enhet"
 CONF_EV_LAGRE = "ev_lagre"
+# Integrasjoner som sender sine egne varsler gjennom TTS-soner: problem-sensorene
+# deres (avvik, samlesensorer) er ikke utstyr som har sluttet å virke.
+EV_EGNE_VARSLER = {"effektstyring"}
 # Flere nye feil av samme type på én gang enn dette: ett felles varsel.
 EV_MANGE = 3
 CONF_EV_MODUS = {k: f"ev_{k}_modus" for k in EV_KATEGORIER}
@@ -162,6 +177,7 @@ ATTR_PRIORITET = "prioritet"
 ATTR_IGNORER_SOVN = "ignorer_sovn"
 ATTR_VENT = "vent"
 ATTR_VARSLE_TTS = "varsle_tts"
+ATTR_TALE = "tale"
 ATTR_TTS_MELDING = "tts_melding"
 ATTR_PUSH = "push"
 ATTR_MOTTAKERE = "mottakere"

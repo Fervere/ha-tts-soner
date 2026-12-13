@@ -38,8 +38,14 @@ from .logic import (
     PRIORITET_ADVARSEL,
     PRIORITET_ALARM,
     PRIORITET_INFO,
+    STANDARD_TALE_MAKS,
 )
 from .const import (
+    CONF_BRANN_SENSORER,
+    CONF_EKSTRA_SPILL,
+    CONF_TALE_MAKS,
+    EKSTRA_ALLE,
+    EKSTRA_VALG,
     CHIME_LYDER,
     CONF_PAUSE_FOR,
     CONF_RESERVE_DIREKTE,
@@ -201,6 +207,9 @@ ALARM_SKJEMA = vol.Schema(
         vol.Required(CONF_STILLE_MIN, default=STANDARD_STILLE_MIN): _tall(
             1, 240, 1, "min"
         ),
+        vol.Optional(CONF_BRANN_SENSORER, default=[]): EntitySelector(
+            EntitySelectorConfig(domain="binary_sensor", multiple=True)
+        ),
     }
 )
 
@@ -325,6 +334,12 @@ LYD_SKJEMA = vol.Schema(
         ),
         vol.Required(CONF_ADVARSEL_SPILL, default=ALARM_SPILL_ALLTID): _valg(
             CONF_ADVARSEL_SPILL, [ALARM_SPILL_ALLTID, ALARM_SPILL_MED_TTS]
+        ),
+        vol.Required(CONF_EKSTRA_SPILL, default=EKSTRA_ALLE): _valg(
+            CONF_EKSTRA_SPILL, list(EKSTRA_VALG)
+        ),
+        vol.Required(CONF_TALE_MAKS, default=STANDARD_TALE_MAKS): _tall(
+            0, 1000, 10, "tegn"
         ),
         vol.Required(CONF_TEMPO_INFO, default=TEMPO["info"]): _tall(50, 200, 5, "%"),
         vol.Required(CONF_TEMPO_ADVARSEL, default=TEMPO["advarsel"]): _tall(50, 200, 5, "%"),

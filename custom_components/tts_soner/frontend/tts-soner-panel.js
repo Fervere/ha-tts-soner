@@ -2302,7 +2302,7 @@ actions:
       <div class="tabell-rull"><table class="stat-tabell lyd-tabell"><thead><tr><th></th><th>Stemme</th><th>Lyd før</th><th>Tempo</th><th></th></tr></thead><tbody>${rader}
       <tr><td class="dempet liten">Etter alarm</td><td></td><td class="${endret("chime_alarm_slutt")}">${chimeValg("chime_alarm_slutt")}</td><td></td><td></td></tr></tbody></table></div>`;
 
-    const mer = ["tts_pitch", "pause_for", "senk_musikk"].filter((k) => felt[k]).map((k) => this._felt(felt[k])).join("");
+    const mer = ["ekstra_spill", "tale_maks", "advarsel_spill", "tts_pitch", "pause_for", "senk_musikk"].filter((k) => felt[k]).map((k) => this._felt(felt[k])).join("");
     return `<section class="kort"><header><ha-icon icon="mdi:account-voice"></ha-icon><h2>Lyd og stemme</h2></header>
       ${provPa}
       ${this._stemmeBlokk("hoved")}
