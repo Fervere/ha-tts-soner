@@ -93,6 +93,8 @@ ALARM_SPILL_ALLTID = "alltid"
 ALARM_SPILL_MED_TTS = "med_varsle_tts"
 CONF_ALARM_MODUS = "alarm_modus"
 CONF_ALARM_LISTE = "alarm_liste"
+# Eget volum for info per høyttaler: {entity_id: prosent}
+CONF_INFO_VOLUM = "info_volum"
 CONF_KVITTER_GJENTA = "kvitter_gjenta_min"
 CONF_KVITTER_MAKS = "kvitter_maks_min"
 CONF_STILLE_MIN = "stille_min"

@@ -362,6 +362,13 @@ class TtsSonerPanel extends HTMLElement {
     this._planlegg(true);
   }
 
+  _rollevolum(rolle) {
+    const nokkel = { felles: "volum_felles", gjesterom: "volum_felles", soverom: "volum_soverom", babyrom: "volum_babyrom", ekstra: "volum_ekstra" }[rolle];
+    const st = nokkel ? this._state(nokkel) : null;
+    const v = st ? Number(st.state) : NaN;
+    return Number.isFinite(v) ? Math.round(v) : "";
+  }
+
   _rollerFraInfo() {
     const v = this._info.values;
     const roller = {};
@@ -756,6 +763,19 @@ class TtsSonerPanel extends HTMLElement {
         v.testhoyttalere = [...r.tester];
         v.testhoyttaler = null;
         await this._lagre({ testhoyttalere: [...r.tester], testhoyttaler: "" }, el.checked ? "Med i testen" : "Tatt ut av testen", false);
+        break;
+      }
+      case "info-volum": {
+        const vol = { ...(this._info.values.info_volum || {}) };
+        const tekst = String(el.value).trim();
+        if (tekst === "") delete vol[d.entity];
+        else {
+          const n = Math.round(Number(tekst));
+          if (!Number.isFinite(n)) break;
+          vol[d.entity] = Math.min(100, Math.max(0, n));
+        }
+        this._info.values.info_volum = vol;
+        await this._lagre({ info_volum: vol }, tekst === "" ? "Bruker rollens volum" : "Info-volum lagret", false);
         break;
       }
       case "alarm-hoyttaler": {
@@ -1426,6 +1446,7 @@ class TtsSonerPanel extends HTMLElement {
     if (sok) liste = liste.filter((h) => `${h.navn} ${h.omrade || ""} ${h.entity_id}`.toLowerCase().includes(sok));
     if (this._bareValgte) liste = liste.filter((h) => r.roller[h.entity_id] || r.tester.has(h.entity_id) || r.alarm.has(h.entity_id));
     const alarmValgte = this._info.values.alarm_modus === "valgte";
+    const infoVolum = this._info.values.info_volum || {};
 
     let forrige = null;
     const rader = liste
@@ -1449,6 +1470,7 @@ class TtsSonerPanel extends HTMLElement {
             <select data-change="rolle" data-entity="${esc(h.entity_id)}">${valg}</select>
             <label class="hake" title="Spiller når Testmodus er på"><input type="checkbox" data-change="test-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.tester.has(h.entity_id) ? "checked" : ""}>Test</label>
             <label class="hake ${alarmValgte ? "" : "dempet"}" title="Brukes når alarm er satt til «Bare valgte»"><input type="checkbox" data-change="alarm-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.alarm.has(h.entity_id) ? "checked" : ""}>Alarm</label>
+            ${rolle ? `<label class="hake info-volum" title="Volum for info-meldinger på denne høyttaleren. Tomt = rollens volum. Natt- og babygrensen gjelder fortsatt."><span>Info</span><input type="number" min="0" max="100" step="5" inputmode="numeric" placeholder="${esc(String(this._rollevolum(rolle) ?? ""))}" data-change="info-volum" data-entity="${esc(h.entity_id)}" value="${infoVolum[h.entity_id] ?? ""}">%</label>` : ""}
           </div></li>`;
       })
       .join("");
@@ -2932,6 +2954,8 @@ td.endret select, td.endret input { outline: 2px solid color-mix(in srgb, var(--
 .sok-rad { display: flex; gap: 10px; align-items: center; margin: 12px 0 4px; }
 .sok-rad input { flex: 1; }
 .rolle-valg select { min-width: 130px; }
+.info-volum input { width: 4.2em; padding: 4px 6px; border: 1px solid var(--divider-color); border-radius: 6px; background: var(--card-background-color); color: var(--primary-text-color); font: inherit; }
+.info-volum input::placeholder { color: var(--secondary-text-color); opacity: .7; }
 .lagre-linje {
   position: sticky; bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--ts-radius);
   background: var(--ts-kort); border: 1px solid var(--primary-color); box-shadow: 0 6px 18px rgba(0,0,0,.18); flex-wrap: wrap;

@@ -20,6 +20,7 @@ from homeassistant.config_entries import ConfigEntry, ConfigEntryState
 from homeassistant.core import HomeAssistant, callback
 from homeassistant.helpers import (
     area_registry as ar,
+    config_validation as cv,
     device_registry as dr,
     entity_registry as er,
     selector,
@@ -49,6 +50,7 @@ from .const import (
     CONF_LEGGEMODUS,
     CONF_EKSTRA,
     CONF_EV_MOTTAKERE,
+    CONF_INFO_VOLUM,
     CONF_EV_PA,
     CONF_FELLES,
     CONF_GRUPPE_MEDLEMMER,
@@ -246,7 +248,30 @@ def _beskriv(nokkel: str, felt: Any, tekster: dict[str, Any]) -> dict[str, Any]:
     return ut
 
 
+def _valider_info_volum(verdi: Any) -> dict[str, int] | None:
+    """{entity_id: 0–100}. Tom verdi for en høyttaler = bruk rollevolumet."""
+    if verdi in (None, "", {}):
+        return None
+    if not isinstance(verdi, dict):
+        raise vol.Invalid("Info-volum må være en liste over høyttalere")
+    ut: dict[str, int] = {}
+    for entity_id, niva in verdi.items():
+        if niva in (None, ""):
+            continue
+        entity_id = cv.entity_id(entity_id)
+        try:
+            tall = float(str(niva).replace(",", "."))
+        except ValueError as err:
+            raise vol.Invalid(f"Ugyldig volum for {entity_id}") from err
+        if not 0 <= tall <= 100:
+            raise vol.Invalid("Volumet må være mellom 0 og 100")
+        ut[entity_id] = round(tall)
+    return ut or None
+
+
 def _valider(nokkel: str, verdi: Any) -> Any:
+    if nokkel == CONF_INFO_VOLUM:
+        return _valider_info_volum(verdi)
     felt = _alle_felt()
     if nokkel not in felt:
         raise vol.Invalid(f"Ukjent innstilling: {nokkel}")
@@ -397,6 +422,7 @@ async def ws_info(
     }
     for k in MOTTAKER_NOKLER:
         verdier[k] = list(oppsett.get(k, []))
+    verdier[CONF_INFO_VOLUM] = dict(oppsett.get(CONF_INFO_VOLUM) or {})
 
     plan = manager.plan()
     connection.send_result(

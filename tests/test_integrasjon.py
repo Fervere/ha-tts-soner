@@ -624,6 +624,19 @@ async def test_side_info_logg_og_lagre(hass, freezer, chime_kall, push_kall, has
     assert "voice" not in entry.options
     assert hass.states.get("switch.tts_soner_hoyttaler_gjesterom") is None
 
+    # Info-volum per høyttaler: tomme felt hoppes over, over 100 avvises.
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {
+        "info_volum": {VERKSTED: 150}}})
+    svar = await klient.receive_json()
+    assert not svar["success"]
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {
+        "info_volum": {"media_player.kjokken": "15", "media_player.stue": "", VERKSTED: 60}}})
+    svar = await klient.receive_json()
+    assert svar["success"], svar
+    await hass.async_block_till_done()
+    assert entry.options["info_volum"] == {"media_player.kjokken": 15, VERKSTED: 60}
+    assert entry.runtime_data.tilstand.info_volum == {"media_player.kjokken": 15, VERKSTED: 60}
+
 
 async def test_siden_registreres_i_menyen(hass, freezer, chime_kall):
     from unittest.mock import AsyncMock, patch
