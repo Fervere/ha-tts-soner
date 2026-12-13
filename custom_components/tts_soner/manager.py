@@ -34,6 +34,7 @@ from .const import (
     CHIME_TTS,
     CONF_ALARM_GJENTA,
     CONF_ALARM_LISTE,
+    CONF_INFO_VOLUM,
     CONF_ALARM_MODUS,
     CONF_ALARM_PAUSE,
     CONF_ALARM_SPILL,
@@ -184,6 +185,17 @@ def er_aktiv(tilstand: Any) -> bool:
         return False
 
 
+def les_info_volum(opt: dict[str, Any]) -> dict[str, float]:
+    """Eget info-volum per høyttaler, 0–100. Ugyldige verdier hoppes over."""
+    ut: dict[str, float] = {}
+    for entity_id, verdi in dict(opt.get(CONF_INFO_VOLUM) or {}).items():
+        try:
+            ut[str(entity_id)] = max(0.0, min(100.0, float(verdi)))
+        except (TypeError, ValueError):
+            continue
+    return ut
+
+
 def les_testhoyttalere(opt: dict[str, Any]) -> list[str]:
     """Lista over testhøyttalere, også fra den gamle enkelt-innstillingen."""
     liste = list(opt.get(CONF_TESTHOYTTALERE) or [])
@@ -300,12 +312,15 @@ class TtsSonerManager:
         self._baby_timer: Callable[[], None] | None = None
 
         self.tilstand = Tilstand()
+        self.tilstand.info_volum = les_info_volum(opt)
         self.nattko = NattKo(hass, entry.entry_id)
         self.logg = VarselLogg(
             hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
         )
         self.alarmer = AktiveAlarmer(hass, entry.entry_id)
-        self.alarmliste = AlarmListe(hass, entry.entry_id)
+        self.alarmliste = AlarmListe(
+            hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
+        )
         self.statistikk = Avspillinger(
             hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
         )
@@ -675,7 +690,7 @@ class TtsSonerManager:
     # Innstillinger som kan endres uten at integrasjonen lastes på nytt.
     # Lyd og stemme leses ved hver avspilling, så de trenger heller ingen omlasting.
     DIREKTE = {
-        CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE, CONF_ALARM_LISTE,
+        CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE, CONF_ALARM_LISTE, CONF_INFO_VOLUM,
         CONF_ADVARSEL_SPILL, CONF_EKSTRA_SPILL, CONF_TALE_MAKS, CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
         CONF_TTS_RESERVE, CONF_RESERVE_SPRAK, CONF_RESERVE_STEMME,
         CONF_RESERVE_VED_FEIL, CONF_RESERVE_SEKUNDER, CONF_RESERVE_DIREKTE,
@@ -699,6 +714,7 @@ class TtsSonerManager:
         self.oppsett = nye
         self.hoyttalere.testhoyttalere = les_testhoyttalere(nye)
         self.alarm_liste = list(nye.get(CONF_ALARM_LISTE) or [])
+        self.tilstand.info_volum = les_info_volum(nye)
         self.enhetsvakt.les_oppsett(nye)
         self.oppdatert()
         return True

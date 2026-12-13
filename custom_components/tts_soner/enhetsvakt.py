@@ -66,7 +66,7 @@ from .const import (
     STANDARD_EV_VENT,
     TJENESTE_EV_IGNORER,
 )
-from .alarmliste import KILDE_ENHETSVAKT
+from .alarmliste import KILDE_ENHETSVAKT, LISTE_PRIORITETER
 from .lagring import EnhetsvaktLager, na_iso
 from .logic import PRIORITET_INFO, PRIORITETER
 
@@ -607,6 +607,25 @@ class Enhetsvakt:
             _LOGGER.exception("Enhetsvakten feilet")
         self._si_fra()
 
+    def _til_alarmlista(self, gruppe: Gruppe, tag: str) -> None:
+        """En feil som er varslet før (f.eks. før alarmlista fantes, eller som info),
+        men som mangler i lista: legg den inn uten å sende push på nytt."""
+        prioritet = self.oppsett.prioritet[gruppe.kategori]
+        rad_id = slugify(tag)
+        liste = self.manager.alarmliste
+        if prioritet not in LISTE_PRIORITETER or rad_id in liste.rader:
+            return
+        tittel, melding = straksmelding(gruppe)
+        liste.meld(
+            rad_id,
+            prioritet=prioritet,
+            melding=melding,
+            tittel=tittel,
+            kilde=KILDE_ENHETSVAKT,
+            folges=True,
+            url=f"/config/devices/device/{gruppe.enhet_id}" if gruppe.enhet_id else PANEL_STI,
+        )
+
     def _rydd_alarmliste(self) -> None:
         """Rader fra enhetsvakten som ikke lenger er varslet (f.eks. vakten er slått av)."""
         varslet = {slugify(v["tag"]) for v in self.lager.varslet.values()}
@@ -644,6 +663,7 @@ class Enhetsvakt:
                 if set(gruppe.entiteter) != set(tidligere["entiteter"]):
                     tidligere["entiteter"] = gruppe.entiteter
                     self.lager.lagre()
+                self._til_alarmlista(gruppe, tidligere["tag"])
                 continue
             nye.setdefault(gruppe.kategori, []).append(gruppe)
         for kategori, liste in nye.items():

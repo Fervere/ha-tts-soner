@@ -11,17 +11,22 @@ Kvittert og ikke lenger aktiv betyr ferdig: raden forsvinner.
 
 Varsler der vi ikke vet når feilen er borte (en engangshendelse fra en
 automasjon), blinker til de kvitteres og forsvinner da.
+
+Når en rad er ferdig, flyttes den til historikken: når den kom, når den ble
+kvittert og av hvem, når den gikk over, og hvor lenge den var aktiv.
 """
 
 from __future__ import annotations
 
 from collections.abc import Callable
+from datetime import timedelta
 import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import STATE_UNAVAILABLE, STATE_UNKNOWN
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers.event import async_track_state_change_event
+from homeassistant.util import dt as dt_util
 
 from .lagring import _Lagret, na_iso
 from .logic import PRIORITET_ADVARSEL, PRIORITET_ALARM
@@ -38,6 +43,9 @@ STATUS_KVITTERT = "kvittert"
 STANDARD_NORMAL = "off"
 # Så mange rader beholdes. Blir det flere, fjernes de eldste som har gått over.
 MAKS_RADER = 200
+# Historikken: høyst så mange, og ikke eldre enn loggen (dager).
+MAKS_HISTORIKK = 2000
+STANDARD_HISTORIKK_DAGER = 90
 
 KILDE_VARSLE = "varsle"
 KILDE_BRANN = "brann"
@@ -72,12 +80,49 @@ def sorter(rader: list[dict[str, Any]]) -> list[dict[str, Any]]:
     )
 
 
-class AlarmListe(_Lagret):
-    """Radene i alarmlista. Overlever omstart."""
+def _sekunder(fra: str | None, til: str | None) -> int | None:
+    start = dt_util.parse_datetime(fra) if fra else None
+    slutt = dt_util.parse_datetime(til) if til else None
+    if start is None or slutt is None:
+        return None
+    return max(0, round((slutt - start).total_seconds()))
 
-    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
+
+def historikkrad(rad: dict[str, Any], slutt: str, grunn: str) -> dict[str, Any]:
+    """Det som huskes om en ferdig rad.
+
+    Aktiv fram til den gikk over. Uten noe som sier når feilen er borte, regnes
+    den som aktiv til den ble kvittert.
+    """
+    aktiv_til = rad.get("normal") or rad.get("kvittert") or slutt
+    return {
+        "id": rad["id"],
+        "prioritet": rad.get("prioritet"),
+        "melding": rad.get("melding"),
+        "tittel": rad.get("tittel"),
+        "kilde": rad.get("kilde"),
+        "start": rad.get("start"),
+        "kvittert": rad.get("kvittert"),
+        "kvittert_av": rad.get("kvittert_av"),
+        "normal": rad.get("normal"),
+        "slutt": slutt,
+        "antall": rad.get("antall", 1),
+        "grunn": grunn,
+        "aktiv_sek": _sekunder(rad.get("start"), aktiv_til),
+        "til_kvittert_sek": _sekunder(rad.get("start"), rad.get("kvittert")),
+        "hendelser": list(rad.get("hendelser") or []),
+    }
+
+
+class AlarmListe(_Lagret):
+    """Radene i alarmlista og historikken. Overlever omstart."""
+
+    def __init__(
+        self, hass: HomeAssistant, entry_id: str, dager: int = STANDARD_HISTORIKK_DAGER
+    ) -> None:
         super().__init__(hass, f"{entry_id}.alarmliste")
         self.hass = hass
+        self.dager = dager
         self._lyttere: list[Callable[[], None]] = []
         self._folger: Callable[[], None] | None = None
         self._folger_sett: frozenset[str] = frozenset()
@@ -89,6 +134,39 @@ class AlarmListe(_Lagret):
 
     def liste(self) -> list[dict[str, Any]]:
         return [{**r, "status": status(r)} for r in sorter(list(self.rader.values()))]
+
+    @property
+    def _historikk(self) -> list[dict[str, Any]]:
+        return self.data.setdefault("historikk", [])
+
+    def historikk(self, antall: int | None = None) -> list[dict[str, Any]]:
+        """Ferdige rader, nyeste først."""
+        return list(self._historikk[:antall] if antall else self._historikk)
+
+    @callback
+    def _avslutt(self, rad: dict[str, Any], grunn: str) -> None:
+        """Raden er ferdig: flytt den til historikken."""
+        self.rader.pop(rad["id"], None)
+        self._historikk.insert(0, historikkrad(rad, na_iso(), grunn))
+        self.rydd_historikk()
+
+    @callback
+    def rydd_historikk(self) -> None:
+        grense = dt_util.now() - timedelta(days=self.dager)
+        beholdt = [
+            h for h in self._historikk[:MAKS_HISTORIKK]
+            if (t := dt_util.parse_datetime(h.get("slutt") or "")) is None or t >= grense
+        ]
+        if len(beholdt) != len(self._historikk):
+            self.data["historikk"] = beholdt
+            self.lagre()
+
+    @staticmethod
+    def _hendelse(rad: dict[str, Any], hva: str, av: str | None = None) -> None:
+        hendelse: dict[str, Any] = {"tid": na_iso(), "hva": hva}
+        if av:
+            hendelse["av"] = av
+        rad.setdefault("hendelser", []).append(hendelse)
 
     @property
     def antall_ukvitterte(self) -> int:
@@ -140,7 +218,9 @@ class AlarmListe(_Lagret):
             "kvittert": None,
             "kvittert_av": None,
             "normal": None,
+            "hendelser": list(gammel.get("hendelser") or []) if gammel else [],
         }
+        self._hendelse(rad, "kom igjen" if gammel else "kom")
         # En høyere prioritet blir stående til raden er ferdig.
         if gammel and gammel.get("prioritet") == PRIORITET_ALARM:
             rad["prioritet"] = PRIORITET_ALARM
@@ -149,6 +229,7 @@ class AlarmListe(_Lagret):
         if entitet and self._entitet_normal(rad) is True:
             rad["aktiv"] = False
             rad["normal"] = na
+            self._hendelse(rad, "normal")
         self._rydd()
         self._endret()
         return rad
@@ -159,11 +240,12 @@ class AlarmListe(_Lagret):
         rad = self.rader.get(rad_id)
         if rad is None or not rad.get("aktiv"):
             return False
+        rad["normal"] = na_iso()
+        self._hendelse(rad, "normal")
         if rad.get("kvittert"):
-            del self.rader[rad_id]
+            self._avslutt(rad, "normal")
         else:
             rad["aktiv"] = False
-            rad["normal"] = na_iso()
         self._endret()
         return True
 
@@ -182,19 +264,20 @@ class AlarmListe(_Lagret):
             if rad is None or rad.get("kvittert"):
                 continue
             kvittert.append(rad_id)
+            rad["kvittert"] = na_iso()
+            rad["kvittert_av"] = av
+            self._hendelse(rad, "kvittert", av)
             if not rad.get("aktiv") or not rad.get("folges"):
-                del self.rader[rad_id]
-            else:
-                rad["kvittert"] = na_iso()
-                rad["kvittert_av"] = av
+                self._avslutt(rad, "kvittert")
         if kvittert:
             self._endret()
         return kvittert
 
     @callback
     def fjern(self, rad_id: str) -> bool:
-        if self.rader.pop(rad_id, None) is None:
+        if (rad := self.rader.get(rad_id)) is None:
             return False
+        self._avslutt(rad, "fjernet")
         self._endret()
         return True
 
@@ -208,7 +291,7 @@ class AlarmListe(_Lagret):
             key=lambda r: (status(r) == STATUS_NY, r.get("sist") or ""),
         )
         for rad in rekke[: len(self.rader) - MAKS_RADER]:
-            del self.rader[rad["id"]]
+            self._avslutt(rad, "for mange")
 
     @callback
     def _endret(self) -> None:
@@ -231,6 +314,7 @@ class AlarmListe(_Lagret):
     async def async_start(self, entry: ConfigEntry) -> None:
         """Last lista og sjekk entitetene (de kan ha endret seg mens HA var av)."""
         await self.async_last()
+        self.rydd_historikk()
         self._entry = entry
         entry.async_on_unload(self._stopp_folging)
         self._folg_entiteter()

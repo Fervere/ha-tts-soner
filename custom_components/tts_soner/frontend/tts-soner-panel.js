@@ -145,6 +145,18 @@ const dato = (iso) => {
   return `${d.toLocaleDateString("nb-NO", { day: "numeric", month: "short" })} ${klokke(iso)}`;
 };
 
+// «45 s», «12 min», «2 t 5 min», «3 d 4 t».
+const varighet = (sek) => {
+  if (sek === null || sek === undefined) return "";
+  if (sek < 60) return `${sek} s`;
+  const min = Math.round(sek / 60);
+  if (min < 60) return `${min} min`;
+  const t = Math.floor(min / 60);
+  if (t < 24) return `${t} t${min % 60 ? ` ${min % 60} min` : ""}`;
+  const d = Math.floor(t / 24);
+  return `${d} d${t % 24 ? ` ${t % 24} t` : ""}`;
+};
+
 const mottakerNavn = (id) => {
   const navn = String(id).replace(/^mobile_app_/, "").replace(/_/g, " ").trim();
   return navn ? navn[0].toUpperCase() + navn.slice(1) : id;
@@ -348,6 +360,13 @@ class TtsSonerPanel extends HTMLElement {
       this._vis(feiltekst(err), true);
     }
     this._planlegg(true);
+  }
+
+  _rollevolum(rolle) {
+    const nokkel = { felles: "volum_felles", gjesterom: "volum_felles", soverom: "volum_soverom", babyrom: "volum_babyrom", ekstra: "volum_ekstra" }[rolle];
+    const st = nokkel ? this._state(nokkel) : null;
+    const v = st ? Number(st.state) : NaN;
+    return Number.isFinite(v) ? Math.round(v) : "";
   }
 
   _rollerFraInfo() {
@@ -666,6 +685,11 @@ class TtsSonerPanel extends HTMLElement {
         this._alFilter.prio = d.prio;
         this._tegn();
         break;
+      case "al-hist":
+        if (this._apen.has(d.id)) this._apen.delete(d.id);
+        else this._apen.add(d.id);
+        this._tegn();
+        break;
       case "al-ukvittert":
         this._alFilter.ukvittert = !this._alFilter.ukvittert;
         this._tegn();
@@ -739,6 +763,19 @@ class TtsSonerPanel extends HTMLElement {
         v.testhoyttalere = [...r.tester];
         v.testhoyttaler = null;
         await this._lagre({ testhoyttalere: [...r.tester], testhoyttaler: "" }, el.checked ? "Med i testen" : "Tatt ut av testen", false);
+        break;
+      }
+      case "info-volum": {
+        const vol = { ...(this._info.values.info_volum || {}) };
+        const tekst = String(el.value).trim();
+        if (tekst === "") delete vol[d.entity];
+        else {
+          const n = Math.round(Number(tekst));
+          if (!Number.isFinite(n)) break;
+          vol[d.entity] = Math.min(100, Math.max(0, n));
+        }
+        this._info.values.info_volum = vol;
+        await this._lagre({ info_volum: vol }, tekst === "" ? "Bruker rollens volum" : "Info-volum lagret", false);
         break;
       }
       case "alarm-hoyttaler": {
@@ -1409,6 +1446,7 @@ class TtsSonerPanel extends HTMLElement {
     if (sok) liste = liste.filter((h) => `${h.navn} ${h.omrade || ""} ${h.entity_id}`.toLowerCase().includes(sok));
     if (this._bareValgte) liste = liste.filter((h) => r.roller[h.entity_id] || r.tester.has(h.entity_id) || r.alarm.has(h.entity_id));
     const alarmValgte = this._info.values.alarm_modus === "valgte";
+    const infoVolum = this._info.values.info_volum || {};
 
     let forrige = null;
     const rader = liste
@@ -1432,6 +1470,7 @@ class TtsSonerPanel extends HTMLElement {
             <select data-change="rolle" data-entity="${esc(h.entity_id)}">${valg}</select>
             <label class="hake" title="Spiller når Testmodus er på"><input type="checkbox" data-change="test-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.tester.has(h.entity_id) ? "checked" : ""}>Test</label>
             <label class="hake ${alarmValgte ? "" : "dempet"}" title="Brukes når alarm er satt til «Bare valgte»"><input type="checkbox" data-change="alarm-hoyttaler" data-entity="${esc(h.entity_id)}" ${r.alarm.has(h.entity_id) ? "checked" : ""}>Alarm</label>
+            ${rolle ? `<label class="hake info-volum" title="Volum for info-meldinger på denne høyttaleren. Tomt = rollens volum. Natt- og babygrensen gjelder fortsatt."><span>Info</span><input type="number" min="0" max="100" step="5" inputmode="numeric" placeholder="${esc(String(this._rollevolum(rolle) ?? ""))}" data-change="info-volum" data-entity="${esc(h.entity_id)}" value="${infoVolum[h.entity_id] ?? ""}">%</label>` : ""}
           </div></li>`;
       })
       .join("");
@@ -1894,6 +1933,7 @@ actions:
         ${ukvittert ? `<button class="knapp primar al-alle" data-action="kvitter"><ha-icon icon="mdi:check-all"></ha-icon>Kvitter alle (${ukvittert})</button>` : ""}</div>
       ${liste}
     </section>
+    ${this._alarmHistorikk()}
     <section class="kort"><header><ha-icon icon="mdi:palette-outline"></ha-icon><h2>Slik leser du lista</h2></header>
       <ul class="al-liste al-forklaring">
         <li class="al-rad ny bad"><span class="al-lampe"></span><div><b>Blinker</b><div class="liten">Aktiv og ikke kvittert. Rødt er alarm, gult er advarsel.</div></div></li>
@@ -1902,6 +1942,33 @@ actions:
       </ul>
       <p class="dempet liten">Advarsler og alarmer fra automasjonene, brannalarmen og enhetsvakten havner her. I <code>tts_soner.varsle</code> kan du velge en entitet under «Alarmlista», så vet lista når feilen er borte. Uten entitet forsvinner raden når den kvitteres. <code>tts_soner.normal</code> sier fra at en feil er borte.</p>
     </section>`;
+  }
+
+  _alarmHistorikk() {
+    const f = this._alFilter;
+    const alle = (this._info?.alarm_history || []).filter((h) => f.prio === "alle" || h.prioritet === f.prio);
+    const NAVN = { kom: "Kom", "kom igjen": "Kom igjen", kvittert: "Kvittert", normal: "Gikk over" };
+    const rader = alle
+      .map((h) => {
+        const p = PRIO[h.prioritet] || PRIO.advarsel;
+        const apen = this._apen.has(`al-${h.id}-${h.slutt}`);
+        const kvittert = h.kvittert ? `${klokke(h.kvittert)}${h.kvittert_av ? ` av ${esc(h.kvittert_av)}` : ""} <span class="dempet">(etter ${varighet(h.til_kvittert_sek)})</span>` : `<span class="dempet">ikke kvittert</span>`;
+        const hendelser = apen
+          ? `<tr class="al-hist-detaljer"><td colspan="5"><ul>${(h.hendelser || []).map((e) => `<li>${dato(e.tid)} · ${esc(NAVN[e.hva] || e.hva)}${e.av ? ` av ${esc(e.av)}` : ""}</li>`).join("")}</ul></td></tr>`
+          : "";
+        return `<tr class="al-hist ${p.klasse}" data-action="al-hist" data-id="${esc(`al-${h.id}-${h.slutt}`)}">
+          <td><span class="al-lampe"></span></td>
+          <td><b>${esc(h.tittel || h.melding)}</b>${h.antall > 1 ? ` <span class="dempet">(${h.antall} ganger)</span>` : ""}</td>
+          <td class="nowrap">${dato(h.start)}</td>
+          <td class="tall-kol nowrap">${varighet(h.aktiv_sek)}</td>
+          <td class="nowrap">${kvittert}</td></tr>${hendelser}`;
+      })
+      .join("");
+    const innhold = alle.length
+      ? `<div class="tabell-rull"><table class="stat-tabell al-hist-tabell"><thead><tr><th></th><th>Alarm</th><th>Kom</th><th class="tall-kol">Aktiv i</th><th>Kvittert</th></tr></thead><tbody>${rader}</tbody></table></div>
+         <p class="dempet liten">Trykk på en rad for alt som skjedde. Historikken beholdes like lenge som varselloggen.</p>`
+      : `<p class="dempet">Ingen ferdige alarmer ennå.</p>`;
+    return `<section class="kort"><header><ha-icon icon="mdi:history"></ha-icon><h2>Historikk</h2></header>${innhold}</section>`;
   }
 
   _alarmRad(r) {
@@ -2706,6 +2773,11 @@ p { margin: 4px 0 8px; }
 .al-teller.ny.warn { --al: var(--ts-warn); }
 @keyframes al-blink-teller { 50% { opacity: .35; } }
 .al-alle { margin-left: auto; }
+.al-hist { cursor: pointer; --al: var(--ts-bad); }
+.al-hist.warn { --al: var(--ts-warn); }
+.al-hist .al-lampe { display: inline-block; width: 10px; height: 10px; }
+.al-hist-detaljer ul { margin: 0; padding: 4px 0 8px 18px; font-size: 13px; color: var(--ts-dempet); }
+.nowrap { white-space: nowrap; }
 .al-forklaring .al-rad { padding: 8px 12px; }
 @media (prefers-reduced-motion: reduce) {
   .al-rad.ny, .al-teller.ny { animation: none; }
@@ -2882,6 +2954,8 @@ td.endret select, td.endret input { outline: 2px solid color-mix(in srgb, var(--
 .sok-rad { display: flex; gap: 10px; align-items: center; margin: 12px 0 4px; }
 .sok-rad input { flex: 1; }
 .rolle-valg select { min-width: 130px; }
+.info-volum input { width: 4.2em; padding: 4px 6px; border: 1px solid var(--divider-color); border-radius: 6px; background: var(--card-background-color); color: var(--primary-text-color); font: inherit; }
+.info-volum input::placeholder { color: var(--secondary-text-color); opacity: .7; }
 .lagre-linje {
   position: sticky; bottom: 12px; display: flex; align-items: center; gap: 10px; padding: 10px 14px; border-radius: var(--ts-radius);
   background: var(--ts-kort); border: 1px solid var(--primary-color); box-shadow: 0 6px 18px rgba(0,0,0,.18); flex-wrap: wrap;

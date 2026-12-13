@@ -295,3 +295,23 @@ def test_sover_pa_gjesterommet_folger_soverommets_regler():
     t = logic.Tilstand(sover_gjesterom=True)
     assert GJEST in _plan(time(23, 0), t, prioritet="advarsel").maal
     assert GJEST not in _plan(time(14, 0), logic.Tilstand(sover_gjesterom=True, sover_na=True)).maal
+
+
+def test_info_volum_per_hoyttaler():
+    t = logic.Tilstand(info_volum={"media_player.kjokken": 15, EKSTRA: 50})
+    plan = _plan(time(10, 0), t)
+    assert plan.volumer["media_player.kjokken"] == 15
+    assert plan.volumer["media_player.stue"] == 40  # Uten eget info-volum: rollens.
+    assert plan.volumer[EKSTRA] == 50
+
+
+def test_info_volum_gjelder_ikke_advarsel():
+    t = logic.Tilstand(info_volum={"media_player.kjokken": 15})
+    assert _plan(time(10, 0), t, prioritet="advarsel").volumer["media_player.kjokken"] == 40
+
+
+def test_info_volum_holdes_under_natt_og_babytak():
+    t = logic.Tilstand(info_volum={"media_player.kjokken": 90})
+    assert _plan(time(23, 0), t).volumer["media_player.kjokken"] == 25
+    t = logic.Tilstand(info_volum={"media_player.kjokken": 90}, baby_sover=True)
+    assert _plan(time(10, 0), t).volumer["media_player.kjokken"] == 25

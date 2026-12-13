@@ -517,3 +517,17 @@ async def test_advarsel_fra_enhetsvakten_i_alarmlista(hass, freezer, push_kall):
     assert [r["status"] for r in liste.liste()] == ["normal"]
     await hass.services.async_call(DOMAIN, "kvitter", {"alarm_id": rad["id"]}, blocking=True)
     assert liste.liste() == []
+
+
+async def test_feil_som_er_varslet_for_kommer_i_alarmlista_uten_ny_push(hass, freezer, push_kall):
+    # Varslet som info før (slik det var før alarmlista), så endres prioriteten.
+    entry, _ = await _sett_opp(hass, freezer, ev_sikkerhet_prioritet="info")
+    await _sjekk(hass, entry)
+    assert entry.runtime_data.alarmliste.liste() == []
+    push_kall[KV].clear()
+
+    entry.runtime_data.enhetsvakt.oppsett.prioritet["sikkerhet"] = "advarsel"
+    await _sjekk(hass, entry)
+    [rad] = entry.runtime_data.alarmliste.liste()
+    assert rad["status"] == "ny" and rad["tittel"].startswith("🛡️ Svarer ikke")
+    assert push_kall[KV] == []  # Ingen ny push.

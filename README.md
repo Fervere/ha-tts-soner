@@ -111,6 +111,7 @@ Fanen **Alarmliste** viser advarsler og alarmer slik et alarmsystem på en båt 
 - **Når er feilen borte?** Brannalarmen vet det fra røykvarslerne, og enhetsvakten vet det når utstyret virker igjen. Sikkerhetsutstyr som ikke svarer (røykvarslere, vannsensorer, gass, CO og låser) er en advarsel som standard, så det havner i lista og blir lyseblått når det svarer igjen. For egne varsler velger du en entitet i `entitet` (under *Alarmlista* i `tts_soner.varsle`). Raden går til normal når entiteten får `normal_tilstand` (standard `off`, flere kan skilles med komma). Du kan også kalle `tts_soner.normal` med samme `alarm_id`.
 - **Uten entitet** er varselet en engangshendelse: det blinker til det kvitteres, og forsvinner da.
 - **Samme `alarm_id`** er samme rad. Kommer feilen igjen, blinker raden på nytt og teller hvor mange ganger.
+- **Historikk** under lista viser ferdige alarmer: når de kom, hvor lenge de var aktive, når de ble kvittert og av hvem, og hvor lang tid det tok. Trykk på en rad for alt som skjedde. Historikken beholdes like lenge som varselloggen (*Innstillinger → Varsellogg*).
 - `alarmliste: false` holder et varsel utenfor lista. Lista overlever omstart, og sensoren *Alarmliste* viser antall ukvitterte.
 
 ```yaml
@@ -163,6 +164,7 @@ Talen lages før den sendes til Chime TTS, så det er dette som måles og som av
 - **Natteregler** (*Konfigurer → Natteregler* eller Innstillinger på siden): velg for hvert rom om *info* og *advarsler* spilles om natta (med nattvolum) eller er stille. Alarm går alltid ut. «Natt» er utenfor dagtid, for soverommet også når noen sover, og for barnerommet utenfor babytid.
 - Utenfor dagtid er volumet høyst *Volum natt (maks)*. Når babyen sover, er det høyst *Volum når baby sover (maks)*. Ekstra påvirkes ikke.
 - Alarmer spilles med *Volum alarm*. Utenfor dagtid er det høyst *Volum alarm om natta (maks)* (standard 100 % = ingen forskjell), f.eks. for å få alarmen på soverommet uten full styrke. Ekstra får fullt alarmvolum.
+- **Info-volum per høyttaler** (fanen Høyttalere på siden): et eget volum for *info*-meldinger på hver høyttaler, siden de kommer oftest. Tomt felt betyr rollens volum. Advarsel og alarm bruker rollens volum som før, og nattvolum og «Baby sover»-taket gjelder fortsatt.
 - **Volumgrenser** (*Konfigurer → Volumgrenser*): et tak for felles, babyrom, ekstra og alarm. Slideren viser fortsatt 0–100 %, men stopper på grensen, og heller ikke automasjoner kan gå over. Står volumet over når grensen settes, settes det ned til grensen.
 - **Advarsel** spilles alltid eller bare med `varsle_tts`. Det velges under *Lyd og stemme → Advarsel på høyttalere*. Standard er *Alltid*.
 - **Alarm** kan spilles alltid eller bare med `varsle_tts`, på alle høyttalere, etter reglene (med alarmvolum), på valgte høyttalere eller ingen. Det velges i oppsettet og kan overstyres per varsel.

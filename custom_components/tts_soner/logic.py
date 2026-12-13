@@ -133,6 +133,8 @@ class Tilstand:
     volum_alarm: float = 90
     volum_alarm_natt: float = 100  # tak for alarm utenfor dagtid (100 = som alarm)
     volum_test: float = 20
+    # Eget volum for info per høyttaler (entity_id -> prosent). Ellers rollevolumet.
+    info_volum: dict[str, float] = field(default_factory=dict)
     baby_fra: time = time(7, 0)
     baby_til: time = time(17, 0)
     dag_fra: time = time(7, 0)
@@ -343,6 +345,8 @@ def lag_plan(
                 _spill(entity_id, rolle, tilstand.alarmvolum(rolle, dagtid), "alarm")
                 continue
             volum = tilstand.rollevolum(rolle)
+            if prioritet == PRIORITET_INFO and entity_id in tilstand.info_volum:
+                volum = tilstand.info_volum[entity_id]
             if natt or not dagtid:
                 volum = min(volum, tilstand.volum_natt)
             elif tilstand.baby_sover:
@@ -363,7 +367,10 @@ def lag_plan(
         elif entity_id in tilstand.avslatt:
             _ikke(entity_id, ROLLE_EKSTRA, "slått av")
         else:
-            _spill(entity_id, ROLLE_EKSTRA, tilstand.volum_ekstra, "ok")
+            volum = tilstand.volum_ekstra
+            if prioritet == PRIORITET_INFO and entity_id in tilstand.info_volum:
+                volum = tilstand.info_volum[entity_id]
+            _spill(entity_id, ROLLE_EKSTRA, volum, "ok")
 
     grunn_tom: str | None = None
     if not maal:
