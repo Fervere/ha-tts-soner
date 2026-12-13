@@ -126,7 +126,7 @@ Talen lages før den sendes til Chime TTS, så det er dette som måles og som av
 |---|---|---|
 | **Felles** | Alltid | *Volum felles* |
 | **Babyrom** | Bare mellom *Babyrom fra* og *til*, og aldri mens **Baby sover** er på | *Volum babyrom* |
-| **Gjesterom** | Som felles, men aldri mens **Gjester** er på | *Volum felles* |
+| **Gjesterom** | Som felles, men aldri mens **Gjester** er på, og ikke om natta når **Sover på gjesterommet** er på | *Volum felles* |
 | **Ekstra** | Meldinger med en gang, uansett tid og søvn (se under) | *Volum ekstra* |
 
 - **Ekstra-høyttalere spiller** (*Lyd og stemme*): *alt* (standard), *bare det sonene også spiller* (info bare med `varsle_tts`) eller *bare advarsel og alarm*. Meldinger med `tale: false` spilles aldri, og alarm alltid.
@@ -168,6 +168,7 @@ Voice-satellitt) spilles samtidig som før.
 ## Automatikk: Baby sover, Gjester og bortemodus
 
 - **Baby sover** kan styres av sensorer, f.eks. en trykksensor i senga eller Frigate-tellingen på krybbekameraet (tall over 0 regnes som på). Den slås på etter *Vent før på* (standard 1 min) og av etter *Vent før av* (standard 15 min), så et kort besøk eller en baby som snur seg ikke slår den av og på. Slår du den **på** selv, er den låst på til neste *Babyrom fra* (standard 07:00): sensoren får ikke slå den av før da, heller ikke etter en omstart. Attributtet `laast_til` viser til når. Slår du den **av** selv, styrer sensoren igjen fra neste endring. En sensor som mister kontakt, endrer ingenting.
+- **Sover på gjesterommet**: sover dere selv der, slår du på denne bryteren (`switch.tts_soner_sover_pa_gjesterommet`). Da er gjesterommet et soverom: stille utenfor dagtid, som felles på dagtid. Alarm spilles som før. I Effektstyring kan du velge den under «Sover når» på ovnen i gjesterommet, så den ovnen prioriteres mens dere sover der.
 - **Gjester** kan følge en bryter dere allerede har (f.eks. `input_boolean.gjeste_modus`). Bryteren i TTS-soner styrer da den, begge veier. Er ingen valgt, har TTS-soner sin egen.
 - **Bortemodus**: velg *personer som må være ute*. Når alle er ute, og verken Gjester eller noen av *andre tegn på at noen er hjemme* (f.eks. `input_boolean.barnevakt`) er på, spilles ikke info og advarsler på sonene. De venter i **Nattkø** og sendes på push (har varselet alt push, sendes det ikke to ganger). Køen spilles når noen kommer hjem, eller straks en *hjemkomst-sensor* (f.eks. inngangsdøren) åpnes. Sover noen da, venter den til morgenen som vanlig. Alarmer spilles alltid, og ekstra-høyttalerne får meldingen med en gang. Ukjent posisjon teller som hjemme.
 
@@ -237,7 +238,7 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 
 | Type | Navn |
 |---|---|
-| Brytere | Høyttalervarsler, Baby sover, Gjester, Testmodus, «Høyttaler …» per høyttaler, «Push …» per mottaker |
+| Brytere | Høyttalervarsler, Baby sover, Gjester, Sover på gjesterommet, Testmodus, «Høyttaler …» per høyttaler, «Push …» per mottaker |
 | Volum | felles (også gjesterom), babyrom, ekstra, natt (maks), når baby sover (maks), alarm, alarm om natta (maks), test |
 | Klokkeslett | Babyrom fra/til, Dagtid fra/til, Nattkø senest |
 | Sensorer | Aktive høyttalere, Modus, Siste varsel, Sist varslet, Aktiv alarm, Enhetsvakt (antall feil, med lista per kategori) |

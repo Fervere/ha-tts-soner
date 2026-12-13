@@ -1348,3 +1348,14 @@ async def test_brannmelder_uten_kontakt_er_ikke_brann(hass, freezer, chime_kall,
     await _vent_paa_ko(hass)
     assert hass.states.get("binary_sensor.tts_soner_aktiv_alarm").state == "off"
     assert chime_kall == [] and push_kall[KV] == []
+
+
+async def test_sover_pa_gjesterommet_bryter(hass, freezer, chime_kall):
+    await _sett_opp(hass, freezer, "23:00:00")
+    bryter = "switch.tts_soner_sover_pa_gjesterommet"
+    assert hass.states.get(bryter).state == "off"
+    await hass.services.async_call("switch", "turn_on", {"entity_id": bryter}, blocking=True)
+    await _si(hass, "God natt")
+    await _vent_paa_ko(hass)
+    assert "media_player.gjesterom" not in _maal(chime_kall[0])
+    assert "media_player.kjokken" in _maal(chime_kall[0])

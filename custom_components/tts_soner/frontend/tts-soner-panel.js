@@ -73,6 +73,7 @@ const BRYTERE = [
   ["varsler_pa", "Høyttalervarsler", "mdi:bullhorn"],
   ["baby_sover", "Baby sover", "mdi:baby-face-outline"],
   ["gjester", "Gjester", "mdi:account-group"],
+  ["sover_gjesterom", "Sover på gjesterommet", "mdi:bed-outline"],
   ["testmodus", "Testmodus", "mdi:test-tube"],
 ];
 
@@ -1309,12 +1310,14 @@ class TtsSonerPanel extends HTMLElement {
 
     // Gjesterom.
     const gjester = pa("gjester");
-    const gjestGrunn = gjester ? "Stille: gjester" : `Spiller${dag ? "" : " med nattvolum"}`;
+    const soverHer = pa("sover_gjesterom");
+    const gjestStille = gjester || (soverHer && !dag);
+    const gjestGrunn = gjester ? "Stille: gjester" : gjestStille ? "Stille: dere sover her" : `Spiller${dag ? "" : " med nattvolum"}`;
     rader.push(`<div class="regel">
-      <div class="regel-topp"><b>Gjesterom</b><span class="status ${gjester ? "av" : "ok"}">${gjestGrunn}</span></div>
-      ${linje([[0, 100]], gjester, "natt")}
+      <div class="regel-topp"><b>Gjesterom</b><span class="status ${gjestStille ? "av" : "ok"}">${gjestGrunn}</span></div>
+      ${linje([[0, 100]], gjester || soverHer, "natt")}
       ${kilde === "sovn" && harSovn ? "" : `<div class="dagdel">${linje(biter(dagFra, dagTil), gjester, "")}</div>`}
-      <div class="regel-tekst">Som Felles, med samme volum. Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}.</div>
+      <div class="regel-tekst">Som Felles, med samme volum. Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}, og ikke om natta når <b>Sover på gjesterommet</b> er på${soverHer ? " (på nå)" : ""}.</div>
     </div>`);
 
     rader.push(`<div class="regel">
@@ -1720,6 +1723,7 @@ actions:
       ["varsler_pa", "Høyttalervarsler", "Av = ingen meldinger på høyttalerne. Push går som vanlig."],
       ["baby_sover", "Baby sover", "Babyrommet spiller ikke, og volumet tas ned. Kan slås av og på fra automasjoner."],
       ["gjester", "Gjester", "Gjesterommet spiller ikke."],
+      ["sover_gjesterom", "Sover på gjesterommet", "Dere sover selv på gjesterommet: det er stille om natta og som felles på dagtid. Effektstyring kan bruke den som sove-signal for ovnen der."],
       ["testmodus", "Testmodus", "Alt spilles bare på testhøyttalerne."],
       ["aktiv_alarm", "Aktiv alarm", "På så lenge en alarm venter på kvittering. Attributtet «alarmer» viser hvilke."],
       ["modus", "Modus", "Dag, natt, baby sover osv. Tekst du kan vise på et dashbord."],
