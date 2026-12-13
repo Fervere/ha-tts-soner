@@ -13,7 +13,7 @@ from __future__ import annotations
 import logging
 from typing import TYPE_CHECKING
 
-from homeassistant.const import STATE_ON
+from homeassistant.const import STATE_OFF, STATE_ON
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import area_registry as ar
 from homeassistant.helpers import device_registry as dr
@@ -63,6 +63,13 @@ class Brannvakt:
             if (s := self.hass.states.get(e)) is not None and s.state == STATE_ON
         ]
 
+    def roykfri(self) -> bool:
+        """Alle røykvarslerne melder «ingen røyk». En som ikke svarer, vet vi ikke om."""
+        return all(
+            (s := self.hass.states.get(e)) is not None and s.state == STATE_OFF
+            for e in self.sensorer
+        )
+
     async def async_start(self) -> None:
         if not self.sensorer:
             return
@@ -78,7 +85,7 @@ class Brannvakt:
         # aktiv, er lagret og gjentas som før.
         if (utlost := self.utlost()) and not self.aktiv:
             self._start(utlost)
-        elif not utlost:
+        elif self.roykfri():
             # Røyken forsvant mens Home Assistant var av: lyseblå i alarmlista.
             self.manager.alarmliste.til_normal(BRANN_ALARM_ID)
 
@@ -92,7 +99,13 @@ class Brannvakt:
         if ble_pa:
             self._start(self.utlost())
             return
-        if gammel is not None and gammel.state == STATE_ON and not self.utlost():
+        # Bare «av» betyr at røyken er borte. En røykvarsler som brenner opp
+        # eller mister kontakten under en brann, er ikke røykfri.
+        if (
+            ny.state == STATE_OFF
+            and (gammel is None or gammel.state != STATE_OFF)
+            and self.roykfri()
+        ):
             self.manager.entry.async_create_task(
                 self.hass, self._async_stille(), f"{DOMAIN}_brann_stille"
             )
