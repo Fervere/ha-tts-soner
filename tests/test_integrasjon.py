@@ -1396,3 +1396,27 @@ async def test_delvis_leggetid_soverom_stille_fellesareal_spiller(hass, freezer,
     hass.states.async_set("binary_sensor.sover2", "on")
     await hass.async_block_till_done()
     assert (await _si(hass, "Natt", vent=False))["status"] == "nattko"
+
+
+async def test_brannmelder_som_faller_ut_under_brann_er_ikke_roykfri(
+    hass, freezer, chime_kall, push_kall
+):
+    """En røykvarsler som brenner opp (utilgjengelig) betyr ikke at røyken er borte."""
+    _mobiler(hass)
+    hass.states.async_set("binary_sensor.royk_kjeller", "off")
+    await _sett_opp(hass, freezer, "10:00:00", brann_sensorer=["binary_sensor.royk_kjeller"])
+    hass.states.async_set("binary_sensor.royk_kjeller", "on")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    hass.states.async_set("binary_sensor.royk_kjeller", "unavailable")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert all(k.data.get("title") != "Røyken er borte" for k in push_kall[KV])
+    liste = hass.config_entries.async_entries(DOMAIN)[0].runtime_data.alarmliste
+    assert {r["id"]: r["status"] for r in liste.liste()} == {"brann": "ny"}
+    # Tilbake og uten røyk: nå er den borte
+    hass.states.async_set("binary_sensor.royk_kjeller", "off")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert push_kall[KV][-1].data["title"] == "Røyken er borte"
+    assert {r["id"]: r["status"] for r in liste.liste()} == {"brann": "normal"}
