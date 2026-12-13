@@ -595,7 +595,7 @@ async def test_side_info_logg_og_lagre(hass, freezer, chime_kall, push_kall, has
     info = (await klient.receive_json())["result"]["entry"]
     assert info["entities"]["baby_sover"] == "switch.tts_soner_baby_sover"
     assert info["values"]["felles"] == OPPSETT["felles"]
-    assert {s["name"] for s in info["sections"]} == {"sovn", "gruppe", "automatikk", "volum", "alarm", "lyd", "logg", "enhetsvakt"}
+    assert {s["name"] for s in info["sections"]} == {"sovn", "gruppe", "automatikk", "volum", "natt", "alarm", "lyd", "logg", "enhetsvakt"}
     alarm = next(s for s in info["sections"] if s["name"] == "alarm")
     modus = next(f for f in alarm["fields"] if f["key"] == "alarm_modus")
     assert modus["type"] == "select" and modus["labels"]["regler"].startswith("Etter")
@@ -1359,3 +1359,27 @@ async def test_sover_pa_gjesterommet_bryter(hass, freezer, chime_kall):
     await _vent_paa_ko(hass)
     assert "media_player.gjesterom" not in _maal(chime_kall[0])
     assert "media_player.kjokken" in _maal(chime_kall[0])
+
+
+async def test_delvis_leggetid_soverom_stille_fellesareal_spiller(hass, freezer, chime_kall):
+    """Én sover: soverommet er stille, fellesareal spiller. Alle sover: nattkø."""
+    await _sett_opp(
+        hass, freezer, "14:00:00", babyrom=[], soverom=["media_player.soverom"],
+        sovn_sensorer=["binary_sensor.sover2"], leggemodus="delvis",
+    )
+    hass.states.async_set("binary_sensor.sover", "on")
+    hass.states.async_set("binary_sensor.sover2", "off")
+    await hass.async_block_till_done()
+    svar = await _si(hass, "Post", vent=False)
+    assert svar["status"] != "nattko"
+    await _vent_paa_ko(hass)
+    maal = _maal(chime_kall[-1])
+    assert "media_player.kjokken" in maal and "media_player.soverom" not in maal
+    # Advarsler slipper gjennom på soverommet (standard natteregel).
+    await _si(hass, "Vann", prioritet="advarsel", vent=False)
+    await _vent_paa_ko(hass)
+    assert "media_player.soverom" in _maal(chime_kall[-1])
+
+    hass.states.async_set("binary_sensor.sover2", "on")
+    await hass.async_block_till_done()
+    assert (await _si(hass, "Natt", vent=False))["status"] == "nattko"

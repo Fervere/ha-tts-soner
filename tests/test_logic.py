@@ -246,3 +246,52 @@ def test_sover_pa_gjesterommet_stille_om_natta():
     # På dagtid er det som felles, og alarm går ut uansett.
     assert GJEST in _plan(time(10, 0), tilstand).maal
     assert GJEST in _plan(time(23, 0), tilstand, prioritet="alarm").maal
+
+
+SOV = "media_player.hovedsoverom"
+
+
+def _plan_sov(na, tilstand=None, prioritet="info", **kw):
+    h = _h()
+    h.soverom = [SOV]
+    return logic.lag_plan(h, tilstand or logic.Tilstand(), na, prioritet, lambda _: True, **kw)
+
+
+def test_soverom_eget_volum_og_standard_natteregler():
+    dag = _plan_sov(time(10, 0), logic.Tilstand(volum_soverom=20))
+    assert dag.volumer[SOV] == 20
+    natt = _plan_sov(time(23, 0))
+    assert SOV not in natt.maal
+    assert _grunn(natt)[SOV] == "natt: info er stille på soverommet"
+    assert set(FELLES) <= set(natt.maal)  # info går fortsatt til fellesareal
+    adv = _plan_sov(time(23, 0), prioritet="advarsel")
+    assert SOV in adv.maal and adv.volumer[SOV] == 25  # nattvolum
+    assert SOV in _plan_sov(time(23, 0), prioritet="alarm").maal
+
+
+def test_soverom_er_natt_nar_noen_sover_pa_dagtid():
+    plan = _plan_sov(time(14, 0), logic.Tilstand(sover_na=True))
+    assert _grunn(plan)[SOV] == "noen sover"
+    assert set(FELLES) <= set(plan.maal)
+
+
+def test_natteregler_per_rom():
+    regler = logic.les_natteregler({
+        "natt_felles_info": "stille", "natt_soverom_advarsel": "stille",
+        "natt_babyrom_advarsel": "spill", "natt_gjesterom_info": "tull",
+    })
+    assert regler["gjesterom"]["info"] == "spill"  # ugyldig verdi gir standard
+    t = logic.Tilstand(natteregler=regler)
+    info = _plan_sov(time(23, 0), t)
+    assert not set(FELLES) & set(info.maal)
+    adv = _plan_sov(time(23, 0), t, prioritet="advarsel")
+    assert SOV not in adv.maal
+    assert BABY in adv.maal and set(FELLES) <= set(adv.maal)
+    # Alarm går alltid ut.
+    assert {SOV, BABY, *FELLES} <= set(_plan_sov(time(23, 0), t, prioritet="alarm").maal)
+
+
+def test_sover_pa_gjesterommet_folger_soverommets_regler():
+    t = logic.Tilstand(sover_gjesterom=True)
+    assert GJEST in _plan(time(23, 0), t, prioritet="advarsel").maal
+    assert GJEST not in _plan(time(14, 0), logic.Tilstand(sover_gjesterom=True, sover_na=True)).maal

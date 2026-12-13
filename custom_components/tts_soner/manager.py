@@ -5,7 +5,7 @@ from __future__ import annotations
 import asyncio
 from collections import deque
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 import logging
 import time
@@ -42,6 +42,10 @@ from .const import (
     CONF_BABY_PA_MIN,
     CONF_BABY_SENSORER,
     CONF_BABYROM,
+    CONF_SOVEROM,
+    CONF_LEGGEMODUS,
+    LEGG_FELLES,
+    LEGG_DELVIS,
     CONF_CHIME_ADVARSEL,
     CONF_DAGTID_KILDE,
     CONF_CHIME_ALARM,
@@ -124,6 +128,7 @@ from .statistikk import Avspillinger
 from .logic import (
     ALARM_ALLE,
     ALARM_MODUSER,
+    NATT_NOKLER,
     PRIORITET_ADVARSEL,
     PRIORITET_ALARM,
     PRIORITET_INFO,
@@ -135,6 +140,7 @@ from .logic import (
     Tilstand,
     i_tidsrom,
     lag_plan,
+    les_natteregler,
     rens_tale,
     taletekst,
 )
@@ -255,6 +261,7 @@ class TtsSonerManager:
         self.oppsett = opt
         self.hoyttalere = Hoyttalere(
             felles=list(opt.get(CONF_FELLES, [])),
+            soverom=list(opt.get(CONF_SOVEROM, [])),
             babyrom=list(opt.get(CONF_BABYROM, [])),
             gjesterom=list(opt.get(CONF_GJESTEROM, [])),
             ekstra=list(opt.get(CONF_EKSTRA, [])),
@@ -268,6 +275,7 @@ class TtsSonerManager:
             sensorer.append(gammel)
         self.sovn_sensorer: list[str] = sensorer
         self.sovn_modus: str = opt.get(CONF_SOVN_MODUS, SOVN_NOEN)
+        self.leggemodus: str = opt.get(CONF_LEGGEMODUS, LEGG_FELLES)
 
         self.alarm_spill: str = opt.get(CONF_ALARM_SPILL, ALARM_SPILL_ALLTID)
         modus = opt.get(CONF_ALARM_MODUS, ALARM_ALLE)
@@ -320,7 +328,7 @@ class TtsSonerManager:
         await self.alarmer.async_last()
         await self.statistikk.async_last()
         self.logg.rydd()
-        self._sov_sist = self.sover()
+        self._sov_sist = self.hele_huset_sover()
         self.entry.async_create_background_task(
             self.hass, self._arbeider(), f"{DOMAIN}_ko"
         )
@@ -526,7 +534,7 @@ class TtsSonerManager:
     @callback
     def _spill_ko_hjemme(self) -> None:
         # Sover noen, venter køen til morgenen som vanlig.
-        if self.nattko.elementer and not self.sover():
+        if self.nattko.elementer and not self.hele_huset_sover():
             self.spill_nattko()
 
     @callback
@@ -564,7 +572,7 @@ class TtsSonerManager:
     def _ved_oppstart(self, _hass: HomeAssistant) -> None:
         self._les_automatikk()
         self._borte_sist = self.alle_borte()
-        self._sov_sist = self.sover()
+        self._sov_sist = self.hele_huset_sover()
         # Ble Home Assistant startet på nytt etter at alle sto opp?
         if self.nattko.elementer and not self._sov_sist:
             self.spill_nattko()
@@ -640,6 +648,12 @@ class TtsSonerManager:
             return pa == len(self.sovn_sensorer)
         return pa > 0
 
+    def hele_huset_sover(self) -> bool:
+        """Skal alle rom vente i nattkøen? Ved delvis leggetid først når alle sover."""
+        if self.leggemodus == LEGG_DELVIS:
+            return bool(self.sovn_sensorer) and len(self.sovende()) == len(self.sovn_sensorer)
+        return self.sover()
+
     def vennlig_navn(self, entity_id: str) -> str:
         """Navnet brukeren ser. Faller tilbake på registeret ved oppstart."""
         tilstand = self.hass.states.get(entity_id)
@@ -666,7 +680,7 @@ class TtsSonerManager:
         *CONF_GRUPPER, *CONF_GRUPPE_MEDLEMMER,
         CONF_EV_PA, CONF_EV_MOTTAKERE, CONF_EV_SAMLE_PA, CONF_EV_SAMLE_TID, CONF_EV_UNNTAK,
         CONF_EV_UNNTAK_ENHETER, CONF_EV_UNNTAK_OMRADER, CONF_EV_UNNTAK_INTEGRASJONER,
-        CONF_EV_UTEN_ENHET, CONF_EV_LAGRE,
+        CONF_EV_UTEN_ENHET, CONF_EV_LAGRE, *NATT_NOKLER,
         *CONF_EV_MODUS.values(), *CONF_EV_PRIORITET.values(), *CONF_EV_VENT.values(),
     }
 
@@ -709,9 +723,14 @@ class TtsSonerManager:
         ekstra: bool,
         alarm_modus: str | None,
     ) -> Plan:
+        tilstand = replace(
+            self.tilstand,
+            sover_na=bool(self.sovende()),
+            natteregler=les_natteregler(self.oppsett),
+        )
         return lag_plan(
             self.hoyttalere,
-            self.tilstand,
+            tilstand,
             dt_util.now().time(),
             prioritet,
             self.tilgjengelig,
@@ -735,7 +754,7 @@ class TtsSonerManager:
             # En klokke som mister kontakt betyr ikke at noen har stått opp.
             self.oppdatert()
             return
-        sover = self.sover()
+        sover = self.hele_huset_sover()
         var_sovende = self._sov_sist
         self._sov_sist = sover
         if var_sovende and not sover and self.nattko.elementer:
@@ -807,7 +826,7 @@ class TtsSonerManager:
             and prioritet != PRIORITET_ALARM
             and not ignorer_sovn
             and not self.tilstand.testmodus
-            and self.sover()
+            and self.hele_huset_sover()
         ):
             self.nattko.legg_til(melding, prioritet)
             svar: dict[str, Any] = {

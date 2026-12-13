@@ -3,7 +3,8 @@
     "step": {
       "user": {
         "title": "TTS-soner",
-        "description": "Trykk Send for å legge til TTS-soner. Etterpå finner du siden «Varsling» i sidemenyen. Der velger du høyttalere, push-mottakere, søvnsensorer og alt annet."
+        "description": "Trykk Send for å legge til TTS-soner. Etterpå finner du siden «Varsling» i sidemenyen. Der velger du høyttalere, push-mottakere, søvnsensorer og alt annet.",
+        "data_description": {}
       }
     },
     "abort": {
@@ -22,14 +23,16 @@
           "alarm": "Alarm og kvittering",
           "logg": "Varsellogg",
           "automatikk": "Automatikk (Baby sover, Gjester)",
-          "enhetsvakt": "Enhetsvakt (utstyr som slutter å virke)"
-        }
+          "enhetsvakt": "Enhetsvakt (utstyr som slutter å virke)",
+          "natt": "Natteregler"
+        },
+        "data_description": {}
       },
       "hoyttalere": {
         "title": "TTS-soner – høyttalere og søvn",
         "description": "Velg rolle for hver høyttaler. Tider, volum og brytere styrer du etterpå fra enheten «TTS-soner».",
         "data": {
-          "felles": "Felles",
+          "felles": "Fellesareal",
           "gruppe_1": "Gruppe 1",
           "gruppe_1_medlemmer": "Høyttalere i gruppe 1",
           "gruppe_2": "Gruppe 2",
@@ -42,15 +45,17 @@
           "gruppe_5_medlemmer": "Høyttalere i gruppe 5",
           "gruppe_6": "Gruppe 6",
           "gruppe_6_medlemmer": "Høyttalere i gruppe 6",
-          "babyrom": "Babyrom",
+          "soverom": "Soverom",
+          "babyrom": "Barnerom",
           "gjesterom": "Gjesterom",
           "ekstra": "Ekstra (får alle meldinger)",
           "sovn_sensorer": "Søvnsensorer (nattkø)",
           "sovn_modus": "Nattkø når",
+          "leggemodus": "Leggemodus",
           "testhoyttalere": "Testhøyttalere"
         },
         "data_description": {
-          "felles": "Spiller alltid, om natta med nattvolum.",
+          "felles": "Stue, kjøkken, gang og bad. Spiller alltid, om natta med nattvolum (se Natteregler).",
           "gruppe_1": "Gruppen, f.eks. en Google Home-gruppe. Brukes når alle høyttalerne i den skal spille (største gruppe først). Volumet settes på hver høyttaler etter rollen og tilbake etterpå.",
           "gruppe_1_medlemmer": "Velg nøyaktig de høyttalerne som er i gruppen (som i Google Home-appen). Er én for mye eller for lite, kan gruppen spille der den ikke skal, f.eks. i babyrommet.",
           "gruppe_2": "Gruppen, f.eks. en Google Home-gruppe. Brukes når alle høyttalerne i den skal spille (største gruppe først). Volumet settes på hver høyttaler etter rollen og tilbake etterpå.",
@@ -63,11 +68,13 @@
           "gruppe_5_medlemmer": "Velg nøyaktig de høyttalerne som er i gruppen (som i Google Home-appen). Er én for mye eller for lite, kan gruppen spille der den ikke skal, f.eks. i babyrommet.",
           "gruppe_6": "Gruppen, f.eks. en Google Home-gruppe. Brukes når alle høyttalerne i den skal spille (største gruppe først). Volumet settes på hver høyttaler etter rollen og tilbake etterpå.",
           "gruppe_6_medlemmer": "Velg nøyaktig de høyttalerne som er i gruppen (som i Google Home-appen). Er én for mye eller for lite, kan gruppen spille der den ikke skal, f.eks. i babyrommet.",
-          "babyrom": "Spiller bare mellom «Babyrom fra» og «Babyrom til», og aldri mens «Baby sover» er på.",
+          "babyrom": "Rommet til barna. Spiller i babytid, og er stille når baby sover.",
           "gjesterom": "Følger volumet til Felles og spiller også om natta (med nattvolum). Aldri mens «Gjester» er på.",
           "ekstra": "For eksempel verkstedet: får alle meldinger med en gang, uansett tid og søvn.",
           "sovn_sensorer": "F.eks. søvnmodus på klokka, eller fokusnavnet fra iPhone (tekst som «Søvn»/«Sleep» regnes som sover).",
-          "testhoyttalere": "De eneste som spiller når «Testmodus» er på."
+          "testhoyttalere": "De eneste som spiller når «Testmodus» er på.",
+          "soverom": "Der dere sover. Stille når søvnsensoren sier at noen sover, også på dagtid. Om natta etter natteregler.",
+          "leggemodus": "Felles leggetid: sover noen, venter alle rom i nattkøen. Delvis: bare soverommet er stille, fellesareal spiller videre til alle søvnsensorene sover."
         }
       },
       "push": {
@@ -84,11 +91,13 @@
         "title": "TTS-soner – volumgrenser",
         "description": "Slideren viser fortsatt 0–100 %, men stopper på grensen. Gjelder også automasjoner. 100 = ingen grense.",
         "data": {
-          "maks_volum_felles": "Felles (og gjesterom) maks",
-          "maks_volum_babyrom": "Babyrom maks",
+          "maks_volum_felles": "Fellesareal (og gjesterom) maks",
+          "maks_volum_babyrom": "Barnerom maks",
           "maks_volum_ekstra": "Ekstra maks",
-          "maks_volum_alarm": "Alarm maks"
-        }
+          "maks_volum_alarm": "Alarm maks",
+          "maks_volum_soverom": "Soverom maks"
+        },
+        "data_description": {}
       },
       "lyd": {
         "title": "TTS-soner – lyd og stemme",
@@ -226,6 +235,20 @@
           "ev_unntak_enheter": "Hele enheten, også sensorer som kommer senere.",
           "ev_unntak_integrasjoner": "Domenet til integrasjonen, f.eks. dreame_vacuum.",
           "ev_lagre": "Av: enhetsvaktens varsler vises ikke i Varsellogg eller «Siste varsel». De sendes som vanlig."
+        }
+      },
+      "natt": {
+        "title": "TTS-soner – natteregler",
+        "description": "Hva hvert rom spiller om natta. Alarm går alltid ut. Soverommet har natt også når noen sover på dagtid, og barnerommet følger babytiden. Gjesterommet bruker soverommets regler når dere sover der.",
+        "data": {
+          "natt_felles_info": "Fellesareal: info",
+          "natt_felles_advarsel": "Fellesareal: advarsler",
+          "natt_soverom_info": "Soverom: info",
+          "natt_soverom_advarsel": "Soverom: advarsler",
+          "natt_babyrom_info": "Barnerom: info",
+          "natt_babyrom_advarsel": "Barnerom: advarsler",
+          "natt_gjesterom_info": "Gjesterom: info",
+          "natt_gjesterom_advarsel": "Gjesterom: advarsler"
         }
       }
     },
@@ -490,6 +513,18 @@
         "alle": "Alt (unntatt bare push)",
         "som_sonene": "Bare det sonene også spiller",
         "advarsel_alarm": "Bare advarsel og alarm"
+      }
+    },
+    "leggemodus": {
+      "options": {
+        "felles_leggetid": "Felles leggetid (hele huset stille)",
+        "delvis": "Delvis (bare soverommet stille til alle sover)"
+      }
+    },
+    "natt_regel": {
+      "options": {
+        "spill": "Spill (med nattvolum)",
+        "stille": "Stille"
       }
     }
   }

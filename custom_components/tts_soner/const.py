@@ -12,7 +12,8 @@ CONF_FELLES = "felles"
 GRUPPE_PLASSER = (1, 2, 3, 4, 5, 6)
 CONF_GRUPPER = tuple(f"gruppe_{n}" for n in GRUPPE_PLASSER)
 CONF_GRUPPE_MEDLEMMER = tuple(f"gruppe_{n}_medlemmer" for n in GRUPPE_PLASSER)
-CONF_BABYROM = "babyrom"
+CONF_SOVEROM = "soverom"
+CONF_BABYROM = "babyrom"  # vises som «Barnerom»
 CONF_GJESTEROM = "gjesterom"
 CONF_EKSTRA = "ekstra"
 CONF_TESTHOYTTALER = "testhoyttaler"  # gammel, én høyttaler (leses fortsatt)
@@ -22,6 +23,11 @@ CONF_SOVN_SENSORER = "sovn_sensorer"
 CONF_SOVN_MODUS = "sovn_modus"
 SOVN_NOEN = "noen"
 SOVN_ALLE = "alle"
+# Leggemodus: «felles leggetid» (sover noen, venter alle rom i nattkøen) eller
+# «delvis» (bare soverommet er stille til alle sover, fellesareal spiller videre)
+CONF_LEGGEMODUS = "leggemodus"
+LEGG_FELLES = "felles_leggetid"
+LEGG_DELVIS = "delvis"
 
 # Oppsett: push
 CONF_MOTTAKERE = "mottakere"
@@ -78,7 +84,7 @@ CHIME_LYDER = [
 ]
 
 # Oppsett: volumgrenser. Slideren viser 0–100, men stopper på maks.
-MAKS_VOLUM = ("volum_felles", "volum_babyrom", "volum_ekstra", "volum_alarm")
+MAKS_VOLUM = ("volum_felles", "volum_soverom", "volum_babyrom", "volum_ekstra", "volum_alarm")
 CONF_MAKS_VOLUM = {felt: f"maks_{felt}" for felt in MAKS_VOLUM}
 
 # Oppsett: alarm

@@ -51,12 +51,13 @@ const PRIO = {
 
 const ROLLER = [
   ["", "Ikke i bruk"],
-  ["felles", "Felles"],
-  ["babyrom", "Babyrom"],
+  ["felles", "Fellesareal"],
+  ["soverom", "Soverom"],
+  ["babyrom", "Barnerom"],
   ["gjesterom", "Gjesterom"],
   ["ekstra", "Ekstra"],
 ];
-const ROLLE_NAVN = { felles: "Felles", baby: "Babyrom", gjest: "Gjesterom", ekstra: "Ekstra", test: "Test" };
+const ROLLE_NAVN = { felles: "Fellesareal", soverom: "Soverom", baby: "Barnerom", gjest: "Gjesterom", ekstra: "Ekstra", test: "Test" };
 // Regler som holder en høyttaler stille akkurat nå, med ikon. «slått av» er ditt eget valg og vises som før.
 const REGEL_IKON = [
   ["gjester", "mdi:account-group"],
@@ -79,11 +80,12 @@ const BRYTERE = [
 
 // [nøkkel, navn, undertekst, tak som bare gjelder denne]
 const VOLUM = [
-  ["volum_felles", "Felles", "også gjesterom", [
+  ["volum_felles", "Fellesareal", "også gjesterom", [
     ["volum_natt", "Om natta, maks"],
     ["volum_baby_sover", "Når baby sover, maks"],
   ]],
-  ["volum_babyrom", "Babyrom", "", []],
+  ["volum_soverom", "Soverom", "", []],
+  ["volum_babyrom", "Barnerom", "", []],
   ["volum_ekstra", "Ekstra", "", []],
   ["volum_alarm", "Alarm", "", [["volum_alarm_natt", "Om natta, maks"]]],
   ["volum_test", "Test", "", []],
@@ -95,6 +97,7 @@ const SEKSJON_NAVN = {
   automatikk: ["Automatikk: Baby sover, Gjester og bortemodus", "mdi:robot-outline"],
   alarm: ["Alarm og kvittering", "mdi:alarm-light-outline"],
   volum: ["Volumgrenser", "mdi:volume-high"],
+  natt: ["Natteregler: hva spiller om natta", "mdi:weather-night"],
   lyd: ["Lyd og stemme", "mdi:account-voice"],
   logg: ["Varsellogg", "mdi:history"],
   enhetsvakt: ["Enhetsvakt", "mdi:shield-check-outline"],
@@ -873,7 +876,7 @@ class TtsSonerPanel extends HTMLElement {
 
   async _lagreRoller() {
     const r = this._roller;
-    const endringer = { felles: [], babyrom: [], gjesterom: [], ekstra: [] };
+    const endringer = { felles: [], soverom: [], babyrom: [], gjesterom: [], ekstra: [] };
     for (const [entity, rolle] of Object.entries(r.roller)) endringer[rolle].push(entity);
     endringer.testhoyttalere = [...r.tester];
     endringer.testhoyttaler = "";
@@ -1067,7 +1070,7 @@ class TtsSonerPanel extends HTMLElement {
 
   _komIGang() {
     const v = this._info.values;
-    const valgt = ["felles", "babyrom", "gjesterom", "ekstra"].some((k) => (v[k] || []).length);
+    const valgt = ["felles", "soverom", "babyrom", "gjesterom", "ekstra"].some((k) => (v[k] || []).length);
     const mottakere = (v.mottakere || []).length;
     if (valgt && mottakere) return "";
     const steg = [];
@@ -1098,7 +1101,7 @@ class TtsSonerPanel extends HTMLElement {
       linjer.push(`<li><span><b>Høyttalervarsler er av.</b> Bare alarmer og ekstra-høyttalere spiller.</span><button class="knapp" data-action="bryter" data-key="varsler_pa">Slå på</button></li>`);
     }
     const v = this._info.values;
-    const roller = new Set(["felles", "babyrom", "gjesterom", "ekstra"].flatMap((k) => v[k] || []));
+    const roller = new Set(["felles", "soverom", "babyrom", "gjesterom", "ekstra"].flatMap((k) => v[k] || []));
     for (const n of [1, 2, 3, 4, 5, 6]) {
       const gruppe = v[`gruppe_${n}`];
       if (!gruppe) continue;
@@ -1288,36 +1291,57 @@ class TtsSonerPanel extends HTMLElement {
           }</div>${brukSovn ? `<div class="regel-tekst">${esc(sovTekst)}.</div>` : ""}`;
 
     const rader = [];
-    // Felles: alltid, men med nattvolum utenfor dagtid.
+    // Natteregler: info og advarsel per rom (alarm går alltid ut).
+    const vals = this._info.values || {};
+    const STD = { felles: ["spill", "spill"], soverom: ["stille", "spill"], babyrom: ["stille", "stille"], gjesterom: ["spill", "spill"] };
+    const nattRegel = (rom) => {
+      const [i, a] = ["info", "advarsel"].map((p, n) => (vals[`natt_${rom}_${p}`] || STD[rom][n]) === "spill");
+      const deler = [];
+      if (i) deler.push("info");
+      if (a) deler.push("advarsler");
+      return `Om natta: ${deler.length ? deler.join(" og ") + " med nattvolum" : "bare alarm"}.`;
+    };
+    const delvis = vals.leggemodus === "delvis";
+
+    // Fellesareal: alltid, men med nattvolum utenfor dagtid.
     rader.push(`<div class="regel">
-      <div class="regel-topp"><b>Felles</b><span class="status ok">Spiller${dag ? "" : " med nattvolum"}</span></div>
+      <div class="regel-topp"><b>Fellesareal</b><span class="status ok">Spiller${dag ? "" : " med nattvolum"}</span></div>
       ${linje([[0, 100]], false, "natt")}
       ${kilde === "sovn" && harSovn ? "" : `<div class="dagdel">${linje(biter(dagFra, dagTil), false, "")}</div>`}
       ${dagRegel}
-      <div class="regel-tekst">Spiller alltid. Lysere grønt er natt: da er volumet høyst «Om natta, maks». Velg hva som bestemmer dagtid under Innstillinger → Automatikk.</div>
+      <div class="regel-tekst">Lysere grønt er natt: da er volumet høyst «Om natta, maks». ${nattRegel("felles")} ${delvis ? "Delvis leggetid: spiller til alle søvnsensorene sover." : ""} Velg hva som bestemmer dagtid under Innstillinger → Automatikk.</div>
     </div>`);
 
-    // Babyrom.
+    // Soverom: natt også når noen sover.
+    const noenSover = sovende.length > 0;
+    rader.push(`<div class="regel">
+      <div class="regel-topp"><b>Soverom</b><span class="status ${dag && !noenSover ? "ok" : "av"}">${dag && !noenSover ? "Spiller" : "Natt"}</span></div>
+      ${linje([[0, 100]], false, "natt")}
+      ${kilde === "sovn" && harSovn ? "" : `<div class="dagdel">${linje(biter(dagFra, dagTil), noenSover, "")}</div>`}
+      <div class="regel-tekst">Natt utenfor dagtid og når noen sover, også på dagtid${noenSover ? " (sover nå)" : ""}. ${nattRegel("soverom")}</div>
+    </div>`);
+
+    // Barnerom.
     const babytid = innenfor(babyFra, babyTil);
     const babySover = pa("baby_sover");
     const babyGrunn = babySover ? "Stille: baby sover" : !babytid ? "Stille: utenfor babytid" : "Spiller";
     rader.push(`<div class="regel">
-      <div class="regel-topp"><b>Babyrom</b><span class="status ${babySover || !babytid ? "av" : "ok"}">${babyGrunn}</span></div>
+      <div class="regel-topp"><b>Barnerom</b><span class="status ${babySover || !babytid ? "av" : "ok"}">${babyGrunn}</span></div>
       ${linje(biter(babyFra, babyTil), babySover, "")}
       <div class="regel-tid">Kan spille fra ${felt("baby_fra")} til ${felt("baby_til")}</div>
-      <div class="regel-tekst">Aldri mens <b>Baby sover</b> er på${babySover ? " (på nå)" : ""}.</div>
+      <div class="regel-tekst">Aldri mens <b>Baby sover</b> er på${babySover ? " (på nå)" : ""}. Utenfor babytid: ${nattRegel("babyrom").replace("Om natta: ", "")}</div>
     </div>`);
 
     // Gjesterom.
     const gjester = pa("gjester");
     const soverHer = pa("sover_gjesterom");
-    const gjestStille = gjester || (soverHer && !dag);
+    const gjestStille = gjester || (soverHer && (!dag || noenSover));
     const gjestGrunn = gjester ? "Stille: gjester" : gjestStille ? "Stille: dere sover her" : `Spiller${dag ? "" : " med nattvolum"}`;
     rader.push(`<div class="regel">
       <div class="regel-topp"><b>Gjesterom</b><span class="status ${gjestStille ? "av" : "ok"}">${gjestGrunn}</span></div>
       ${linje([[0, 100]], gjester || soverHer, "natt")}
       ${kilde === "sovn" && harSovn ? "" : `<div class="dagdel">${linje(biter(dagFra, dagTil), gjester, "")}</div>`}
-      <div class="regel-tekst">Som Felles, med samme volum. Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}, og ikke om natta når <b>Sover på gjesterommet</b> er på${soverHer ? " (på nå)" : ""}.</div>
+      <div class="regel-tekst">Som Fellesareal, med samme volum. Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}. ${nattRegel("gjesterom")} Når <b>Sover på gjesterommet</b> er på${soverHer ? " (på nå)" : ""}, følger det soverommets regler.</div>
     </div>`);
 
     rader.push(`<div class="regel">
@@ -1411,9 +1435,10 @@ class TtsSonerPanel extends HTMLElement {
     return `<section class="kort">
       <header><ha-icon icon="mdi:speaker-multiple"></ha-icon><h2>Høyttalere og roller</h2></header>
       <dl class="forklaring">
-        <dt>Felles</dt><dd>Spiller alltid. Om natta med nattvolum.</dd>
-        <dt>Babyrom</dt><dd>Spiller bare mellom «Babyrom fra» og «til», og aldri mens «Baby sover» er på.</dd>
-        <dt>Gjesterom</dt><dd>Spiller bare mellom «Dagtid fra» og «til», og aldri mens «Gjester» er på.</dd>
+        <dt>Fellesareal</dt><dd>Stue, kjøkken, gang og bad. Spiller alltid, om natta med nattvolum etter natteregler.</dd>
+        <dt>Soverom</dt><dd>Der dere sover. Natt når noen sover, også på dagtid. Om natta etter natteregler (standard: bare advarsler og alarm).</dd>
+        <dt>Barnerom</dt><dd>Spiller bare mellom «Babyrom fra» og «til», og aldri mens «Baby sover» er på.</dd>
+        <dt>Gjesterom</dt><dd>Som fellesareal, men aldri mens «Gjester» er på. Med «Sover på gjesterommet» følger det soverommets regler.</dd>
         <dt>Ekstra</dt><dd>Får alle meldinger med en gang, uansett tid og søvn (f.eks. verkstedet).</dd>
         <dt>Test</dt><dd>Spiller når Testmodus er på (du kan velge flere). Kan også velges rett på Oversikt mens Testmodus er på.</dd>
         <dt>Alarm</dt><dd>Brukes når alarm er satt til «Bare valgte» under Innstillinger.</dd>
@@ -2155,7 +2180,7 @@ actions:
 
   _provHoyttalere() {
     const v = this._info.values;
-    const brukt = new Set([...(v.testhoyttalere || []), v.testhoyttaler, ...["felles", "babyrom", "gjesterom", "ekstra"].flatMap((k) => v[k] || [])].filter(Boolean));
+    const brukt = new Set([...(v.testhoyttalere || []), v.testhoyttaler, ...["felles", "soverom", "babyrom", "gjesterom", "ekstra"].flatMap((k) => v[k] || [])].filter(Boolean));
     const liste = (this._info.speakers || []).filter((h) => brukt.has(h.entity_id) && !h.borte);
     const forst = [...(v.testhoyttalere || []), v.testhoyttaler].filter(Boolean);
     liste.sort((a, b) => (forst.includes(b.entity_id) ? 1 : 0) - (forst.includes(a.entity_id) ? 1 : 0));

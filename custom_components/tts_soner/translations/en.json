@@ -3,7 +3,8 @@
     "step": {
       "user": {
         "title": "TTS-soner",
-        "description": "Press Submit to add TTS-soner. Then open the 'Varsling' page in the sidebar to choose speakers, push recipients, sleep sensors and everything else."
+        "description": "Press Submit to add TTS-soner. Then open the 'Varsling' page in the sidebar to choose speakers, push recipients, sleep sensors and everything else.",
+        "data_description": {}
       }
     },
     "abort": {
@@ -22,14 +23,16 @@
           "alarm": "Alarm and acknowledgement",
           "logg": "Log",
           "automatikk": "Automation (baby, guests)",
-          "enhetsvakt": "Device watch (equipment that stops working)"
-        }
+          "enhetsvakt": "Device watch (equipment that stops working)",
+          "natt": "Night rules"
+        },
+        "data_description": {}
       },
       "hoyttalere": {
         "title": "TTS-soner – speakers and sleep",
         "description": "Choose a role for each speaker. Times, volume and switches are on the 'TTS-soner' device afterwards.",
         "data": {
-          "felles": "Common",
+          "felles": "Common areas",
           "gruppe_1": "Group 1",
           "gruppe_1_medlemmer": "Speakers in group 1",
           "gruppe_2": "Group 2",
@@ -42,15 +45,17 @@
           "gruppe_5_medlemmer": "Speakers in group 5",
           "gruppe_6": "Group 6",
           "gruppe_6_medlemmer": "Speakers in group 6",
-          "babyrom": "Nursery",
+          "soverom": "Bedroom",
+          "babyrom": "Children's room",
           "gjesterom": "Guest room",
           "ekstra": "Extra (gets every message)",
           "sovn_sensorer": "Sleep sensors (night queue)",
           "sovn_modus": "Night queue when",
+          "leggemodus": "Bedtime mode",
           "testhoyttalere": "Test speakers"
         },
         "data_description": {
-          "felles": "Always play, at night with night volume.",
+          "felles": "Living room, kitchen, hall and bathroom. Always plays, at night with night volume (see Night rules).",
           "gruppe_1": "The group, e.g. a Google Home group. Used when all speakers in it are to play (largest group first). Volume is set on each speaker by its role and restored afterwards.",
           "gruppe_1_medlemmer": "Choose exactly the speakers in the group (as in the Google Home app). One too many or too few and the group may play where it should not, e.g. in the baby room.",
           "gruppe_2": "The group, e.g. a Google Home group. Used when all speakers in it are to play (largest group first). Volume is set on each speaker by its role and restored afterwards.",
@@ -63,11 +68,13 @@
           "gruppe_5_medlemmer": "Choose exactly the speakers in the group (as in the Google Home app). One too many or too few and the group may play where it should not, e.g. in the baby room.",
           "gruppe_6": "The group, e.g. a Google Home group. Used when all speakers in it are to play (largest group first). Volume is set on each speaker by its role and restored afterwards.",
           "gruppe_6_medlemmer": "Choose exactly the speakers in the group (as in the Google Home app). One too many or too few and the group may play where it should not, e.g. in the baby room.",
-          "babyrom": "Only between 'Babyrom fra' and 'Babyrom til', and never while 'Baby sover' is on.",
+          "babyrom": "The children's room. Plays during baby time, quiet while baby sleeps.",
           "gjesterom": "Uses the shared volume and also plays at night (with night volume). Never while 'Gjester' is on.",
           "ekstra": "E.g. the workshop: gets every message right away, regardless of time and sleep.",
           "sovn_sensorer": "E.g. watch sleep mode, or the iPhone focus name (text like 'Sleep' counts as asleep).",
-          "testhoyttalere": "The only speakers that play while test mode is on."
+          "testhoyttalere": "The only speakers that play while test mode is on.",
+          "soverom": "Where you sleep. Quiet when a sleep sensor says someone is asleep, also in the daytime. At night per the night rules.",
+          "leggemodus": "Shared bedtime: when someone sleeps, every room waits in the night queue. Partial: only the bedroom is quiet, common areas keep playing until all sleep sensors say asleep."
         }
       },
       "push": {
@@ -84,11 +91,13 @@
         "title": "TTS-soner – volume limits",
         "description": "The slider still shows 0–100%, but stops at the limit. Also applies to automations. 100 = no limit.",
         "data": {
-          "maks_volum_felles": "Shared (and guest room) max",
-          "maks_volum_babyrom": "Baby room max",
+          "maks_volum_felles": "Common areas (and guest room) max",
+          "maks_volum_babyrom": "Children's room max",
           "maks_volum_ekstra": "Extra max",
-          "maks_volum_alarm": "Alarm max"
-        }
+          "maks_volum_alarm": "Alarm max",
+          "maks_volum_soverom": "Bedroom max"
+        },
+        "data_description": {}
       },
       "lyd": {
         "title": "TTS-soner – sound and voice",
@@ -226,6 +235,20 @@
           "ev_unntak_enheter": "The whole device, including sensors added later.",
           "ev_unntak_integrasjoner": "The integration's domain, e.g. dreame_vacuum.",
           "ev_lagre": "Off: device watch notifications are not shown in the log or «Last notification». They are still sent."
+        }
+      },
+      "natt": {
+        "title": "TTS zones – night rules",
+        "description": "What each room plays at night. Alarms always go out. The bedroom is in night mode also when someone sleeps in the daytime; the children's room follows baby time. The guest room uses the bedroom rules when you sleep there.",
+        "data": {
+          "natt_felles_info": "Common areas: info",
+          "natt_felles_advarsel": "Common areas: warnings",
+          "natt_soverom_info": "Bedroom: info",
+          "natt_soverom_advarsel": "Bedroom: warnings",
+          "natt_babyrom_info": "Children's room: info",
+          "natt_babyrom_advarsel": "Children's room: warnings",
+          "natt_gjesterom_info": "Guest room: info",
+          "natt_gjesterom_advarsel": "Guest room: warnings"
         }
       }
     },
@@ -490,6 +513,18 @@
         "alle": "Everything (except push only)",
         "som_sonene": "Only what the zones also play",
         "advarsel_alarm": "Only warnings and alarms"
+      }
+    },
+    "leggemodus": {
+      "options": {
+        "felles_leggetid": "Shared bedtime (whole house quiet)",
+        "delvis": "Partial (only bedroom quiet until all sleep)"
+      }
+    },
+    "natt_regel": {
+      "options": {
+        "spill": "Play (night volume)",
+        "stille": "Quiet"
       }
     }
   }

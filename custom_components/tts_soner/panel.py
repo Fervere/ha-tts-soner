@@ -33,6 +33,7 @@ from .config_flow import (
     HOYTTALER_SKJEMA,
     LOGG_SKJEMA,
     LYD_SKJEMA,
+    NATT_SKJEMA,
     VOLUM_SKJEMA,
     _med_gamle_sovn,
     _valider_hoyttalere,
@@ -44,6 +45,8 @@ from .const import (
     CONF_CHIME_ALARM_SLUTT,
     CONF_CHIME_INFO,
     CONF_BABYROM,
+    CONF_SOVEROM,
+    CONF_LEGGEMODUS,
     CONF_EKSTRA,
     CONF_EV_MOTTAKERE,
     CONF_EV_PA,
@@ -73,17 +76,18 @@ PANEL_KOMPONENT = "tts-soner-panel"
 STATISK_URL = "/tts_soner_static"
 _NOKKEL = f"{DOMAIN}_panel"
 
-ROLLE_NOKLER = (CONF_FELLES, CONF_BABYROM, CONF_GJESTEROM, CONF_EKSTRA)
+ROLLE_NOKLER = (CONF_FELLES, CONF_SOVEROM, CONF_BABYROM, CONF_GJESTEROM, CONF_EKSTRA)
 CHIME_NOKLER = (CONF_CHIME_INFO, CONF_CHIME_ADVARSEL, CONF_CHIME_ALARM, CONF_CHIME_ALARM_SLUTT)
 # Lydene som faktisk er installert med Chime TTS (fylles ved oppstart).
 CHIME_VALG: list[str] = []
 
 # Seksjonene i Innstillinger-fanen. Høyttalerrollene har egen fane.
 SEKSJONER: list[tuple[str, vol.Schema, list[str] | None]] = [
-    ("sovn", HOYTTALER_SKJEMA, [CONF_SOVN_SENSORER, CONF_SOVN_MODUS]),
+    ("sovn", HOYTTALER_SKJEMA, [CONF_SOVN_SENSORER, CONF_SOVN_MODUS, CONF_LEGGEMODUS]),
     ("gruppe", HOYTTALER_SKJEMA, [f for p in zip(CONF_GRUPPER, CONF_GRUPPE_MEDLEMMER, strict=True) for f in p]),
     ("automatikk", AUTOMATIKK_SKJEMA, None),
     ("volum", VOLUM_SKJEMA, None),
+    ("natt", NATT_SKJEMA, None),
     ("alarm", ALARM_SKJEMA, None),
     ("lyd", LYD_SKJEMA, None),
     ("logg", LOGG_SKJEMA, None),
@@ -91,7 +95,7 @@ SEKSJONER: list[tuple[str, vol.Schema, list[str] | None]] = [
     ("enhetsvakt", ENHETSVAKT_SKJEMA, None),
 ]
 ALLE_SKJEMA = (
-    HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, VOLUM_SKJEMA,
+    HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, NATT_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, VOLUM_SKJEMA,
     LOGG_SKJEMA, ENHETSVAKT_SKJEMA,
 )
 MOTTAKER_NOKLER = (CONF_MOTTAKERE, CONF_EV_MOTTAKERE)

@@ -122,15 +122,19 @@ Talen lages før den sendes til Chime TTS, så det er dette som måles og som av
 
 > **Fra 0.12.0** følger gjesterommet felles: samme volum, og det spiller også om natta (med nattvolum). `number.tts_soner_volum_gjesterom` er fjernet – bruk `number.tts_soner_volum_felles` i automasjoner.
 
+> **Fra 0.19.0** heter rollene *Fellesareal*, *Soverom*, *Barnerom* (før «Babyrom», samme nøkkel `babyrom`), *Gjesterom* og *Ekstra*, og hvert rom har egne **natteregler**.
+
 | Rolle | Spiller når | Volum |
 |---|---|---|
-| **Felles** | Alltid | *Volum felles* |
-| **Babyrom** | Bare mellom *Babyrom fra* og *til*, og aldri mens **Baby sover** er på | *Volum babyrom* |
-| **Gjesterom** | Som felles, men aldri mens **Gjester** er på, og ikke om natta når **Sover på gjesterommet** er på | *Volum felles* |
+| **Fellesareal** | Alltid, om natta etter natteregler (standard: info og advarsler) | *Volum felles* |
+| **Soverom** | På dagtid når ingen sover. Natt utenfor dagtid **og** når noen sover, også på dagtid. Standard om natta: bare advarsler og alarm | *Volum soverom* |
+| **Barnerom** | Bare mellom *Babyrom fra* og *til*, og aldri mens **Baby sover** er på | *Volum babyrom* |
+| **Gjesterom** | Som fellesareal, men aldri mens **Gjester** er på. Med **Sover på gjesterommet** følger det soverommets regler | *Volum felles* |
 | **Ekstra** | Meldinger med en gang, uansett tid og søvn (se under) | *Volum ekstra* |
 
 - **Ekstra-høyttalere spiller** (*Lyd og stemme*): *alt* (standard), *bare det sonene også spiller* (info bare med `varsle_tts`) eller *bare advarsel og alarm*. Meldinger med `tale: false` spilles aldri, og alarm alltid.
 - **Lange meldinger** leses ikke opp i sin helhet: er teksten lengre enn *Lengste melding som leses opp* (standard 250 tegn), leses tittelen, eller hele setninger som får plass. Emoji, punkttegn og linjeskift fjernes alltid før tale. En egen `tts_melding` leses som den er.
+- **Natteregler** (*Konfigurer → Natteregler* eller Innstillinger på siden): velg for hvert rom om *info* og *advarsler* spilles om natta (med nattvolum) eller er stille. Alarm går alltid ut. «Natt» er utenfor dagtid, for soverommet også når noen sover, og for barnerommet utenfor babytid.
 - Utenfor dagtid er volumet høyst *Volum natt (maks)*. Når babyen sover, er det høyst *Volum når baby sover (maks)*. Ekstra påvirkes ikke.
 - Alarmer spilles med *Volum alarm*. Utenfor dagtid er det høyst *Volum alarm om natta (maks)* (standard 100 % = ingen forskjell), f.eks. for å få alarmen på soverommet uten full styrke. Ekstra får fullt alarmvolum.
 - **Volumgrenser** (*Konfigurer → Volumgrenser*): et tak for felles, babyrom, ekstra og alarm. Slideren viser fortsatt 0–100 %, men stopper på grensen, og heller ikke automasjoner kan gå over. Står volumet over når grensen settes, settes det ned til grensen.
@@ -183,7 +187,11 @@ Meldingene til høyttalerne spilles én etter én, så de ikke snakker i munnen 
 
 ## Søvn og nattkø
 
-Velg én eller flere **søvnsensorer** (f.eks. søvnmodus på hver klokke), og om nattkøen skal brukes når *noen* eller *alle* sover. Info og advarsler venter i **Nattkø** og spilles når ingen sover lenger, eller senest ved *Nattkø senest*. En klokke som mister kontakt, regnes ikke som at noen har stått opp.
+Velg én eller flere **søvnsensorer** (f.eks. søvnmodus på hver klokke), og om nattkøen skal brukes når *noen* eller *alle* sover. Info og advarsler venter i **Nattkø** og spilles når ingen sover lenger, eller senest ved *Nattkø senest*.
+
+**Leggemodus** bestemmer hva søvn gjelder:
+- *Felles leggetid* (standard): sover noen (eller alle, etter valget over), venter alle rom i nattkøen.
+- *Delvis*: bare soverommet er stille mens noen sover. Fellesareal spiller videre, og nattkøen brukes først når alle søvnsensorene sover. En klokke som mister kontakt, regnes ikke som at noen har stått opp.
 
 ## Varsellogg
 
@@ -239,7 +247,7 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 | Type | Navn |
 |---|---|
 | Brytere | Høyttalervarsler, Baby sover, Gjester, Sover på gjesterommet, Testmodus, «Høyttaler …» per høyttaler, «Push …» per mottaker |
-| Volum | felles (også gjesterom), babyrom, ekstra, natt (maks), når baby sover (maks), alarm, alarm om natta (maks), test |
+| Volum | felles (også gjesterom), soverom, babyrom, ekstra, natt (maks), når baby sover (maks), alarm, alarm om natta (maks), test |
 | Klokkeslett | Babyrom fra/til, Dagtid fra/til, Nattkø senest |
 | Sensorer | Aktive høyttalere, Modus, Siste varsel, Sist varslet, Aktiv alarm, Enhetsvakt (antall feil, med lista per kategori) |
 | Kalendere | Varsler info, Varsler advarsel, Varsler alarm |

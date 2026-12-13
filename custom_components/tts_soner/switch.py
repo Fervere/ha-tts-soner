@@ -15,7 +15,7 @@ from homeassistant.util import dt as dt_util
 from . import TtsSonerConfigEntry
 from .const import DOMAIN
 from .entity import TtsSonerEntitet
-from .logic import ROLLE_BABY, ROLLE_EKSTRA, ROLLE_FELLES, ROLLE_GJEST
+from .logic import ROLLE_BABY, ROLLE_EKSTRA, ROLLE_FELLES, ROLLE_GJEST, ROLLE_SOVEROM
 from .manager import TtsSonerManager, mottaker_navn
 
 KONTROLLER: list[tuple[str, str, str]] = [
@@ -29,6 +29,7 @@ KONTROLLER: list[tuple[str, str, str]] = [
 
 ROLLENAVN = {
     ROLLE_FELLES: "felles",
+    ROLLE_SOVEROM: "soverom",
     ROLLE_BABY: "babyrom",
     ROLLE_GJEST: "gjesterom",
     ROLLE_EKSTRA: "ekstra",
