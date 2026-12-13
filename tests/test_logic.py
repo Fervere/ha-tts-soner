@@ -214,3 +214,24 @@ def test_ingen_gruppe_med_hoyttaler_utenfor_tts_soner():
     plan = _plan(time(10, 0))
     assert logic.del_med_grupper(plan, {G_FELLES: FELLES[:1]})[0] == []
     assert logic.del_med_grupper(plan, {G_FELLES: [*FELLES, "media_player.x"]})[0] == []
+
+
+def test_rens_tale_fjerner_emoji_punkter_og_linjeskift():
+    assert logic.rens_tale("🔥 Brannalarm") == "Brannalarm"
+    assert logic.rens_tale("⚠️ Ytterdøra er åpen") == "Ytterdøra er åpen"
+    assert logic.rens_tale("Frakoblet:\n• Gym TV (Gym)\n• P1S: Aux fan") == (
+        "Frakoblet. Gym TV (Gym). P1S: Aux fan"
+    )
+    assert logic.rens_tale("Vaskemaskin er ferdig.") == "Vaskemaskin er ferdig."
+
+
+def test_taletekst_lange_meldinger_gir_tittelen():
+    liste = "Frakoblet:\n" + "\n".join(f"• Enhet {i} (Hage): Batteri og 8 til" for i in range(20))
+    assert logic.taletekst(liste, "🔌 Enhetsvakt: 20 nye feil") == "Enhetsvakt: 20 nye feil"
+    # Uten tittel: hele setninger som får plass.
+    kort = logic.taletekst(liste, None, maks=80)
+    assert len(kort) <= 80 and kort.startswith("Frakoblet. Enhet 0")
+    # Kort melding og egen tts_melding leses som før.
+    assert logic.taletekst("Posten har kommet", "📬 Post") == "Posten har kommet"
+    assert logic.taletekst(liste, "Tittel", "Mange feil, se mobilen") == "Mange feil, se mobilen"
+    assert logic.taletekst(liste, "Tittel", maks=0).startswith("Frakoblet. Enhet 0")

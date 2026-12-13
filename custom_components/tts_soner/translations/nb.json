@@ -112,7 +112,9 @@
           "chime_info": "Lyd før info",
           "chime_advarsel": "Lyd før advarsel",
           "chime_alarm": "Lyd før alarm",
-          "chime_alarm_slutt": "Lyd etter alarm"
+          "chime_alarm_slutt": "Lyd etter alarm",
+          "ekstra_spill": "Ekstra-høyttalere spiller",
+          "tale_maks": "Lengste melding som leses opp"
         },
         "data_description": {
           "advarsel_spill": "Alltid = advarsler spilles selv om varsle_tts er av. Høyttalerreglene (natt, Baby sover osv.) gjelder uansett.",
@@ -125,7 +127,9 @@
           "tempo_info": "100 % er normal fart.",
           "pause_for": "Hjelper hvis starten av meldingen kuttes på noen høyttalere (typisk Cast).",
           "senk_musikk": "Spiller noe allerede, pauses det mens meldingen leses, og fortsetter etterpå.",
-          "chime_info": "Velg fra listen, eller skriv navnet på en egen lyd eller en sti til en fil."
+          "chime_info": "Velg fra listen, eller skriv navnet på en egen lyd eller en sti til en fil.",
+          "ekstra_spill": "Ekstra-høyttalerne (f.eks. verkstedet) får meldinger med en gang, uansett tid og søvn. Velg om de skal få alt, bare det som også spilles på sonene, eller bare advarsel og alarm. Meldinger med «tale: av» (f.eks. enhetsvakten) spilles aldri, og alarm alltid.",
+          "tale_maks": "Lengre meldinger leses ikke opp i sin helhet: da leses tittelen, eller hele setninger som får plass. Lister og lange tekster hører hjemme på telefonen. Gjelder ikke en egen tts_melding. 0 = ingen grense."
         }
       },
       "alarm": {
@@ -138,13 +142,15 @@
           "alarm_pause": "Pause mellom gjentakelser",
           "kvitter_gjenta_min": "Ikke kvittert: gjenta hvert",
           "kvitter_maks_min": "Ikke kvittert: gi opp etter",
-          "stille_min": "«Stille» varer i"
+          "stille_min": "«Stille» varer i",
+          "brann_sensorer": "Røykvarslere (brannalarm)"
         },
         "data_description": {
           "alarm_modus": "Kan overstyres per varsel med alarm_hoyttalere.",
           "alarm_liste": "Brukes når «Bare valgte» er valgt.",
           "kvitter_gjenta_min": "Gjelder varsler sendt med kvittering. 0 = ikke gjenta.",
-          "kvitter_maks_min": "0 = aldri gi opp."
+          "kvitter_maks_min": "0 = aldri gi opp.",
+          "brann_sensorer": "Når en av disse melder røyk: alarm som må kvitteres, på alle høyttalere med alarmvolum (også babyrommet og om natta), gjentatt hvert minutt, og kritisk push til alle mottakerne. Den gir aldri opp før noen kvitterer. Effektstyring henter de samme røykvarslerne herfra."
         }
       },
       "logg": {
@@ -271,6 +277,10 @@
         "varsle_tts": {
           "name": "Spill av på høyttalere",
           "description": "Info spilles bare når denne er på. Advarsel og alarm spilles etter oppsettet."
+        },
+        "tale": {
+          "name": "Tale",
+          "description": "Av = bare push og logg. Ingen høyttaler spiller meldingen, heller ikke ekstra."
         },
         "tts_melding": {
           "name": "Egen tekst for høyttalere",
@@ -473,6 +483,13 @@
         "straks": "Straks",
         "daglig": "Daglig samlemelding",
         "av": "Av"
+      }
+    },
+    "ekstra_spill": {
+      "options": {
+        "alle": "Alt (unntatt bare push)",
+        "som_sonene": "Bare det sonene også spiller",
+        "advarsel_alarm": "Bare advarsel og alarm"
       }
     }
   }

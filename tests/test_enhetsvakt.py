@@ -53,6 +53,9 @@ def test_entitetstype():
     # Ting som ikke sier noe om at utstyr virker, og våre egne.
     assert entitetstype("button", None, "mqtt", None) is None
     assert entitetstype("sensor", None, DOMAIN, None) is None
+    # Effektstyring varsler selv om avvik og samlesensorer gjennom TTS-soner.
+    assert entitetstype("binary_sensor", "problem", "effektstyring", None) is None
+    assert entitetstype("sensor", "power", "effektstyring", None) == "vanlig"
 
 
 def test_vurder():

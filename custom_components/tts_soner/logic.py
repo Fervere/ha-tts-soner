@@ -9,6 +9,7 @@ from __future__ import annotations
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import time
+import unicodedata
 
 ROLLE_FELLES = "felles"
 ROLLE_BABY = "baby"
@@ -401,3 +402,71 @@ def del_med_grupper(
         valgt.append((gruppe, spiller))
         brukt.update(medlemmer)
         rest = [e for e in rest if e not in spiller]
+
+
+# --- Taletekst ---------------------------------------------------------------------
+
+# Meldinger lengre enn dette leses ikke opp i sin helhet: da leses tittelen, eller
+# det som får plass. 0 = ingen grense.
+STANDARD_TALE_MAKS = 250
+
+_USYNLIG = {"️", "‍", "⃣"}
+_PUNKTER = {"•", "◦", "▪", "‣", "·", "–", "—", "…"}
+
+
+def rens_tale(tekst: str | None) -> str:
+    """Tekst som kan leses opp: uten emoji, punkttegn og linjeskift.
+
+    Hver linje blir en egen setning, så en liste leses med pauser i stedet for
+    å bli lest som én lang setning.
+    """
+    setninger: list[str] = []
+    for linje in str(tekst or "").splitlines():
+        tegn = [
+            " " if c in _PUNKTER else c
+            for c in linje
+            if c not in _USYNLIG and unicodedata.category(c) not in ("So", "Cs", "Co")
+        ]
+        linje = " ".join("".join(tegn).split()).strip(" :;,")
+        if not linje:
+            continue
+        if setninger and setninger[-1][-1] not in ".!?":
+            setninger[-1] += "."
+        setninger.append(linje)
+    return " ".join(setninger)
+
+
+def _kort(tekst: str, maks: int) -> str:
+    """Hele setninger som får plass innen maks tegn, ellers kuttet ved et ord."""
+    if len(tekst) <= maks:
+        return tekst
+    ut = ""
+    for setning in tekst.replace("! ", "!\n").replace("? ", "?\n").replace(". ", ".\n").splitlines():
+        if len(ut) + len(setning) + 1 > maks:
+            break
+        ut = f"{ut} {setning}".strip()
+    if ut:
+        return ut
+    return tekst[:maks].rsplit(" ", 1)[0].rstrip(" ,;:") + "."
+
+
+def taletekst(
+    melding: str,
+    tittel: str | None = None,
+    tts_melding: str | None = None,
+    maks: int = STANDARD_TALE_MAKS,
+) -> str:
+    """Det som leses opp for et varsel.
+
+    En egen tts_melding brukes som den er (bare renset). Ellers leses meldingen,
+    men er den lengre enn maks tegn, leses tittelen i stedet, eller så mye av
+    meldingen som får plass. Lange lister hører hjemme på telefonen.
+    """
+    if (tts_melding or "").strip():
+        return rens_tale(tts_melding)
+    tekst = rens_tale(melding)
+    if maks <= 0 or len(tekst) <= maks:
+        return tekst
+    if (overskrift := rens_tale(tittel)):
+        return overskrift
+    return _kort(tekst, maks)

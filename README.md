@@ -25,6 +25,7 @@ data:
   prioritet: advarsel        # info | advarsel | alarm
   varsle_tts: true           # spill på høyttalerne (advarsel og alarm etter oppsettet)
   tts_melding: "Ytterdøra er åpen"   # valgfritt: egen tekst for høyttalerne
+  tale: true                 # false = bare push og logg, ingen høyttaler (heller ikke ekstra)
   mottakere:                 # valgfritt: tomt = alle i oppsettet
     - mobile_app_kjell_vegar_mobil
   tittel: "Inngang"          # valgfritt: ellers etter prioritet
@@ -95,6 +96,18 @@ data:
       mal: light.utelys
 ```
 
+## Brannalarm
+
+Velg røykvarslerne under *Innstillinger → Alarm* (eller *Konfigurer → Alarm og kvittering*). Når en av dem melder røyk:
+
+- Alarm som må kvitteres, på **alle** høyttalere med alarmvolum, også babyrommet, gjesterommet og om natta.
+- Kritisk push til alle mottakerne (lyd selv på lydløs på iPhone, alarmkanalen på Android), med *Kvitter*.
+- Gjentas hvert minutt og gir aldri opp før noen kvitterer.
+- Når røyken er borte, kommer en push om det, men alarmen må fortsatt kvitteres.
+- En røykvarsler som mister kontakten, er ikke brann: det melder enhetsvakten som sikkerhetsutstyr.
+
+Effektstyring bruker de samme røykvarslerne til å slå av lader, ovner og bereder, og sender da bare en kort info om at strømmen er koblet ut. Røykvarslernes egen sirene er det viktigste; dette kommer i tillegg.
+
 ## Stemme og reservestemme
 
 Under *Lyd og stemme* velger du motor, språk og stemme fra lister, og kan trykke **Prøv** for å høre den på en høyttaler før du lagrer. En **reservestemme** (f.eks. Piper, som går lokalt) brukes:
@@ -114,8 +127,10 @@ Talen lages før den sendes til Chime TTS, så det er dette som måles og som av
 | **Felles** | Alltid | *Volum felles* |
 | **Babyrom** | Bare mellom *Babyrom fra* og *til*, og aldri mens **Baby sover** er på | *Volum babyrom* |
 | **Gjesterom** | Som felles, men aldri mens **Gjester** er på | *Volum felles* |
-| **Ekstra** | Alle meldinger med en gang, uansett tid og søvn | *Volum ekstra* |
+| **Ekstra** | Meldinger med en gang, uansett tid og søvn (se under) | *Volum ekstra* |
 
+- **Ekstra-høyttalere spiller** (*Lyd og stemme*): *alt* (standard), *bare det sonene også spiller* (info bare med `varsle_tts`) eller *bare advarsel og alarm*. Meldinger med `tale: false` spilles aldri, og alarm alltid.
+- **Lange meldinger** leses ikke opp i sin helhet: er teksten lengre enn *Lengste melding som leses opp* (standard 250 tegn), leses tittelen, eller hele setninger som får plass. Emoji, punkttegn og linjeskift fjernes alltid før tale. En egen `tts_melding` leses som den er.
 - Utenfor dagtid er volumet høyst *Volum natt (maks)*. Når babyen sover, er det høyst *Volum når baby sover (maks)*. Ekstra påvirkes ikke.
 - Alarmer spilles med *Volum alarm*. Utenfor dagtid er det høyst *Volum alarm om natta (maks)* (standard 100 % = ingen forskjell), f.eks. for å få alarmen på soverommet uten full styrke. Ekstra får fullt alarmvolum.
 - **Volumgrenser** (*Konfigurer → Volumgrenser*): et tak for felles, babyrom, ekstra og alarm. Slideren viser fortsatt 0–100 %, men stopper på grensen, og heller ikke automasjoner kan gå over. Står volumet over når grensen settes, settes det ned til grensen.
@@ -206,7 +221,8 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 - Frakoblede sensorer uten enhet (malsensorer, grupper) tas bare med hvis du slår det på.
 - Enhetsvaktens varsler lagres ikke i varselloggen («Siste varsel» og Varsellogg), med mindre du slår på *Lagre i varselloggen*.
 - Når hver feil startet, lagres, så en omstart av Home Assistant ikke gjør gamle feil nye. De første 10 minuttene etter en omstart varsles ingenting, så alt rekker å koble til.
-- Varslene er push til mottakerne du velger. Enhetsvakten kan ikke slås på uten mottakere, og sender aldri til alle. Med prioritet *info* spilles de ikke på høyttalerne.
+- Varslene er push til mottakerne du velger. Enhetsvakten kan ikke slås på uten mottakere, og sender aldri til alle. De spilles aldri på høyttalerne, heller ikke på ekstra-høyttalerne: de skal noteres, ikke leses opp.
+- Problem-sensorene til Effektstyring (avvik, *Problem*, *Sensoralarm*) følges ikke: Effektstyring sender sine egne varsler gjennom TTS-soner.
 - Enhetsvakten er av til du slår den på, under *Innstillinger → Enhetsvakt* eller i Konfigurer.
 - Skjulte og deaktiverte entiteter følges ikke med på, og heller ikke knapper, scener, skript, automasjoner og hjelpere.
 

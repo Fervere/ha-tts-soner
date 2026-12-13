@@ -112,7 +112,9 @@
           "chime_info": "Sound before info",
           "chime_advarsel": "Sound before warning",
           "chime_alarm": "Sound before alarm",
-          "chime_alarm_slutt": "Sound after alarm"
+          "chime_alarm_slutt": "Sound after alarm",
+          "ekstra_spill": "Extra speakers play",
+          "tale_maks": "Longest message read aloud"
         },
         "data_description": {
           "advarsel_spill": "Always = warnings play even when varsle_tts is off. The speaker rules (night, Baby sleeping etc.) still apply.",
@@ -125,7 +127,9 @@
           "tempo_info": "100% is normal speed.",
           "pause_for": "Helps if the start of the message is cut off on some speakers (typically Cast).",
           "senk_musikk": "If something is playing, it is paused while the message is read and resumed afterwards.",
-          "chime_info": "Pick from the list, or type the name of your own sound or a path to a file."
+          "chime_info": "Pick from the list, or type the name of your own sound or a path to a file.",
+          "ekstra_spill": "The extra speakers (e.g. the workshop) get messages at once, regardless of time and sleep. Choose whether they get everything, only what the zones also play, or only warnings and alarms. Messages with “tale: off” (e.g. the device watch) never play, alarms always do.",
+          "tale_maks": "Longer messages are not read in full: the title is read instead, or the whole sentences that fit. Does not apply to an explicit tts_melding. 0 = no limit."
         }
       },
       "alarm": {
@@ -138,13 +142,15 @@
           "alarm_pause": "Pause between repeats",
           "kvitter_gjenta_min": "Not acknowledged: repeat every",
           "kvitter_maks_min": "Not acknowledged: give up after",
-          "stille_min": "'Stille' lasts"
+          "stille_min": "'Stille' lasts",
+          "brann_sensorer": "Smoke detectors (fire alarm)"
         },
         "data_description": {
           "alarm_modus": "Can be overridden per notification.",
           "alarm_liste": "Used with 'Only selected'.",
           "kvitter_gjenta_min": "For notifications sent with acknowledgement. 0 = never.",
-          "kvitter_maks_min": "0 = never give up."
+          "kvitter_maks_min": "0 = never give up.",
+          "brann_sensorer": "When one of these reports smoke: an alarm that must be acknowledged, on all speakers at alarm volume (also the nursery and at night), repeated every minute, with critical push to all recipients. It never gives up until acknowledged. Effektstyring uses the same detectors."
         }
       },
       "logg": {
@@ -271,6 +277,10 @@
         "varsle_tts": {
           "name": "Announce on speakers",
           "description": "Info only plays when this is on. Warnings and alarms follow the settings."
+        },
+        "tale": {
+          "name": "Speech",
+          "description": "Off = push and log only. No speaker plays it, not even the extra speakers."
         },
         "tts_melding": {
           "name": "Speaker text",
@@ -473,6 +483,13 @@
         "straks": "At once",
         "daglig": "Daily summary",
         "av": "Off"
+      }
+    },
+    "ekstra_spill": {
+      "options": {
+        "alle": "Everything (except push only)",
+        "som_sonene": "Only what the zones also play",
+        "advarsel_alarm": "Only warnings and alarms"
       }
     }
   }

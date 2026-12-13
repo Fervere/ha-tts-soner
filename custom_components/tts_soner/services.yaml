@@ -48,6 +48,10 @@ varsle:
           default: false
           selector:
             boolean:
+        tale:
+          default: true
+          selector:
+            boolean:
         tts_melding:
           selector:
             text:

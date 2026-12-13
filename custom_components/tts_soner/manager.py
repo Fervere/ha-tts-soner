@@ -25,6 +25,11 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
+    CONF_EKSTRA_SPILL,
+    CONF_TALE_MAKS,
+    EKSTRA_ADVARSEL,
+    EKSTRA_ALLE,
+    EKSTRA_SOM_SONENE,
     ALARM_SPILL_ALLTID,
     CHIME_TTS,
     CONF_ALARM_GJENTA,
@@ -112,6 +117,7 @@ from .const import (
     STANDARD_TTS_PLATFORM,
     TEMPO,
 )
+from .brann import Brannvakt
 from .enhetsvakt import Enhetsvakt
 from .lagring import AktiveAlarmer, NattKo, VarselLogg, na_iso, ny_id
 from .statistikk import Avspillinger
@@ -122,12 +128,15 @@ from .logic import (
     PRIORITET_ALARM,
     PRIORITET_INFO,
     PRIORITETER,
+    STANDARD_TALE_MAKS,
     Hoyttalere,
     Plan,
     del_med_grupper,
     Tilstand,
     i_tidsrom,
     lag_plan,
+    rens_tale,
+    taletekst,
 )
 from .push import fjern_push, lag_actions, lag_push, normaliser_knapper, plattform
 
@@ -300,6 +309,7 @@ class TtsSonerManager:
         self._signal = asyncio.Event()
         self._malinger: set[Callable[[], None]] = set()
         self.enhetsvakt = Enhetsvakt(hass, self)
+        self.brannvakt = Brannvakt(hass, self)
 
     # --- Oppstart og stopp ---------------------------------------------------
 
@@ -358,6 +368,7 @@ class TtsSonerManager:
         self._borte_sist = self.alle_borte()
         self.entry.async_on_unload(async_at_started(self.hass, self._ved_oppstart))
         await self.enhetsvakt.async_start()
+        await self.brannvakt.async_start()
 
     # --- Automatikk: Baby sover og Gjester ------------------------------------
 
@@ -647,7 +658,7 @@ class TtsSonerManager:
     # Lyd og stemme leses ved hver avspilling, så de trenger heller ingen omlasting.
     DIREKTE = {
         CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE, CONF_ALARM_LISTE,
-        CONF_ADVARSEL_SPILL, CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
+        CONF_ADVARSEL_SPILL, CONF_EKSTRA_SPILL, CONF_TALE_MAKS, CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
         CONF_TTS_RESERVE, CONF_RESERVE_SPRAK, CONF_RESERVE_STEMME,
         CONF_RESERVE_VED_FEIL, CONF_RESERVE_SEKUNDER, CONF_RESERVE_DIREKTE,
         *TEMPO_NOKLER.values(), CONF_PAUSE_FOR, CONF_SENK_MUSIKK,
@@ -777,15 +788,19 @@ class TtsSonerManager:
         alarm_modus: str | None = None,
         alarm_id: str | None = None,
         pushet: bool = False,
+        ekstra: bool | None = None,
     ) -> dict[str, Any]:
         """Spill av på høyttalerne. Sover noen, venter sonene i nattkøen,
         mens ekstra-høyttalerne får meldingen med en gang. Er alle ute, venter
         sonene til noen kommer hjem, og meldingen sendes på push (om den ikke
         alt er sendt)."""
-        melding = (melding or "").strip()
+        melding = rens_tale(melding)
         if not melding:
             raise ServiceValidationError("Meldingen er tom")
         self._sjekk_chime()
+        if ekstra is None:
+            ekstra = self.skal_spille_ekstra(prioritet, soner)
+        ekstra = ekstra and bool(self.hoyttalere.ekstra)
 
         if (
             soner
@@ -799,7 +814,7 @@ class TtsSonerManager:
                 "status": "nattko",
                 "i_nattko": len(self.nattko.elementer),
             }
-            if self.hoyttalere.ekstra:
+            if ekstra:
                 self._legg_i_ko(_Jobb(melding, prioritet, soner=False, ekstra=True))
             self.oppdatert()
             return svar
@@ -824,7 +839,7 @@ class TtsSonerManager:
                         "varsel_id": varsel_id, "alarm_id": None,
                     },
                 )
-            if self.hoyttalere.ekstra:
+            if ekstra:
                 self._legg_i_ko(_Jobb(melding, prioritet, soner=False, ekstra=True))
             self.oppdatert()
             return svar
@@ -833,7 +848,7 @@ class TtsSonerManager:
             melding,
             prioritet,
             soner=soner,
-            ekstra=True,
+            ekstra=ekstra,
             alarm_modus=alarm_modus,
             alarm_id=alarm_id,
             fremtid=self.hass.loop.create_future() if vent else None,
@@ -842,6 +857,18 @@ class TtsSonerManager:
         if jobb.fremtid is not None:
             return await jobb.fremtid
         return {"status": "i_ko", "foran_i_ko": len(self._ko) - 1}
+
+    def skal_spille_ekstra(self, prioritet: str, soner: bool) -> bool:
+        """Ekstra-høyttalerne: alt, bare det sonene også får, eller advarsel og alarm.
+        Alarm går alltid ut. Leses ved hvert varsel, så valget gjelder uten omlasting."""
+        if prioritet == PRIORITET_ALARM:
+            return True
+        valg = self.oppsett.get(CONF_EKSTRA_SPILL, EKSTRA_ALLE)
+        if valg == EKSTRA_SOM_SONENE:
+            return soner
+        if valg == EKSTRA_ADVARSEL:
+            return prioritet == PRIORITET_ADVARSEL
+        return True
 
     def _skal_spille_soner(self, prioritet: str, varsle_tts: bool) -> bool:
         if prioritet == PRIORITET_ALARM:
@@ -860,6 +887,7 @@ class TtsSonerManager:
         prioritet: str = PRIORITET_INFO,
         varsle_tts: bool = False,
         tts_melding: str | None = None,
+        tale: bool = True,
         push: bool = True,
         mottakere: list[str] | None = None,
         lagre: bool = True,
@@ -886,7 +914,11 @@ class TtsSonerManager:
             raise ServiceValidationError(
                 f"alarm_hoyttalere må være en av {', '.join(ALARM_MODUSER)}"
             )
-        tale = (tts_melding or "").strip() or melding
+        tale_ut = taletekst(
+            melding, tittel, tts_melding, int(_minutter(
+                self.oppsett.get(CONF_TALE_MAKS), STANDARD_TALE_MAKS
+            )),
+        ) or rens_tale(melding)
         varsel_id = ny_id()
         kvitter_id = slugify(alarm_id) if (kvittering and alarm_id) else (
             varsel_id if kvittering else None
@@ -895,7 +927,9 @@ class TtsSonerManager:
             f"tts_soner_alarm_{kvitter_id}" if kvitter_id else f"tts_soner_{varsel_id}"
         )
         knapp_liste = normaliser_knapper(knapper)
-        soner = self._skal_spille_soner(prioritet, varsle_tts)
+        # tale: av = bare push og logg, ingen høyttaler (heller ikke ekstra).
+        soner = tale and self._skal_spille_soner(prioritet, varsle_tts)
+        ekstra = tale and self.skal_spille_ekstra(prioritet, soner)
         valgte = self.aktive_mottakere(mottakere) if push else []
         svar: dict[str, Any] = {"varsel_id": varsel_id, "tag": tag}
 
@@ -916,14 +950,14 @@ class TtsSonerManager:
         # Høyttalere: sonene etter reglene, ekstra-høyttalerne alltid.
         hoyttaler_svar: dict[str, Any] = {"status": "ikke_bedt_om"}
         if self.hass.services.has_service(CHIME_TTS, "say"):
-            if soner or self.hoyttalere.ekstra:
+            if soner or (ekstra and self.hoyttalere.ekstra):
                 hoyttaler_svar = await self.async_say(
-                    tale, prioritet, ignorer_sovn=ignorer_sovn, soner=soner,
+                    tale_ut, prioritet, ignorer_sovn=ignorer_sovn, soner=soner,
                     alarm_modus=alarm_hoyttalere, alarm_id=kvitter_id,
-                    pushet=bool(svar["push"]),
+                    pushet=bool(svar["push"]), ekstra=ekstra,
                 )
         elif soner:
-            _LOGGER.warning("Chime TTS mangler, kan ikke spille '%s'", tale)
+            _LOGGER.warning("Chime TTS mangler, kan ikke spille '%s'", tale_ut)
             hoyttaler_svar = {"status": "chime_tts_mangler"}
         svar["hoyttalere"] = hoyttaler_svar
 
@@ -949,8 +983,9 @@ class TtsSonerManager:
                     if maks else None,
                     "gjenta_min": gjenta,
                     "stille_til": None,
-                    "tale": tale,
+                    "tale": tale_ut,
                     "soner": soner,
+                    "ekstra": ekstra,
                     "alarm_modus": alarm_hoyttalere,
                     "mottakere": valgte,
                     "push": push_felt,
@@ -1113,11 +1148,12 @@ class TtsSonerManager:
         await self._async_push(alarm["mottakere"], alarm["push"])
         stille_til = alarm.get("stille_til")
         stilnet = stille_til and dt_util.now() < dt_util.parse_datetime(stille_til)
-        if not stilnet and self.hass.services.has_service(CHIME_TTS, "say"):
+        tale = alarm["soner"] or alarm.get("ekstra", True)
+        if tale and not stilnet and self.hass.services.has_service(CHIME_TTS, "say"):
             self._legg_i_ko(
                 _Jobb(
                     alarm["tale"], alarm["push"]["prioritet"],
-                    soner=alarm["soner"], ekstra=True,
+                    soner=alarm["soner"], ekstra=alarm.get("ekstra", True),
                     alarm_modus=alarm.get("alarm_modus"), alarm_id=alarm["id"],
                 )
             )

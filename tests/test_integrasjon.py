@@ -1262,3 +1262,89 @@ async def test_barnevakt_og_hjemkomst_avslutter_bortemodus(hass, freezer, chime_
     hass.states.async_set("person.a", "unknown")
     await hass.async_block_till_done()
     assert (await _si(hass, "Hei"))["status"] != "borte"
+
+
+# --- Tale av, ekstra-høyttalere og brannalarm -------------------------------------
+
+
+async def test_tale_av_gir_bare_push(hass, freezer, chime_kall, push_kall):
+    await _sett_opp(hass, freezer, "10:00:00")
+    svar = await _varsle(hass, "36 nye feil", prioritet="advarsel", tale=False)
+    await _vent_paa_ko(hass)
+    assert sorted(svar["push"]) == [KV, SARAH]
+    assert chime_kall == []  # Heller ikke verkstedet.
+
+
+async def test_ekstra_spiller_bare_det_sonene_far(hass, freezer, chime_kall, push_kall):
+    await _sett_opp(hass, freezer, "10:00:00", ekstra_spill="som_sonene")
+    await _varsle(hass, "Posten har kommet")
+    await _vent_paa_ko(hass)
+    assert chime_kall == []
+    await _varsle(hass, "Middag", varsle_tts=True)
+    await _vent_paa_ko(hass)
+    assert _maal(chime_kall[0]) == sorted(SONER + [VERKSTED])
+
+
+async def test_ekstra_spiller_bare_advarsel_og_alarm(hass, freezer, chime_kall, push_kall):
+    await _sett_opp(hass, freezer, "10:00:00", ekstra_spill="advarsel_alarm")
+    await _varsle(hass, "Middag", varsle_tts=True)
+    await _vent_paa_ko(hass)
+    assert _maal(chime_kall[0]) == sorted(SONER)
+    await _varsle(hass, "Dør åpen", prioritet="advarsel")
+    await _vent_paa_ko(hass)
+    assert _maal(chime_kall[1]) == sorted(SONER + [VERKSTED])
+
+
+async def test_lang_melding_leser_tittelen(hass, freezer, chime_kall, push_kall):
+    await _sett_opp(hass, freezer, "10:00:00")
+    liste = "Frakoblet:\n" + "\n".join(f"• Enhet {i} (Hage): Batteri og 8 til" for i in range(20))
+    await _varsle(hass, liste, tittel="🔌 Enhetsvakt: 20 nye feil", varsle_tts=True)
+    await _vent_paa_ko(hass)
+    assert chime_kall[0].data["message"] == "Enhetsvakt: 20 nye feil"
+    assert push_kall[KV][0].data["message"] == liste  # Push får hele lista.
+
+
+async def test_brannalarm_overalt_til_noen_kvitterer(hass, freezer, chime_kall, push_kall):
+    _mobiler(hass)
+    hass.states.async_set("binary_sensor.royk_kjeller", "off")
+    await _sett_opp(hass, freezer, "02:00:00", brann_sensorer=["binary_sensor.royk_kjeller"])
+    hass.states.async_set("binary_sensor.sover", "on")  # Natt, og noen sover.
+    await hass.async_block_till_done()
+
+    hass.states.async_set("binary_sensor.royk_kjeller", "on")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert hass.states.get("binary_sensor.tts_soner_aktiv_alarm").state == "on"
+    # Alle høyttalere, også babyrommet om natta og verkstedet.
+    assert _maal(chime_kall[0]) == sorted(SONER + [VERKSTED])
+    assert chime_kall[0].data["message"].startswith("Brannalarm! Røyk i")
+    iphone = push_kall[SARAH][0].data
+    assert iphone["title"] == "🔥 Brannalarm"
+    assert iphone["data"]["push"]["interruption-level"] == "critical"
+
+    await _gaa_frem(hass, freezer, 1)
+    assert len(chime_kall) == 2 and len(push_kall[KV]) == 2
+
+    # Røyken er borte: beskjed på push, men alarmen må fortsatt kvitteres.
+    hass.states.async_set("binary_sensor.royk_kjeller", "off")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert push_kall[KV][-1].data["title"] == "Røyken er borte"
+    assert hass.states.get("binary_sensor.tts_soner_aktiv_alarm").state == "on"
+    assert len(chime_kall) == 2
+
+    hass.bus.async_fire("mobile_app_notification_action", {"action": "TTSSONER_KVITTER_brann"})
+    await hass.async_block_till_done()
+    assert hass.states.get("binary_sensor.tts_soner_aktiv_alarm").state == "off"
+    await _gaa_frem(hass, freezer, 3)
+    assert len(chime_kall) == 2
+
+
+async def test_brannmelder_uten_kontakt_er_ikke_brann(hass, freezer, chime_kall, push_kall):
+    hass.states.async_set("binary_sensor.royk_kjeller", "off")
+    await _sett_opp(hass, freezer, "10:00:00", brann_sensorer=["binary_sensor.royk_kjeller"])
+    hass.states.async_set("binary_sensor.royk_kjeller", "unavailable")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert hass.states.get("binary_sensor.tts_soner_aktiv_alarm").state == "off"
+    assert chime_kall == [] and push_kall[KV] == []
