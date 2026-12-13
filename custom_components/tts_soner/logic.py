@@ -76,6 +76,8 @@ class Tilstand:
     varsler_pa: bool = True
     baby_sover: bool = False
     gjester: bool = False
+    # Noen sover selv på gjesterommet: stille om natta, som et soverom
+    sover_gjesterom: bool = False
     testmodus: bool = False
     avslatt: set[str] = field(default_factory=set)
     # Volum per rolle (prosent)
@@ -260,6 +262,8 @@ def lag_plan(
                          f"({_hhmm(tilstand.baby_fra)}–{_hhmm(tilstand.baby_til)})")
             elif rolle == ROLLE_GJEST and tilstand.gjester:
                 grunn = "gjester på besøk"
+            elif rolle == ROLLE_GJEST and tilstand.sover_gjesterom and not dagtid:
+                grunn = "natt: noen sover på gjesterommet"
 
             if grunn is not None:
                 _ikke(entity_id, rolle, grunn)

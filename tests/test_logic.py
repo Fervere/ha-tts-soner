@@ -235,3 +235,14 @@ def test_taletekst_lange_meldinger_gir_tittelen():
     assert logic.taletekst("Posten har kommet", "📬 Post") == "Posten har kommet"
     assert logic.taletekst(liste, "Tittel", "Mange feil, se mobilen") == "Mange feil, se mobilen"
     assert logic.taletekst(liste, "Tittel", maks=0).startswith("Frakoblet. Enhet 0")
+
+
+def test_sover_pa_gjesterommet_stille_om_natta():
+    tilstand = logic.Tilstand(sover_gjesterom=True)
+    natt = _plan(time(23, 0), tilstand)
+    assert GJEST not in natt.maal
+    assert next(d for d in natt.detaljer if d.entity_id == GJEST).grunn.startswith("natt")
+    assert set(FELLES) <= set(natt.maal)
+    # På dagtid er det som felles, og alarm går ut uansett.
+    assert GJEST in _plan(time(10, 0), tilstand).maal
+    assert GJEST in _plan(time(23, 0), tilstand, prioritet="alarm").maal
