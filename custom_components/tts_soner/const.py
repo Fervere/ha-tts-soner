@@ -160,6 +160,14 @@ STANDARD_EV_MODUS = {
     EV_TJENESTE: EV_STRAKS,
     EV_FRAKOBLET: EV_DAGLIG,
 }
+# Sikkerhetsutstyr som ikke svarer (røykvarslere, vannsensorer, låser) er en
+# advarsel, så det havner i alarmlista. Resten er info.
+STANDARD_EV_PRIORITET = {
+    EV_SIKKERHET: "advarsel",
+    EV_PROBLEM: "info",
+    EV_TJENESTE: "info",
+    EV_FRAKOBLET: "info",
+}
 # Minutter feilen må vare før den regnes med.
 STANDARD_EV_VENT = {EV_SIKKERHET: 5, EV_PROBLEM: 1, EV_TJENESTE: 1, EV_FRAKOBLET: 60}
 STANDARD_EV_SAMLE_TID = "18:00:00"
@@ -199,12 +207,16 @@ ATTR_ALARM_ID = "alarm_id"
 ATTR_GJENTA_HVERT = "gjenta_hvert"
 ATTR_MAKS_VARIGHET = "maks_varighet"
 ATTR_ALARM_HOYTTALERE = "alarm_hoyttalere"
+ATTR_ALARMLISTE = "alarmliste"
+ATTR_ENTITET = "entitet"
+ATTR_NORMAL_TILSTAND = "normal_tilstand"
 ATTR_ANTALL = "antall"
 ATTR_SIDEN = "siden"
 ATTR_SOK = "sok"
 
 TJENESTE_KVITTER = "kvitter"
 TJENESTE_STILLE = "stille"
+TJENESTE_NORMAL = "normal"
 TJENESTE_HENT_LOGG = "hent_logg"
 
 # Prefiks på knapper i push, så vi kjenner igjen våre egne

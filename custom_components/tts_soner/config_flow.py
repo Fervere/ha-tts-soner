@@ -116,6 +116,7 @@ from .const import (
     CONF_EV_MOTTAKERE,
     CONF_EV_PA,
     CONF_EV_PRIORITET,
+    STANDARD_EV_PRIORITET,
     CONF_EV_SAMLE_PA,
     CONF_EV_SAMLE_TID,
     CONF_EV_UNNTAK,
@@ -311,7 +312,7 @@ ENHETSVAKT_SKJEMA = vol.Schema(
                     vol.Required(CONF_EV_MODUS[k], default=STANDARD_EV_MODUS[k]),
                     _valg("ev_modus", list(EV_MODUSER)),
                 ),
-                (vol.Required(CONF_EV_PRIORITET[k], default=PRIORITET_INFO), _PRIORITET_VALG),
+                (vol.Required(CONF_EV_PRIORITET[k], default=STANDARD_EV_PRIORITET[k]), _PRIORITET_VALG),
                 (
                     vol.Required(CONF_EV_VENT[k], default=STANDARD_EV_VENT[k]),
                     _tall(0, 1440, 1, "min"),

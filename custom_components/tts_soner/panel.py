@@ -421,6 +421,7 @@ async def ws_info(
                     ],
                 },
                 "alarms": list(manager.alarmer.alarmer.values()),
+                "alarm_list": manager.alarmliste.liste(),
                 "night_queue": manager.nattko.elementer,
                 "missing": manager.borte(),
                 "sleeping": manager.sovende(),

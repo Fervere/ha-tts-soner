@@ -502,3 +502,18 @@ async def test_slett_varsler_fra_loggen(hass, freezer, push_kall, hass_ws_client
     assert svar["result"] == {"slettet": 2}
     assert [e["melding"] for e in logg.elementer] == ["To"]
     assert hass.states.get("sensor.tts_soner_siste_varsel").attributes["melding"] == "To"
+
+
+async def test_advarsel_fra_enhetsvakten_i_alarmlista(hass, freezer, push_kall):
+    entry, _ = await _sett_opp(hass, freezer)
+    await _sjekk(hass, entry)
+    liste = entry.runtime_data.alarmliste
+    [rad] = liste.liste()  # Sikkerhet er advarsel som standard; resten er info.
+    assert rad["kilde"] == "enhetsvakt" and rad["status"] == "ny"
+
+    # Røykvarsleren er tilbake: lyseblå til noen kvitterer.
+    hass.states.async_set("binary_sensor.brannmelder_royk", "off")
+    await _sjekk(hass, entry)
+    assert [r["status"] for r in liste.liste()] == ["normal"]
+    await hass.services.async_call(DOMAIN, "kvitter", {"alarm_id": rad["id"]}, blocking=True)
+    assert liste.liste() == []

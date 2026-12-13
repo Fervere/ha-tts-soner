@@ -31,10 +31,11 @@ function mistetForbindelse(err) {
 }
 const MIN_PAUSE = 400;
 
-const VIEWS = { "": "oversikt", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/statistikk": "statistikk", "/enhetsvakt": "enhetsvakt", "/innstillinger": "innstillinger", "/info": "info" };
-const STIER = { oversikt: "", hoyttalere: "/hoyttalere", varsler: "/varsler", statistikk: "/statistikk", enhetsvakt: "/enhetsvakt", innstillinger: "/innstillinger", info: "/info" };
+const VIEWS = { "": "oversikt", "/alarmliste": "alarmliste", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/statistikk": "statistikk", "/enhetsvakt": "enhetsvakt", "/innstillinger": "innstillinger", "/info": "info" };
+const STIER = { oversikt: "", alarmliste: "/alarmliste", hoyttalere: "/hoyttalere", varsler: "/varsler", statistikk: "/statistikk", enhetsvakt: "/enhetsvakt", innstillinger: "/innstillinger", info: "/info" };
 const FANER = [
   ["oversikt", "Oversikt", "mdi:view-dashboard-outline"],
+  ["alarmliste", "Alarmliste", "mdi:bell-alert-outline"],
   ["hoyttalere", "Høyttalere", "mdi:speaker-multiple"],
   ["varsler", "Varsler", "mdi:history"],
   ["statistikk", "Statistikk", "mdi:chart-bar"],
@@ -190,6 +191,7 @@ class TtsSonerPanel extends HTMLElement {
     // Under Innstillinger er kortene lukket hver gang siden åpnes; disse er åpnet nå.
     this._apneInnst = new Set();
     this._evFilter = "alle";
+    this._alFilter = { prio: "alle", ukvittert: false };
     this._evSok = "";
     this._evMeny = null;
     this._lukket = new Set();
@@ -222,7 +224,7 @@ class TtsSonerPanel extends HTMLElement {
     }
     // Hent på nytt når noe viktig endrer seg: nytt varsel, alarm, nattkø.
     const e = this._info?.entities || {};
-    for (const nokkel of ["sist_varslet", "aktiv_alarm", "nattko"]) {
+    for (const nokkel of ["sist_varslet", "aktiv_alarm", "nattko", "alarmliste"]) {
       const id = e[nokkel];
       if (id && gammel && gammel.states[id]?.last_updated !== hass.states[id]?.last_updated) {
         this._hentInfo();
@@ -660,6 +662,14 @@ class TtsSonerPanel extends HTMLElement {
         this._evFilter = d.filter;
         this._tegn();
         break;
+      case "al-filter":
+        this._alFilter.prio = d.prio;
+        this._tegn();
+        break;
+      case "al-ukvittert":
+        this._alFilter.ukvittert = !this._alFilter.ukvittert;
+        this._tegn();
+        break;
       case "ev-ignorer":
         this._evMeny = null;
         await this._evUnntak(d.type || "sensor", (d.ids || "").split(",").filter(Boolean), true);
@@ -943,6 +953,7 @@ class TtsSonerPanel extends HTMLElement {
     else if (this._view === "info") innhold = this._infoFane();
     else if (this._view === "statistikk") innhold = this._statistikkFane();
     else if (this._view === "enhetsvakt") innhold = this._enhetsvaktFane();
+    else if (this._view === "alarmliste") innhold = this._alarmlisteFane();
     else innhold = this._oversikt();
     if (e) innhold = this._sammenleggbar(innhold);
     if (e && this._feil) innhold = `<div class="kort feil">Kunne ikke oppdatere: ${esc(this._feil)}</div>${innhold}`;
@@ -954,7 +965,7 @@ class TtsSonerPanel extends HTMLElement {
     const faner = e
       ? `<nav class="faner">${FANER.map(
           ([v, navn, ikon]) =>
-            `<button class="fane ${v === this._view ? "aktiv" : ""}" data-action="fane" data-view="${v}"><ha-icon icon="${ikon}"></ha-icon><span>${navn}</span></button>`,
+            `<button class="fane ${v === this._view ? "aktiv" : ""}" data-action="fane" data-view="${v}"><ha-icon icon="${ikon}"></ha-icon><span>${navn}</span>${v === "alarmliste" ? this._alarmTeller() : ""}</button>`,
         ).join("")}</nav>`
       : "";
     const melding = this._melding
@@ -1122,7 +1133,7 @@ class TtsSonerPanel extends HTMLElement {
   }
 
   _oversikt() {
-    return [this._advarsler(), this._komIGang(), this._alarmKort(), this._naKort(), this._hoyttalereNaKort(), this._volumKort(), this._tidKort(), this._nattkoKort(), this._sendKort()]
+    return [this._advarsler(), this._komIGang(), this._alarmKort(), this._alarmlisteKort(), this._naKort(), this._hoyttalereNaKort(), this._volumKort(), this._tidKort(), this._nattkoKort(), this._sendKort()]
       .filter(Boolean)
       .join("");
   }
@@ -1662,7 +1673,8 @@ data:
       <dl class="forklaring">
         <dt><code>tts_soner.say</code></dt><dd>Bare høyttalere. Raskest å skrive. <code>vent: true</code> får automasjonen til å vente til meldingen er spilt.</dd>
         <dt><code>tts_soner.varsle</code></dt><dd>Alt i ett: push med bilde og knapper, høyttalere, alarm og logg. I automasjonsredigeringen ligger push- og kvitteringsfeltene i egne grupper, så et vanlig info-varsel bare trenger melding og prioritet.</dd>
-        <dt><code>tts_soner.kvitter</code></dt><dd>Kvitterer en alarm (<code>alarm_id</code>), eller alle hvis tom.</dd>
+        <dt><code>tts_soner.kvitter</code></dt><dd>Kvitterer en alarm (<code>alarm_id</code>), eller alle hvis tom. Gjelder også alarmlista.</dd>
+        <dt><code>tts_soner.normal</code></dt><dd>Feilen bak en <code>alarm_id</code> i alarmlista er borte: raden blir lyseblå til den kvitteres.</dd>
         <dt><code>tts_soner.stille</code></dt><dd>Stopper lyden på høyttalerne en stund. Alarmen må fortsatt kvitteres.</dd>
         <dt><code>tts_soner.hent_logg</code></dt><dd>Henter loggen til en variabel, med filter og søk.</dd>
       </dl>
@@ -1834,6 +1846,83 @@ actions:
   }
 
   // ------------------------------------------------------------ fane: varsler
+
+  // ------------------------------------------------------------ fane: alarmliste
+
+  _alarmRader() {
+    return this._info?.alarm_list || [];
+  }
+
+  // Tallet på fanen: hvor mange som ikke er kvittert. Blinker når noe er nytt.
+  _alarmTeller() {
+    const rader = this._alarmRader();
+    const ukvittert = rader.filter((r) => r.status !== "kvittert").length;
+    if (!ukvittert) return "";
+    const ny = rader.find((r) => r.status === "ny");
+    const klasse = ny ? `ny ${ny.prioritet === "alarm" ? "bad" : "warn"}` : "normal";
+    return `<span class="al-teller ${klasse}">${ukvittert}</span>`;
+  }
+
+  _alarmlisteKort() {
+    const rader = this._alarmRader().filter((r) => r.status !== "kvittert");
+    // Alarmer som gjentas, står allerede i «Aktiv alarm».
+    const aktive = new Set((this._info.alarms || []).map((a) => a.id));
+    const andre = rader.filter((r) => !aktive.has(r.id));
+    if (!andre.length) return "";
+    const nye = andre.filter((r) => r.status === "ny").length;
+    const tekst = [nye ? `${nye} aktiv${nye === 1 ? "" : "e"}` : "", andre.length - nye ? `${andre.length - nye} gått over` : ""].filter(Boolean).join(" og ");
+    return `<section class="kort"><header><ha-icon icon="mdi:bell-alert-outline"></ha-icon><h2>Alarmliste</h2></header>
+      <ul class="alarmer"><li><span>${esc(tekst)}, ikke kvittert.</span><button class="knapp primar" data-action="fane" data-view="alarmliste"><ha-icon icon="mdi:bell-alert-outline"></ha-icon>Åpne alarmlista</button></li></ul></section>`;
+  }
+
+  _alarmlisteFane() {
+    const f = this._alFilter;
+    const alle = this._alarmRader();
+    const rader = alle.filter((r) => (f.prio === "alle" || r.prioritet === f.prio) && (!f.ukvittert || r.status !== "kvittert"));
+    const telle = (prio) => alle.filter((r) => prio === "alle" || r.prioritet === prio).length;
+    const valg = [["alle", "Alle", "mdi:format-list-bulleted", ""], ["alarm", "Alarmer", PRIO.alarm.ikon, "bad"], ["advarsel", "Advarsler", PRIO.advarsel.ikon, "warn"]]
+      .map(([k, navn, ikon, klasse]) => `<button class="chip knapp-chip ${klasse} ${f.prio === k ? "pa" : ""}" data-action="al-filter" data-prio="${k}"><ha-icon icon="${ikon}"></ha-icon>${navn} (${telle(k)})</button>`)
+      .join("");
+    const ukvittert = alle.filter((r) => r.status !== "kvittert").length;
+    const liste = rader.length
+      ? `<ul class="al-liste">${rader.map((r) => this._alarmRad(r)).join("")}</ul>`
+      : `<p class="dempet">${alle.length ? "Ingen med dette filteret." : "Ingen advarsler eller alarmer. Alt er i orden."}</p>`;
+    return `<section class="kort">
+      <header><ha-icon icon="mdi:bell-alert-outline"></ha-icon><h2>Alarmliste</h2></header>
+      <div class="filter">${valg}
+        <button class="chip knapp-chip ${f.ukvittert ? "pa" : ""}" data-action="al-ukvittert"><ha-icon icon="mdi:bell-ring-outline"></ha-icon>Bare ukvitterte</button>
+        ${ukvittert ? `<button class="knapp primar al-alle" data-action="kvitter"><ha-icon icon="mdi:check-all"></ha-icon>Kvitter alle (${ukvittert})</button>` : ""}</div>
+      ${liste}
+    </section>
+    <section class="kort"><header><ha-icon icon="mdi:palette-outline"></ha-icon><h2>Slik leser du lista</h2></header>
+      <ul class="al-liste al-forklaring">
+        <li class="al-rad ny bad"><span class="al-lampe"></span><div><b>Blinker</b><div class="liten">Aktiv og ikke kvittert. Rødt er alarm, gult er advarsel.</div></div></li>
+        <li class="al-rad normal"><span class="al-lampe"></span><div><b>Lyseblå</b><div class="liten">Gikk over av seg selv før noen kvitterte. Forsvinner når den kvitteres.</div></div></li>
+        <li class="al-rad kvittert bad"><span class="al-lampe"></span><div><b>Fast farge</b><div class="liten">Kvittert, men feilen er der fortsatt. Forsvinner når den er borte.</div></div></li>
+      </ul>
+      <p class="dempet liten">Advarsler og alarmer fra automasjonene, brannalarmen og enhetsvakten havner her. I <code>tts_soner.varsle</code> kan du velge en entitet under «Alarmlista», så vet lista når feilen er borte. Uten entitet forsvinner raden når den kvitteres. <code>tts_soner.normal</code> sier fra at en feil er borte.</p>
+    </section>`;
+  }
+
+  _alarmRad(r) {
+    const p = PRIO[r.prioritet] || PRIO.advarsel;
+    const kilde = { brann: "Brannalarm", enhetsvakt: "Enhetsvakt" }[r.kilde];
+    const tilstand = {
+      ny: "Aktiv, ikke kvittert",
+      normal: `Gikk over ${dato(r.normal)}, ikke kvittert`,
+      kvittert: `Kvittert ${dato(r.kvittert)}${r.kvittert_av ? ` av ${esc(r.kvittert_av)}` : ""}, fortsatt aktiv`,
+    }[r.status];
+    const detaljer = [
+      tilstand,
+      `Kom ${dato(r.start)}`,
+      r.antall > 1 ? `${r.antall} ganger, sist ${dato(r.sist)}` : "",
+      kilde || "",
+    ].filter(Boolean).join(" · ");
+    const tittel = r.tittel ? `<b>${esc(r.tittel)}</b><div>${esc(r.melding)}</div>` : `<b>${esc(r.melding)}</b>`;
+    const knapp = r.status === "kvittert" ? "" : `<button class="knapp primar" data-action="kvitter" data-id="${esc(r.id)}"><ha-icon icon="mdi:check"></ha-icon>Kvitter</button>`;
+    return `<li class="al-rad ${r.status} ${p.klasse}"><span class="al-lampe" title="${esc(p.navn)}"></span>
+      <div class="al-tekst">${tittel}<div class="dempet liten">${detaljer}</div></div>${knapp}</li>`;
+  }
 
   _varselFane() {
     const f = this._filter;
@@ -2601,6 +2690,27 @@ p { margin: 4px 0 8px; }
 .liste li.valgt .navn b { color: var(--primary-color); }
 .merke { font-size: 11px; padding: 1px 7px; border-radius: 999px; margin-left: 6px; background: color-mix(in srgb, var(--primary-text-color) 8%, transparent); font-weight: 400; }
 .alarmer { list-style: none; margin: 0; padding: 0; }
+/* Alarmlista: blinker = aktiv og ikke kvittert, lyseblå = gått over, fast = kvittert og aktiv. */
+.al-liste { list-style: none; margin: 8px 0 0; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.al-rad { --al: var(--ts-bad); display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--ts-linje); border-left: 6px solid var(--al); }
+.al-rad.warn { --al: var(--ts-warn); }
+.al-rad.normal { --al: #64b5f6; background: color-mix(in srgb, #64b5f6 18%, var(--ts-kort)); border-color: color-mix(in srgb, #64b5f6 55%, transparent); border-left-color: #64b5f6; }
+.al-rad.kvittert { background: color-mix(in srgb, var(--al) 16%, var(--ts-kort)); border-color: color-mix(in srgb, var(--al) 50%, transparent); border-left-color: var(--al); }
+.al-rad.ny { animation: al-blink 1s steps(1, end) infinite; border-color: var(--al); }
+.al-tekst { flex: 1; min-width: 0; overflow-wrap: anywhere; }
+.al-lampe { width: 14px; height: 14px; border-radius: 50%; flex: none; background: var(--al); }
+.al-rad.ny .al-lampe { box-shadow: 0 0 8px var(--al); }
+@keyframes al-blink { 0% { background: color-mix(in srgb, var(--al) 32%, var(--ts-kort)); } 50% { background: var(--ts-kort); } }
+.al-teller { display: inline-flex; align-items: center; justify-content: center; min-width: 18px; height: 18px; padding: 0 5px; border-radius: 9px; font-size: 11px; font-weight: 600; color: #fff; background: #64b5f6; margin-left: 2px; }
+.al-teller.ny { --al: var(--ts-bad); background: var(--al); animation: al-blink-teller 1s steps(1, end) infinite; }
+.al-teller.ny.warn { --al: var(--ts-warn); }
+@keyframes al-blink-teller { 50% { opacity: .35; } }
+.al-alle { margin-left: auto; }
+.al-forklaring .al-rad { padding: 8px 12px; }
+@media (prefers-reduced-motion: reduce) {
+  .al-rad.ny, .al-teller.ny { animation: none; }
+  .al-rad.ny { background: color-mix(in srgb, var(--al) 32%, var(--ts-kort)); border-width: 2px; border-left-width: 6px; }
+}
 .alarmer li { display: flex; justify-content: space-between; align-items: center; gap: 10px; padding: 8px 0; flex-wrap: wrap; }
 .knapper { display: flex; gap: 8px; }
 .volum { display: grid; grid-template-columns: 170px 1fr 54px; align-items: center; gap: 10px; padding: 4px 0; font-size: 14px; }
@@ -2822,7 +2932,7 @@ td.endret select, td.endret input { outline: 2px solid color-mix(in srgb, var(--
 @media (max-width: 600px) {
   .innhold { padding: 8px 8px 96px; }
   .kort { padding: 12px; }
-  .fane span { display: none; }
+  .fane span:not(.al-teller) { display: none; }
   .fane.aktiv span { display: inline; }
   .volum { grid-template-columns: 1fr 54px; }
   .volum label { grid-column: 1 / -1; }
