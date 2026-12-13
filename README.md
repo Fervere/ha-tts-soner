@@ -108,7 +108,7 @@ Fanen **Alarmliste** viser advarsler og alarmer slik et alarmsystem på en båt 
 | Fast rød eller gul | Kvittert, men feilen er der fortsatt | Feilen er borte |
 
 - **Kvitter** i lista, i push-varselet eller med `tts_soner.kvitter`. Det er samme kvittering som før, så en alarm som gjentas, stopper også. *Kvitter alle* kvitterer alt.
-- **Når er feilen borte?** Brannalarmen vet det fra røykvarslerne, og enhetsvakten vet det når utstyret virker igjen. For egne varsler velger du en entitet i `entitet` (under *Alarmlista* i `tts_soner.varsle`). Raden går til normal når entiteten får `normal_tilstand` (standard `off`, flere kan skilles med komma). Du kan også kalle `tts_soner.normal` med samme `alarm_id`.
+- **Når er feilen borte?** Brannalarmen vet det fra røykvarslerne, og enhetsvakten vet det når utstyret virker igjen. Sikkerhetsutstyr som ikke svarer (røykvarslere, vannsensorer, gass, CO og låser) er en advarsel som standard, så det havner i lista og blir lyseblått når det svarer igjen. For egne varsler velger du en entitet i `entitet` (under *Alarmlista* i `tts_soner.varsle`). Raden går til normal når entiteten får `normal_tilstand` (standard `off`, flere kan skilles med komma). Du kan også kalle `tts_soner.normal` med samme `alarm_id`.
 - **Uten entitet** er varselet en engangshendelse: det blinker til det kvitteres, og forsvinner da.
 - **Samme `alarm_id`** er samme rad. Kommer feilen igjen, blinker raden på nytt og teller hvor mange ganger.
 - `alarmliste: false` holder et varsel utenfor lista. Lista overlever omstart, og sensoren *Alarmliste* viser antall ukvitterte.

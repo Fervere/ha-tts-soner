@@ -505,10 +505,10 @@ async def test_slett_varsler_fra_loggen(hass, freezer, push_kall, hass_ws_client
 
 
 async def test_advarsel_fra_enhetsvakten_i_alarmlista(hass, freezer, push_kall):
-    entry, _ = await _sett_opp(hass, freezer, ev_sikkerhet_prioritet="advarsel")
+    entry, _ = await _sett_opp(hass, freezer)
     await _sjekk(hass, entry)
     liste = entry.runtime_data.alarmliste
-    [rad] = liste.liste()  # Bare sikkerhet er advarsel; resten er info.
+    [rad] = liste.liste()  # Sikkerhet er advarsel som standard; resten er info.
     assert rad["kilde"] == "enhetsvakt" and rad["status"] == "ny"
 
     # Røykvarsleren er tilbake: lyseblå til noen kvitterer.

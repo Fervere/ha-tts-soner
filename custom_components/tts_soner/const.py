@@ -160,6 +160,14 @@ STANDARD_EV_MODUS = {
     EV_TJENESTE: EV_STRAKS,
     EV_FRAKOBLET: EV_DAGLIG,
 }
+# Sikkerhetsutstyr som ikke svarer (røykvarslere, vannsensorer, låser) er en
+# advarsel, så det havner i alarmlista. Resten er info.
+STANDARD_EV_PRIORITET = {
+    EV_SIKKERHET: "advarsel",
+    EV_PROBLEM: "info",
+    EV_TJENESTE: "info",
+    EV_FRAKOBLET: "info",
+}
 # Minutter feilen må vare før den regnes med.
 STANDARD_EV_VENT = {EV_SIKKERHET: 5, EV_PROBLEM: 1, EV_TJENESTE: 1, EV_FRAKOBLET: 60}
 STANDARD_EV_SAMLE_TID = "18:00:00"

@@ -61,6 +61,7 @@ from .const import (
     EV_STRAKS,
     EV_TJENESTE,
     STANDARD_EV_MODUS,
+    STANDARD_EV_PRIORITET,
     STANDARD_EV_SAMLE_TID,
     STANDARD_EV_VENT,
     TJENESTE_EV_IGNORER,
@@ -325,7 +326,7 @@ class Oppsett:
     lagre: bool = False
     modus: dict[str, str] = field(default_factory=lambda: dict(STANDARD_EV_MODUS))
     prioritet: dict[str, str] = field(
-        default_factory=lambda: dict.fromkeys(EV_KATEGORIER, PRIORITET_INFO)
+        default_factory=lambda: dict(STANDARD_EV_PRIORITET)
     )
     vent: dict[str, float] = field(default_factory=lambda: dict(STANDARD_EV_VENT))
 
@@ -348,8 +349,8 @@ class Oppsett:
         for k in EV_KATEGORIER:
             modus = opt.get(CONF_EV_MODUS[k], STANDARD_EV_MODUS[k])
             o.modus[k] = modus if modus in EV_MODUSER else STANDARD_EV_MODUS[k]
-            prio = opt.get(CONF_EV_PRIORITET[k], PRIORITET_INFO)
-            o.prioritet[k] = prio if prio in PRIORITETER else PRIORITET_INFO
+            prio = opt.get(CONF_EV_PRIORITET[k], STANDARD_EV_PRIORITET[k])
+            o.prioritet[k] = prio if prio in PRIORITETER else STANDARD_EV_PRIORITET[k]
             try:
                 o.vent[k] = max(0.0, float(opt.get(CONF_EV_VENT[k], STANDARD_EV_VENT[k])))
             except (TypeError, ValueError):
