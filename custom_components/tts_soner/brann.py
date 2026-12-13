@@ -118,7 +118,7 @@ class Brannvakt:
                 maks_varighet=0,
                 alarm_hoyttalere=ALARM_ALLE,
             )
-        except Exception:  # noqa: BLE001 - en brannalarm skal aldri stoppe på en feil
+        except Exception:  # En brannalarm skal aldri stoppe på en feil
             _LOGGER.exception("Klarte ikke å sende brannalarmen")
 
     async def _async_stille(self) -> None:

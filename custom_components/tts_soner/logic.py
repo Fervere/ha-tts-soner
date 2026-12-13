@@ -6,10 +6,10 @@ Bestemmer hvilke høyttalere som spiller, med hvilket volum, og hvorfor.
 
 from __future__ import annotations
 
+import unicodedata
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import time
-import unicodedata
 
 ROLLE_FELLES = "felles"
 ROLLE_BABY = "baby"
