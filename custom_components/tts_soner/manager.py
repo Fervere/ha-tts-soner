@@ -305,7 +305,9 @@ class TtsSonerManager:
             hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
         )
         self.alarmer = AktiveAlarmer(hass, entry.entry_id)
-        self.alarmliste = AlarmListe(hass, entry.entry_id)
+        self.alarmliste = AlarmListe(
+            hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
+        )
         self.statistikk = Avspillinger(
             hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
         )

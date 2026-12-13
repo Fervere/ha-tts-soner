@@ -111,6 +111,7 @@ Fanen **Alarmliste** viser advarsler og alarmer slik et alarmsystem på en båt 
 - **Når er feilen borte?** Brannalarmen vet det fra røykvarslerne, og enhetsvakten vet det når utstyret virker igjen. Sikkerhetsutstyr som ikke svarer (røykvarslere, vannsensorer, gass, CO og låser) er en advarsel som standard, så det havner i lista og blir lyseblått når det svarer igjen. For egne varsler velger du en entitet i `entitet` (under *Alarmlista* i `tts_soner.varsle`). Raden går til normal når entiteten får `normal_tilstand` (standard `off`, flere kan skilles med komma). Du kan også kalle `tts_soner.normal` med samme `alarm_id`.
 - **Uten entitet** er varselet en engangshendelse: det blinker til det kvitteres, og forsvinner da.
 - **Samme `alarm_id`** er samme rad. Kommer feilen igjen, blinker raden på nytt og teller hvor mange ganger.
+- **Historikk** under lista viser ferdige alarmer: når de kom, hvor lenge de var aktive, når de ble kvittert og av hvem, og hvor lang tid det tok. Trykk på en rad for alt som skjedde. Historikken beholdes like lenge som varselloggen (*Innstillinger → Varsellogg*).
 - `alarmliste: false` holder et varsel utenfor lista. Lista overlever omstart, og sensoren *Alarmliste* viser antall ukvitterte.
 
 ```yaml

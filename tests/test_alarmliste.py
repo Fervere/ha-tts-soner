@@ -205,3 +205,69 @@ async def test_lista_overlever_omstart(hass, freezer, chime_kall, push_kall):
     hass.states.async_set(LEKKASJE, "off")
     await hass.async_block_till_done()
     assert _status(hass) == {"vann": "normal"}
+
+
+# --- Historikk ----------------------------------------------------------------------
+
+
+def _historikk(hass: HomeAssistant) -> list[dict]:
+    return hass.config_entries.async_entries(DOMAIN)[0].runtime_data.alarmliste.historikk()
+
+
+async def test_historikk_naar_den_kom_ble_kvittert_og_gikk_over(hass, freezer, chime_kall, push_kall):
+    hass.states.async_set(LEKKASJE, "on")
+    await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(hass, "Vannlekkasje", prioritet="alarm", alarm_id="vann", entitet=LEKKASJE)
+    await _vent_paa_ko(hass)
+    freezer.tick(timedelta(minutes=3))
+    await _kvitter(hass, "vann")
+    assert _historikk(hass) == []  # Fortsatt aktiv.
+    freezer.tick(timedelta(minutes=7))
+    hass.states.async_set(LEKKASJE, "off")
+    await hass.async_block_till_done()
+
+    [h] = _historikk(hass)
+    assert h["id"] == "vann" and h["prioritet"] == "alarm" and h["grunn"] == "normal"
+    assert h["til_kvittert_sek"] == 180
+    assert h["aktiv_sek"] == 600
+    assert [e["hva"] for e in h["hendelser"]] == ["kom", "kvittert", "normal"]
+
+
+async def test_historikk_gikk_over_for_kvittering(hass, freezer, chime_kall, push_kall):
+    hass.states.async_set(LEKKASJE, "on")
+    await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(hass, "Vannlekkasje", prioritet="advarsel", alarm_id="vann", entitet=LEKKASJE)
+    freezer.tick(timedelta(minutes=2))
+    hass.states.async_set(LEKKASJE, "off")
+    await hass.async_block_till_done()
+    freezer.tick(timedelta(minutes=30))
+    await _kvitter(hass, "vann")
+
+    [h] = _historikk(hass)
+    assert h["aktiv_sek"] == 120 and h["til_kvittert_sek"] == 1920
+    assert [e["hva"] for e in h["hendelser"]] == ["kom", "normal", "kvittert"]
+
+
+async def test_historikk_engangsvarsel_og_kom_igjen(hass, freezer, chime_kall, push_kall):
+    await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(hass, "Garasjen åpen", prioritet="advarsel", alarm_id="garasje")
+    freezer.tick(timedelta(minutes=1))
+    await _varsle(hass, "Garasjen åpen", prioritet="advarsel", alarm_id="garasje")
+    freezer.tick(timedelta(minutes=4))
+    await hass.services.async_call(
+        "button", "press", {"entity_id": "button.tts_soner_kvitter_alarm"}, blocking=True
+    )
+    [h] = _historikk(hass)
+    assert h["antall"] == 2 and h["aktiv_sek"] == 300
+    assert [e["hva"] for e in h["hendelser"]] == ["kom", "kom igjen", "kvittert"]
+
+
+async def test_historikk_ryddes_etter_loggdagene(hass, freezer, chime_kall, push_kall):
+    await _sett_opp(hass, freezer, "10:00:00", logg_dager=7)
+    await _varsle(hass, "Gammel", prioritet="advarsel")
+    await _kvitter(hass)
+    assert len(_historikk(hass)) == 1
+    freezer.tick(timedelta(days=8))
+    await _varsle(hass, "Ny", prioritet="advarsel")
+    await _kvitter(hass)
+    assert [h["melding"] for h in _historikk(hass)] == ["Ny"]
