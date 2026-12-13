@@ -12,7 +12,8 @@ from dataclasses import dataclass, field
 from datetime import time
 
 ROLLE_FELLES = "felles"
-ROLLE_BABY = "baby"
+ROLLE_SOVEROM = "soverom"
+ROLLE_BABY = "baby"  # vises som «Barnerom»
 ROLLE_GJEST = "gjest"
 ROLLE_EKSTRA = "ekstra"
 ROLLE_TEST = "test"
@@ -35,12 +36,47 @@ MODUS_NATT = "Natt"
 MODUS_BABY = "Baby sover"
 MODUS_NORMAL = "Normal"
 
+# Natteregler: hva hvert rom spiller om natta (info og advarsel; alarm går alltid ut).
+NATT_SPILL = "spill"  # med nattvolum
+NATT_STILLE = "stille"
+NATT_ROLLER = ("felles", "soverom", "babyrom", "gjesterom")
+NATT_PRIORITETER = ("info", "advarsel")
+NATT_STANDARD: dict[str, dict[str, str]] = {
+    "felles": {"info": NATT_SPILL, "advarsel": NATT_SPILL},
+    "soverom": {"info": NATT_STILLE, "advarsel": NATT_SPILL},
+    "babyrom": {"info": NATT_STILLE, "advarsel": NATT_STILLE},
+    "gjesterom": {"info": NATT_SPILL, "advarsel": NATT_SPILL},
+}
+# Rollen i reglene -> navnet i oppsettet og på siden
+ROLLE_NOKKEL = {"felles": "felles", "soverom": "soverom", "baby": "babyrom", "gjest": "gjesterom"}
+ROMNAVN = {"felles": "fellesrommet", "soverom": "soverommet", "baby": "barnerommet", "gjest": "gjesterommet"}
+
+
+def natt_nokkel(rom: str, prioritet: str) -> str:
+    """Oppsettnøkkelen, f.eks. «natt_soverom_info»."""
+    return f"natt_{rom}_{prioritet}"
+
+
+NATT_NOKLER = tuple(natt_nokkel(r, p) for r in NATT_ROLLER for p in NATT_PRIORITETER)
+
+
+def les_natteregler(oppsett: dict) -> dict[str, dict[str, str]]:
+    """Nattereglene fra oppsettet, med standard der ingenting er valgt."""
+    ut: dict[str, dict[str, str]] = {}
+    for rom, standard in NATT_STANDARD.items():
+        ut[rom] = {}
+        for prioritet in NATT_PRIORITETER:
+            verdi = oppsett.get(natt_nokkel(rom, prioritet))
+            ut[rom][prioritet] = verdi if verdi in (NATT_SPILL, NATT_STILLE) else standard[prioritet]
+    return ut
+
 
 @dataclass
 class Hoyttalere:
     """Hvilke høyttalere som har hvilken rolle (fra oppsettet)."""
 
     felles: list[str] = field(default_factory=list)
+    soverom: list[str] = field(default_factory=list)
     babyrom: list[str] = field(default_factory=list)
     gjesterom: list[str] = field(default_factory=list)
     ekstra: list[str] = field(default_factory=list)
@@ -52,6 +88,7 @@ class Hoyttalere:
         ut: list[tuple[str, str]] = []
         for rolle, liste in (
             (ROLLE_FELLES, self.felles),
+            (ROLLE_SOVEROM, self.soverom),
             (ROLLE_BABY, self.babyrom),
             (ROLLE_GJEST, self.gjesterom),
         ):
@@ -78,10 +115,16 @@ class Tilstand:
     gjester: bool = False
     # Noen sover selv på gjesterommet: stille om natta, som et soverom
     sover_gjesterom: bool = False
+    # Noen sover nå (søvnsensorene): da er det natt på soverommet, også på dagtid
+    sover_na: bool = False
+    natteregler: dict[str, dict[str, str]] = field(
+        default_factory=lambda: {r: dict(p) for r, p in NATT_STANDARD.items()}
+    )
     testmodus: bool = False
     avslatt: set[str] = field(default_factory=set)
     # Volum per rolle (prosent)
     volum_felles: float = 40
+    volum_soverom: float = 30
     volum_babyrom: float = 30
     volum_ekstra: float = 80
     # Tak i spesielle situasjoner, og faste volum for alarm og test
@@ -99,10 +142,19 @@ class Tilstand:
     def rollevolum(self, rolle: str) -> float:
         return {
             ROLLE_FELLES: self.volum_felles,
+            ROLLE_SOVEROM: self.volum_soverom,
             ROLLE_BABY: self.volum_babyrom,
             ROLLE_GJEST: self.volum_felles,  # gjesterommet følger felles
             ROLLE_EKSTRA: self.volum_ekstra,
         }.get(rolle, self.volum_felles)
+
+    def natt_spiller(self, rolle: str, prioritet: str) -> bool:
+        """Spiller rommet denne prioriteten om natta? Alarm går alltid ut."""
+        if prioritet not in NATT_PRIORITETER:
+            return True
+        rom = ROLLE_NOKKEL.get(rolle, "felles")
+        regel = self.natteregler.get(rom) or NATT_STANDARD[rom]
+        return regel.get(prioritet, NATT_STANDARD[rom][prioritet]) == NATT_SPILL
 
     def alarmvolum(self, rolle: str, dagtid: bool) -> float:
         """Alarmvolum. Om natta høyst «Alarm om natta» på sonehøyttalerne."""
@@ -257,13 +309,32 @@ def lag_plan(
                 grunn = "slått av"
             elif rolle == ROLLE_BABY and tilstand.baby_sover:
                 grunn = "baby sover"
-            elif rolle == ROLLE_BABY and not babytid:
-                grunn = (f"utenfor babytid "
-                         f"({_hhmm(tilstand.baby_fra)}–{_hhmm(tilstand.baby_til)})")
             elif rolle == ROLLE_GJEST and tilstand.gjester:
                 grunn = "gjester på besøk"
-            elif rolle == ROLLE_GJEST and tilstand.sover_gjesterom and not dagtid:
-                grunn = "natt: noen sover på gjesterommet"
+
+            # Natt for rommet: soverom (og gjesterom når dere sover der) er natt når
+            # noen sover, også på dagtid. Barnerom følger babytiden.
+            regelrolle = rolle
+            if rolle == ROLLE_GJEST and tilstand.sover_gjesterom:
+                regelrolle = ROLLE_SOVEROM
+            if regelrolle == ROLLE_BABY:
+                natt = not babytid
+            elif regelrolle == ROLLE_SOVEROM:
+                natt = not dagtid or tilstand.sover_na
+            else:
+                natt = not dagtid
+            if grunn is None and not er_alarm and natt and not tilstand.natt_spiller(
+                regelrolle, prioritet
+            ):
+                if rolle == ROLLE_BABY:
+                    grunn = (f"utenfor babytid "
+                             f"({_hhmm(tilstand.baby_fra)}–{_hhmm(tilstand.baby_til)})")
+                elif rolle == ROLLE_GJEST and tilstand.sover_gjesterom:
+                    grunn = "natt: noen sover på gjesterommet"
+                elif regelrolle == ROLLE_SOVEROM and dagtid:
+                    grunn = "noen sover"
+                else:
+                    grunn = f"natt: {prioritet} er stille på {ROMNAVN[regelrolle]}"
 
             if grunn is not None:
                 _ikke(entity_id, rolle, grunn)
@@ -272,7 +343,7 @@ def lag_plan(
                 _spill(entity_id, rolle, tilstand.alarmvolum(rolle, dagtid), "alarm")
                 continue
             volum = tilstand.rollevolum(rolle)
-            if not dagtid:
+            if natt or not dagtid:
                 volum = min(volum, tilstand.volum_natt)
             elif tilstand.baby_sover:
                 volum = min(volum, tilstand.volum_baby_sover)

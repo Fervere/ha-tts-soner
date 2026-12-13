@@ -35,10 +35,16 @@ from .logic import (
     ALARM_AV,
     ALARM_REGLER,
     ALARM_VALGTE,
+    NATT_PRIORITETER,
+    NATT_ROLLER,
+    NATT_SPILL,
+    NATT_STANDARD,
+    NATT_STILLE,
     PRIORITET_ADVARSEL,
     PRIORITET_ALARM,
     PRIORITET_INFO,
     STANDARD_TALE_MAKS,
+    natt_nokkel,
 )
 from .const import (
     CONF_BRANN_SENSORER,
@@ -87,6 +93,9 @@ from .const import (
     CONF_KVITTER_MAKS,
     CONF_LOGG_DAGER,
     CONF_SOVN_MODUS,
+    CONF_LEGGEMODUS,
+    LEGG_FELLES,
+    LEGG_DELVIS,
     CONF_SOVN_SENSORER,
     CONF_STILLE_MIN,
     SOVN_ALLE,
@@ -96,6 +105,7 @@ from .const import (
     STANDARD_LOGG_DAGER,
     STANDARD_STILLE_MIN,
     CONF_BABYROM,
+    CONF_SOVEROM,
     CONF_CHIME_ADVARSEL,
     CONF_CHIME_ALARM,
     CONF_CHIME_ALARM_SLUTT,
@@ -174,6 +184,7 @@ HOYTTALER_SKJEMA = vol.Schema(
             for gruppe, medlemmer in zip(CONF_GRUPPER, CONF_GRUPPE_MEDLEMMER, strict=True)
             for felt, valg in ((vol.Optional(gruppe), _EN), (vol.Optional(medlemmer), _FLERE))
         },
+        vol.Optional(CONF_SOVEROM, default=[]): _FLERE,
         vol.Optional(CONF_BABYROM, default=[]): _FLERE,
         vol.Optional(CONF_GJESTEROM, default=[]): _FLERE,
         vol.Optional(CONF_EKSTRA, default=[]): _FLERE,
@@ -182,6 +193,20 @@ HOYTTALER_SKJEMA = vol.Schema(
         vol.Required(CONF_SOVN_MODUS, default=SOVN_NOEN): _valg(
             CONF_SOVN_MODUS, [SOVN_NOEN, SOVN_ALLE]
         ),
+        vol.Required(CONF_LEGGEMODUS, default=LEGG_FELLES): _valg(
+            CONF_LEGGEMODUS, [LEGG_FELLES, LEGG_DELVIS]
+        ),
+    }
+)
+
+# Natteregler: per rom, om info og advarsel spilles om natta (alarm går alltid ut).
+NATT_SKJEMA = vol.Schema(
+    {
+        vol.Required(natt_nokkel(rom, prioritet), default=NATT_STANDARD[rom][prioritet]): _valg(
+            "natt_regel", [NATT_SPILL, NATT_STILLE]
+        )
+        for rom in NATT_ROLLER
+        for prioritet in NATT_PRIORITETER
     }
 )
 
@@ -393,6 +418,7 @@ def _valider_hoyttalere(svar: dict[str, Any]) -> dict[str, str]:
     """Hver høyttaler kan bare ha én rolle, og minst én må være valgt."""
     roller = [
         svar.get(CONF_FELLES, []),
+        svar.get(CONF_SOVEROM, []),
         svar.get(CONF_BABYROM, []),
         svar.get(CONF_GJESTEROM, []),
         svar.get(CONF_EKSTRA, []),
@@ -469,7 +495,7 @@ class TtsSonerOptionsFlow(OptionsFlow):
         return self.async_show_menu(
             step_id="init",
             menu_options=[
-                "hoyttalere", "push", "automatikk", "volum", "lyd", "alarm", "logg",
+                "hoyttalere", "push", "automatikk", "volum", "natt", "lyd", "alarm", "logg",
                 "enhetsvakt",
             ],
         )
@@ -543,6 +569,18 @@ class TtsSonerOptionsFlow(OptionsFlow):
             step_id="volum",
             data_schema=self.add_suggested_values_to_schema(
                 VOLUM_SKJEMA, dict(self.config_entry.options)
+            ),
+        )
+
+    async def async_step_natt(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._lagre(NATT_SKJEMA, user_input)
+        return self.async_show_form(
+            step_id="natt",
+            data_schema=self.add_suggested_values_to_schema(
+                NATT_SKJEMA, dict(self.config_entry.options)
             ),
         )
 

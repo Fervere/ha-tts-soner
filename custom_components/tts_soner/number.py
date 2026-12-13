@@ -16,6 +16,7 @@ from .manager import TtsSonerManager
 VOLUM: list[tuple[str, str, str]] = [
     # (felt i Tilstand, navn, ikon)
     ("volum_felles", "Volum felles", "mdi:volume-high"),
+    ("volum_soverom", "Volum soverom", "mdi:bed"),
     ("volum_babyrom", "Volum babyrom", "mdi:baby-face-outline"),
     ("volum_ekstra", "Volum ekstra", "mdi:speaker-wireless"),
     ("volum_natt", "Volum natt (maks)", "mdi:weather-night"),
