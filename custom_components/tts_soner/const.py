@@ -118,6 +118,12 @@ CONF_GJESTER_ENTITET = "gjester_entitet"
 CONF_BORTE_PERSONER = "borte_personer"
 CONF_HJEMME_TEGN = "hjemme_tegn"  # gjester, barnevakt …: noen er hjemme
 CONF_HJEMKOMST = "hjemkomst_sensorer"  # f.eks. inngangsdøren: spill køen når den åpnes
+# Minutter etter at døren åpnes: dere skal rekke å komme inn og høre det.
+CONF_HJEMKOMST_VENT = "hjemkomst_vent"
+STANDARD_HJEMKOMST_VENT = 1
+# Melder telefonen «hjemme» og døren ikke åpnes (f.eks. inn via garasjen):
+# spill køen likevel etter så mange minutter.
+HJEMKOMST_RESERVE_MIN = 10
 CONF_DAGTID_KILDE = "dagtid_kilde"
 DAGTID_TID = "tid"
 DAGTID_SOVN = "sovn"

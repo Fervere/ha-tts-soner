@@ -183,7 +183,8 @@
           "dagtid_kilde": "Dagtid bestemmes av",
           "borte_personer": "Bortemodus: personer som må være ute",
           "hjemme_tegn": "Bortemodus: andre tegn på at noen er hjemme",
-          "hjemkomst_sensorer": "Bortemodus: spill køen når denne åpnes"
+          "hjemkomst_sensorer": "Bortemodus: spill køen når denne åpnes",
+          "hjemkomst_vent": "Bortemodus: vent etter at døren åpnes"
         },
         "data_description": {
           "baby_sensorer": "F.eks. trykksensor i senga eller Frigate-telling på krybbekameraet. Tall over 0 regnes som på. Tomt = bryteren styres bare for hånd.",
@@ -193,7 +194,8 @@
           "dagtid_kilde": "Dagtid styrer nattvolumet. Søvnsensorene velges under «Søvn og nattkø».",
           "borte_personer": "Når alle disse er ute, venter varsler på høyttalerne i nattkøen og sendes på push. Køen spilles når noen kommer hjem. Alarmer spilles alltid. Ukjent posisjon teller som hjemme. Tomt = ingen bortemodus.",
           "hjemme_tegn": "F.eks. input_boolean.barnevakt. Er en av disse eller Gjester på, er det ikke bortemodus.",
-          "hjemkomst_sensorer": "F.eks. inngangsdøren. Køen spilles straks døren åpnes, før telefonen har meldt at du er hjemme."
+          "hjemkomst_sensorer": "F.eks. inngangsdøren. Køen spilles når dere er inne: litt etter at døren åpnes, også før telefonen har meldt at du er hjemme.",
+          "hjemkomst_vent": "Så dere rekker å komme inn og høre meldingene. Melder telefonen at du er hjemme, venter køen på døren (høyst 10 minutter, i tilfelle dere kom inn en annen vei). 0 = spill med en gang."
         }
       },
       "enhetsvakt": {

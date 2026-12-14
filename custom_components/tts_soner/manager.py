@@ -75,6 +75,9 @@ from .const import (
     CONF_BORTE_PERSONER,
     CONF_GJESTER_ENTITET,
     CONF_HJEMKOMST,
+    CONF_HJEMKOMST_VENT,
+    HJEMKOMST_RESERVE_MIN,
+    STANDARD_HJEMKOMST_VENT,
     CONF_HJEMME_TEGN,
     CONF_GJESTEROM,
     CONF_KVITTER_GJENTA,
@@ -306,6 +309,7 @@ class TtsSonerManager:
         self.hjemme_tegn: list[str] = list(opt.get(CONF_HJEMME_TEGN, []))
         self.hjemkomst_sensorer: list[str] = list(opt.get(CONF_HJEMKOMST, []))
         self._borte_sist = False
+        self._hjemkomst_timer: Callable[[], None] | None = None
         # Trykket på Baby sover for hånd: sensorene får ikke endre den før dette
         self.baby_last_til: datetime | None = None
         kilde = opt.get(CONF_DAGTID_KILDE, DAGTID_TID)
@@ -396,6 +400,7 @@ class TtsSonerManager:
                     self.hass, self.hjemkomst_sensorer, self._hjemkomst
                 )
             )
+            self.entry.async_on_unload(self._avbryt_hjemkomst)
         self._les_automatikk()
         self._borte_sist = self.alle_borte()
         self.entry.async_on_unload(async_at_started(self.hass, self._ved_oppstart))
@@ -537,23 +542,57 @@ class TtsSonerManager:
         return True
 
     @callback
-    def _hjemme_endret(self, _event: Event | None = None) -> None:
+    def _hjemme_endret(self, event: Event | None = None) -> None:
         borte = self.alle_borte()
         var_borte = self._borte_sist
         self._borte_sist = borte
         if var_borte and not borte:
-            _LOGGER.debug("Noen er hjemme: spiller bortekøen")
-            self._spill_ko_hjemme()
+            person = event is not None and event.data.get("entity_id") in self.borte_personer
+            if person and self.hjemkomst_sensorer:
+                # Telefonen melder hjemme før dere er inne (ofte i oppkjørselen):
+                # vent på døren, men ikke for alltid.
+                _LOGGER.debug("Noen er hjemme: bortekøen venter på døren")
+                self._planlegg_hjemkomst(HJEMKOMST_RESERVE_MIN, bare_hvis_ingen=True)
+            else:
+                _LOGGER.debug("Noen er hjemme: spiller bortekøen")
+                self._spill_ko_hjemme()
         self.oppdatert()
 
     @callback
     def _hjemkomst(self, event: Event) -> None:
-        """Inngangsdøren åpnes: spill det som venter, selv om telefonen ikke er hjemme ennå."""
+        """Inngangsdøren åpnes: spill det som venter når dere er inne,
+        selv om telefonen ikke er hjemme ennå."""
         ny = event.data.get("new_state")
         gammel = event.data.get("old_state")
         if ny is None or not er_aktiv(ny) or (gammel is not None and er_aktiv(gammel)):
             return
-        self._spill_ko_hjemme()
+        if not self.nattko.elementer:
+            return
+        vent = _minutter(self.oppsett.get(CONF_HJEMKOMST_VENT), STANDARD_HJEMKOMST_VENT)
+        self._planlegg_hjemkomst(vent)
+
+    @callback
+    def _planlegg_hjemkomst(self, minutter: float, bare_hvis_ingen: bool = False) -> None:
+        """Spill bortekøen om litt. Døren erstatter ventetiden fra telefonen."""
+        if bare_hvis_ingen and self._hjemkomst_timer:
+            return
+        self._avbryt_hjemkomst()
+        if minutter <= 0:
+            self._spill_ko_hjemme()
+            return
+
+        @callback
+        def _spill(_na: datetime) -> None:
+            self._hjemkomst_timer = None
+            self._spill_ko_hjemme()
+
+        self._hjemkomst_timer = async_call_later(self.hass, minutter * 60, _spill)
+
+    @callback
+    def _avbryt_hjemkomst(self) -> None:
+        if self._hjemkomst_timer:
+            self._hjemkomst_timer()
+            self._hjemkomst_timer = None
 
     @callback
     def _spill_ko_hjemme(self) -> None:
@@ -713,7 +752,7 @@ class TtsSonerManager:
     # Lyd og stemme leses ved hver avspilling, så de trenger heller ingen omlasting.
     DIREKTE = {
         CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE, CONF_ALARM_LISTE, CONF_INFO_VOLUM,
-        CONF_ADVARSEL_SPILL, CONF_EKSTRA_SPILL, CONF_TALE_MAKS, CONF_TALE_MAKS_ALARM, CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
+        CONF_ADVARSEL_SPILL, CONF_EKSTRA_SPILL, CONF_TALE_MAKS, CONF_TALE_MAKS_ALARM, CONF_HJEMKOMST_VENT, CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
         CONF_TTS_RESERVE, CONF_RESERVE_SPRAK, CONF_RESERVE_STEMME,
         CONF_RESERVE_VED_FEIL, CONF_RESERVE_SEKUNDER, CONF_RESERVE_DIREKTE,
         *TEMPO_NOKLER.values(), CONF_PAUSE_FOR, CONF_SENK_MUSIKK,

@@ -1238,11 +1238,13 @@ async def test_bortemodus_venter_til_noen_kommer_hjem(hass, freezer, chime_kall,
     await _si(hass, "Brann", prioritet="alarm")
     assert any("media_player.kjokken" in _maal(k) for k in chime_kall)
 
-    # Inngangsdøren åpnes: køen spilles.
+    # Inngangsdøren åpnes: køen spilles et minutt etter, når dere er inne.
     chime_kall.clear()
     hass.states.async_set("binary_sensor.inngangsdor", "on")
     await hass.async_block_till_done()
     await _vent_paa_ko(hass)
+    assert hass.states.get(ko).state == "2"
+    await _gaa_frem(hass, freezer, 1)
     assert hass.states.get(ko).state == "0"
     assert len([k for k in chime_kall if "media_player.kjokken" in _maal(k)]) == 2
 
@@ -1566,3 +1568,38 @@ async def test_diagnostikk_skjuler_mottakere(hass, freezer, chime_kall, push_kal
     assert diag["chime_tts"] is True
     assert diag["alarmer"][0]["id"] == "vann" and "mottakere" not in diag["alarmer"][0]
     assert diag["tilstand"]["modus"] == "Normal"
+
+
+async def test_telefonen_hjemme_venter_paa_doren(hass, freezer, chime_kall, push_kall):
+    hass.states.async_set("person.a", "not_home")
+    hass.states.async_set("binary_sensor.inngangsdor", "off")
+    await _sett_opp(hass, freezer, "10:00:00", borte_personer=["person.a"],
+                    hjemkomst_sensorer=["binary_sensor.inngangsdor"], hjemkomst_vent=2)
+    ko = "todo.tts_soner_nattko"
+    await _si(hass, "Posten har kommet", vent=False)
+    assert hass.states.get(ko).state == "1"
+
+    # Telefonen melder hjemme i oppkjørselen: vent på døren.
+    hass.states.async_set("person.a", "home")
+    await _gaa_frem(hass, freezer, 1)
+    assert hass.states.get(ko).state == "1"
+    # Døren åpnes: spilles etter ventetiden (2 min), ikke etter reserven på 10.
+    hass.states.async_set("binary_sensor.inngangsdor", "on")
+    await _gaa_frem(hass, freezer, 1)
+    assert hass.states.get(ko).state == "1"
+    await _gaa_frem(hass, freezer, 1)
+    assert hass.states.get(ko).state == "0"
+
+
+async def test_telefonen_hjemme_uten_doren_spilles_etter_reserve(hass, freezer, chime_kall, push_kall):
+    hass.states.async_set("person.a", "not_home")
+    hass.states.async_set("binary_sensor.inngangsdor", "off")
+    await _sett_opp(hass, freezer, "10:00:00", borte_personer=["person.a"],
+                    hjemkomst_sensorer=["binary_sensor.inngangsdor"])
+    ko = "todo.tts_soner_nattko"
+    await _si(hass, "Posten har kommet", vent=False)
+    hass.states.async_set("person.a", "home")
+    await _gaa_frem(hass, freezer, 9)
+    assert hass.states.get(ko).state == "1"
+    await _gaa_frem(hass, freezer, 1)
+    assert hass.states.get(ko).state == "0"
