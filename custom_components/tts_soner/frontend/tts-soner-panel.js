@@ -31,6 +31,22 @@ function mistetForbindelse(err) {
 }
 const MIN_PAUSE = 400;
 
+// Alle entity_id-er i dataene fra integrasjonen: det siden viser fra hass.states.
+const ENTITY_ID = /^[a-z_]+\.[a-z0-9_]+$/;
+function entiteterI(data, ut = new Set()) {
+  if (typeof data === "string") {
+    if (ENTITY_ID.test(data)) ut.add(data);
+  } else if (Array.isArray(data)) {
+    for (const v of data) entiteterI(v, ut);
+  } else if (data && typeof data === "object") {
+    for (const [k, v] of Object.entries(data)) {
+      if (ENTITY_ID.test(k)) ut.add(k);
+      entiteterI(v, ut);
+    }
+  }
+  return ut;
+}
+
 const VIEWS = { "": "oversikt", "/alarmliste": "alarmliste", "/hoyttalere": "hoyttalere", "/varsler": "varsler", "/statistikk": "statistikk", "/enhetsvakt": "enhetsvakt", "/innstillinger": "innstillinger", "/info": "info" };
 const STIER = { oversikt: "", alarmliste: "/alarmliste", hoyttalere: "/hoyttalere", varsler: "/varsler", statistikk: "/statistikk", enhetsvakt: "/enhetsvakt", innstillinger: "/innstillinger", info: "/info" };
 const FANER = [
@@ -249,7 +265,19 @@ class TtsSonerPanel extends HTMLElement {
         break;
       }
     }
-    this._planlegg();
+    // Tegn bare på nytt når noe siden viser, er endret. Ellers ville hver eneste
+    // endring i huset (sensorer, lys …) tegnet hele siden på nytt.
+    if (!gammel || this._trengerTegning(gammel, hass)) this._planlegg();
+  }
+
+  _trengerTegning(gammel, hass) {
+    // Innstillinger har søk i alle entiteter, og bruker og språk kan endres.
+    if (!this._folgte || this._view === "innstillinger") return true;
+    if (gammel.user !== hass.user || gammel.language !== hass.language) return true;
+    for (const id of this._folgte) {
+      if (gammel.states[id] !== hass.states[id]) return true;
+    }
+    return false;
   }
 
   get hass() {
@@ -313,6 +341,7 @@ class TtsSonerPanel extends HTMLElement {
       }
       this._lasterPaNytt = false;
       this._info = svar.entry;
+      this._folgte = this._info ? entiteterI(this._info) : null;
       this._hentet = true;
       this._feil = null;
       if (this._info && !this._rollerEndret) this._roller = this._rollerFraInfo();

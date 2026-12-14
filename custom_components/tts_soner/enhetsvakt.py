@@ -22,7 +22,7 @@ import logging
 from typing import TYPE_CHECKING, Any
 
 from homeassistant.const import STATE_ON, STATE_UNAVAILABLE
-from homeassistant.core import CoreState, HomeAssistant, State, callback
+from homeassistant.core import CoreState, Event, HomeAssistant, State, callback
 from homeassistant.helpers import (
     area_registry as ar,
     device_registry as dr,
@@ -382,6 +382,9 @@ class Enhetsvakt:
         self._ventende: Callable[[], None] | None = None
         # To sjekker samtidig (hvert minutt og etter en endring) skal ikke sende dobbelt.
         self._las = asyncio.Lock()
+        # Enhet -> hovedentiteter. Regnes ut på nytt bare når entitetsregisteret endres,
+        # ikke ved hver skann hvert minutt.
+        self._hoved: dict[str, list[str]] | None = None
 
     # --- Start og innstillinger ---------------------------------------------------
 
@@ -392,6 +395,11 @@ class Enhetsvakt:
             async_track_time_change(self.hass, self._hvert_minutt, second=30)
         )
         entry.async_on_unload(self._avbryt_ventende)
+        entry.async_on_unload(
+            self.hass.bus.async_listen(
+                er.EVENT_ENTITY_REGISTRY_UPDATED, self._register_endret
+            )
+        )
         if self.hass.state is CoreState.running:
             # Bare integrasjonen ble lastet på nytt: alt annet er allerede i gang.
             self.oppstart_til = dt_util.now()
@@ -399,6 +407,10 @@ class Enhetsvakt:
             self.oppstart_til = dt_util.now() + timedelta(minutes=EV_OPPSTART_MIN)
             entry.async_on_unload(async_at_started(self.hass, self._ved_oppstart))
         self._planlegg_sjekk(2)
+
+    @callback
+    def _register_endret(self, _event: Event) -> None:
+        self._hoved = None
 
     @callback
     def _ved_oppstart(self, _hass: HomeAssistant) -> None:
@@ -445,7 +457,9 @@ class Enhetsvakt:
         enh_reg = dr.async_get(self.hass)
         om_reg = ar.async_get(self.hass)
         siden = self.lager.siden
-        hoved = self._hovedentiteter(ent_reg)
+        if self._hoved is None:
+            self._hoved = self._hovedentiteter(ent_reg)
+        hoved = self._hoved
         enhet_nede: dict[str, bool] = {}
         funn: dict[str, Funn] = {}
         for tilstand in self.hass.states.async_all():

@@ -62,6 +62,9 @@ EKSTRA_ADVARSEL = "advarsel_alarm"
 EKSTRA_VALG = (EKSTRA_ALLE, EKSTRA_SOM_SONENE, EKSTRA_ADVARSEL)
 # Lengre meldinger enn dette leses ikke opp i sin helhet (0 = ingen grense).
 CONF_TALE_MAKS = "tale_maks"
+# Alarm leses flere ganger og på mange høyttalere: kortere tekst, så Chime TTS rekker det.
+CONF_TALE_MAKS_ALARM = "tale_maks_alarm"
+STANDARD_TALE_MAKS_ALARM = 100
 CONF_PAUSE_FOR = "pause_for"
 CONF_SENK_MUSIKK = "senk_musikk"
 
@@ -115,6 +118,13 @@ CONF_GJESTER_ENTITET = "gjester_entitet"
 CONF_BORTE_PERSONER = "borte_personer"
 CONF_HJEMME_TEGN = "hjemme_tegn"  # gjester, barnevakt …: noen er hjemme
 CONF_HJEMKOMST = "hjemkomst_sensorer"  # f.eks. inngangsdøren: spill køen når den åpnes
+# Minutter etter at døren åpnes: dere skal rekke å komme inn og høre det.
+CONF_HJEMKOMST_VENT = "hjemkomst_vent"
+STANDARD_HJEMKOMST_VENT = 2
+# Melder telefonen «hjemme» og døren ikke åpnes (f.eks. inn via garasjen):
+# spill køen likevel etter så mange minutter.
+CONF_HJEMKOMST_RESERVE = "hjemkomst_reserve"
+STANDARD_HJEMKOMST_RESERVE = 20
 CONF_DAGTID_KILDE = "dagtid_kilde"
 DAGTID_TID = "tid"
 DAGTID_SOVN = "sovn"

@@ -50,6 +50,8 @@ from .const import (
     CONF_BRANN_SENSORER,
     CONF_EKSTRA_SPILL,
     CONF_TALE_MAKS,
+    CONF_TALE_MAKS_ALARM,
+    STANDARD_TALE_MAKS_ALARM,
     EKSTRA_ALLE,
     EKSTRA_VALG,
     CHIME_LYDER,
@@ -80,6 +82,10 @@ from .const import (
     CONF_BORTE_PERSONER,
     CONF_GJESTER_ENTITET,
     CONF_HJEMKOMST,
+    CONF_HJEMKOMST_VENT,
+    CONF_HJEMKOMST_RESERVE,
+    STANDARD_HJEMKOMST_RESERVE,
+    STANDARD_HJEMKOMST_VENT,
     CONF_HJEMME_TEGN,
     DAGTID_BEGGE,
     DAGTID_SOVN,
@@ -224,6 +230,9 @@ ALARM_SKJEMA = vol.Schema(
         vol.Required(CONF_ALARM_PAUSE, default=STANDARD_ALARM_PAUSE): _tall(
             0, 5000, 100, "ms"
         ),
+        vol.Required(CONF_TALE_MAKS_ALARM, default=STANDARD_TALE_MAKS_ALARM): _tall(
+            0, 1000, 10, "tegn"
+        ),
         vol.Required(CONF_KVITTER_GJENTA, default=STANDARD_KVITTER_GJENTA): _tall(
             0, 60, 1, "min"
         ),
@@ -261,11 +270,19 @@ AUTOMATIKK_SKJEMA = vol.Schema(
         ),
         vol.Optional(CONF_HJEMME_TEGN, default=[]): EntitySelector(
             EntitySelectorConfig(
-                domain=["input_boolean", "switch", "binary_sensor"], multiple=True
+                # device_tracker: f.eks. BLE (Bermuda, ESPresense) som sier «home».
+                domain=["input_boolean", "switch", "binary_sensor", "device_tracker"],
+                multiple=True,
             )
         ),
         vol.Optional(CONF_HJEMKOMST, default=[]): EntitySelector(
             EntitySelectorConfig(domain="binary_sensor", multiple=True)
+        ),
+        vol.Required(CONF_HJEMKOMST_VENT, default=STANDARD_HJEMKOMST_VENT): _tall(
+            0, 10, 0.5, "min"
+        ),
+        vol.Required(CONF_HJEMKOMST_RESERVE, default=STANDARD_HJEMKOMST_RESERVE): _tall(
+            1, 120, 1, "min"
         ),
         vol.Required(CONF_DAGTID_KILDE, default=DAGTID_TID): _valg(
             CONF_DAGTID_KILDE, [DAGTID_TID, DAGTID_SOVN, DAGTID_BEGGE]

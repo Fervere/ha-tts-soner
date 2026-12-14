@@ -2,7 +2,7 @@
 
 Røyk fra en av de valgte røykvarslerne gir en alarm som må kvitteres:
 alle høyttalere med alarmvolum (også babyrommet og om natta), gjentatt hvert
-minutt, og kritisk push til alle mottakerne. Den gir aldri opp før noen
+minutt, og kritisk push til alle mottakerne (også der push er slått av). Den gir aldri opp før noen
 kvitterer. Røykvarslerne selv piper som før; dette kommer i tillegg.
 
 En røykvarsler som mister kontakten, er ikke brann: det melder enhetsvakten.
@@ -136,6 +136,8 @@ class Brannvakt:
                 alarm_hoyttalere=ALARM_ALLE,
                 kilde=KILDE_BRANN,
                 folges=True,
+                # Brann går til alle telefonene, også der push er slått av.
+                tving_push=True,
             )
         except Exception:  # En brannalarm skal aldri stoppe på en feil
             _LOGGER.exception("Klarte ikke å sende brannalarmen")

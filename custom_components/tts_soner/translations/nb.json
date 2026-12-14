@@ -149,6 +149,7 @@
           "alarm_liste": "Valgte alarmhøyttalere",
           "alarm_gjenta": "Gjenta i samme avspilling (antall)",
           "alarm_pause": "Pause mellom gjentakelser",
+          "tale_maks_alarm": "Lengste alarm som leses opp",
           "kvitter_gjenta_min": "Ikke kvittert: gjenta hvert",
           "kvitter_maks_min": "Ikke kvittert: gi opp etter",
           "stille_min": "«Stille» varer i",
@@ -159,6 +160,7 @@
           "alarm_liste": "Brukes når «Bare valgte» er valgt.",
           "kvitter_gjenta_min": "Gjelder varsler sendt med kvittering. 0 = ikke gjenta.",
           "kvitter_maks_min": "0 = aldri gi opp.",
+          "tale_maks_alarm": "En alarm leses flere ganger og på mange høyttalere. Lengre tekst gir tittelen eller hele setninger som får plass, så avspillingen ikke går ut på tid. Gjelder ikke en egen tts_melding. 0 = som vanlige meldinger.",
           "brann_sensorer": "Når en av disse melder røyk: alarm som må kvitteres, på alle høyttalere med alarmvolum (også babyrommet og om natta), gjentatt hvert minutt, og kritisk push til alle mottakerne. Den gir aldri opp før noen kvitterer. Effektstyring henter de samme røykvarslerne herfra."
         }
       },
@@ -181,7 +183,9 @@
           "dagtid_kilde": "Dagtid bestemmes av",
           "borte_personer": "Bortemodus: personer som må være ute",
           "hjemme_tegn": "Bortemodus: andre tegn på at noen er hjemme",
-          "hjemkomst_sensorer": "Bortemodus: spill køen når denne åpnes"
+          "hjemkomst_sensorer": "Bortemodus: spill køen når denne åpnes",
+          "hjemkomst_vent": "Bortemodus: vent etter at døren åpnes",
+          "hjemkomst_reserve": "Bortemodus: spill likevel etter"
         },
         "data_description": {
           "baby_sensorer": "F.eks. trykksensor i senga eller Frigate-telling på krybbekameraet. Tall over 0 regnes som på. Tomt = bryteren styres bare for hånd.",
@@ -190,8 +194,10 @@
           "gjester_entitet": "F.eks. input_boolean.gjeste_modus. Bryteren i TTS-soner styrer da den. Tomt = egen bryter.",
           "dagtid_kilde": "Dagtid styrer nattvolumet. Søvnsensorene velges under «Søvn og nattkø».",
           "borte_personer": "Når alle disse er ute, venter varsler på høyttalerne i nattkøen og sendes på push. Køen spilles når noen kommer hjem. Alarmer spilles alltid. Ukjent posisjon teller som hjemme. Tomt = ingen bortemodus.",
-          "hjemme_tegn": "F.eks. input_boolean.barnevakt. Er en av disse eller Gjester på, er det ikke bortemodus.",
-          "hjemkomst_sensorer": "F.eks. inngangsdøren. Køen spilles straks døren åpnes, før telefonen har meldt at du er hjemme."
+          "hjemme_tegn": "F.eks. input_boolean.barnevakt, eller en BLE-sporer (device_tracker) som sier at telefonen er inne. Er en av disse eller Gjester på, er det ikke bortemodus, og køen spilles med en gang.",
+          "hjemkomst_sensorer": "F.eks. inngangsdøren. Køen spilles når dere er inne: litt etter at døren åpnes, også før telefonen har meldt at du er hjemme.",
+          "hjemkomst_vent": "Så dere rekker å komme inn og høre meldingene. Melder telefonen at du er hjemme, venter køen på døren. 0 = spill med en gang.",
+          "hjemkomst_reserve": "Melder telefonen hjemme, men døren åpnes ikke (f.eks. inn via garasjen): spill køen etter så mange minutter."
         }
       },
       "enhetsvakt": {

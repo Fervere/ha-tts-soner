@@ -113,13 +113,17 @@ class VarselLogg(_Lagret):
     @callback
     def rydd(self) -> None:
         """Fjern det som er eldre enn grensen."""
+        # Lista er sortert nyeste først, så det gamle ligger bakerst: se bare
+        # på slutten i stedet for å lese tiden på alle (opptil LOGG_MAKS).
         grense = dt_util.now() - timedelta(days=self.dager)
-        beholdt = [
-            e for e in self.elementer[:LOGG_MAKS]
-            if (t := dt_util.parse_datetime(e["tid"])) is None or t >= grense
-        ]
-        if len(beholdt) != len(self.elementer):
-            self.data["elementer"] = beholdt
+        elementer = self.elementer
+        for_ = len(elementer)
+        del elementer[LOGG_MAKS:]
+        while elementer and (
+            (t := dt_util.parse_datetime(elementer[-1]["tid"])) is not None and t < grense
+        ):
+            elementer.pop()
+        if len(elementer) != for_:
             self.lagre()
 
     def finn(self, varsel_id: str) -> dict[str, Any] | None:
