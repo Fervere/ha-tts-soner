@@ -184,7 +184,8 @@
           "borte_personer": "Away mode: people who must be out",
           "hjemme_tegn": "Away mode: other signs that someone is home",
           "hjemkomst_sensorer": "Away mode: play the queue when this opens",
-          "hjemkomst_vent": "Away mode: wait after the door opens"
+          "hjemkomst_vent": "Away mode: wait after the door opens",
+          "hjemkomst_reserve": "Away mode: play anyway after"
         },
         "data_description": {
           "baby_sensorer": "E.g. a bed pressure sensor or a Frigate count. Numbers above 0 count as on. Empty = manual switch only.",
@@ -193,9 +194,10 @@
           "gjester_entitet": "E.g. input_boolean.guest_mode. Empty = own switch.",
           "dagtid_kilde": "Daytime controls the night volume. Sleep sensors are chosen under sleep settings.",
           "borte_personer": "When all of these are out, speaker messages wait in the night queue and are sent as push. The queue plays when someone comes home. Alarms always play. Unknown location counts as home. Empty = no away mode.",
-          "hjemme_tegn": "E.g. input_boolean.babysitter. If any of these or Guests is on, it is not away mode.",
+          "hjemme_tegn": "E.g. input_boolean.barnevakt, or a BLE tracker (device_tracker) that says the phone is inside. If one of these or Guests is on, it is not away mode, and the queue plays at once.",
           "hjemkomst_sensorer": "E.g. the front door. The queue plays once you are inside: a little after the door opens, also before the phone reports you are home.",
-          "hjemkomst_vent": "So you have time to get inside and hear the messages. When the phone reports you are home, the queue waits for the door (at most 10 minutes, in case you came in another way). 0 = play at once."
+          "hjemkomst_vent": "So you have time to get inside and hear the messages. When the phone reports you are home, the queue waits for the door. 0 = play at once.",
+          "hjemkomst_reserve": "When the phone reports home but the door does not open (e.g. you came in through the garage): play the queue after this many minutes."
         }
       },
       "enhetsvakt": {

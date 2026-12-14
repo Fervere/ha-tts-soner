@@ -1238,11 +1238,12 @@ async def test_bortemodus_venter_til_noen_kommer_hjem(hass, freezer, chime_kall,
     await _si(hass, "Brann", prioritet="alarm")
     assert any("media_player.kjokken" in _maal(k) for k in chime_kall)
 
-    # Inngangsdøren åpnes: køen spilles et minutt etter, når dere er inne.
+    # Inngangsdøren åpnes: køen spilles to minutter etter, når dere er inne.
     chime_kall.clear()
     hass.states.async_set("binary_sensor.inngangsdor", "on")
     await hass.async_block_till_done()
     await _vent_paa_ko(hass)
+    await _gaa_frem(hass, freezer, 1)
     assert hass.states.get(ko).state == "2"
     await _gaa_frem(hass, freezer, 1)
     assert hass.states.get(ko).state == "0"
@@ -1599,7 +1600,23 @@ async def test_telefonen_hjemme_uten_doren_spilles_etter_reserve(hass, freezer, 
     ko = "todo.tts_soner_nattko"
     await _si(hass, "Posten har kommet", vent=False)
     hass.states.async_set("person.a", "home")
-    await _gaa_frem(hass, freezer, 9)
+    await _gaa_frem(hass, freezer, 19)
     assert hass.states.get(ko).state == "1"
     await _gaa_frem(hass, freezer, 1)
+    assert hass.states.get(ko).state == "0"
+
+
+async def test_ble_sporer_inne_spiller_koen_med_en_gang(hass, freezer, chime_kall, push_kall):
+    hass.states.async_set("person.a", "not_home")
+    hass.states.async_set("device_tracker.telefon_ble", "not_home")
+    hass.states.async_set("binary_sensor.inngangsdor", "off")
+    await _sett_opp(hass, freezer, "10:00:00", borte_personer=["person.a"],
+                    hjemme_tegn=["device_tracker.telefon_ble"],
+                    hjemkomst_sensorer=["binary_sensor.inngangsdor"])
+    ko = "todo.tts_soner_nattko"
+    await _si(hass, "Posten har kommet", vent=False)
+    assert hass.states.get(ko).state == "1"
+    hass.states.async_set("device_tracker.telefon_ble", "home")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
     assert hass.states.get(ko).state == "0"

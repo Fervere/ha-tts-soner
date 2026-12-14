@@ -83,6 +83,8 @@ from .const import (
     CONF_GJESTER_ENTITET,
     CONF_HJEMKOMST,
     CONF_HJEMKOMST_VENT,
+    CONF_HJEMKOMST_RESERVE,
+    STANDARD_HJEMKOMST_RESERVE,
     STANDARD_HJEMKOMST_VENT,
     CONF_HJEMME_TEGN,
     DAGTID_BEGGE,
@@ -268,7 +270,9 @@ AUTOMATIKK_SKJEMA = vol.Schema(
         ),
         vol.Optional(CONF_HJEMME_TEGN, default=[]): EntitySelector(
             EntitySelectorConfig(
-                domain=["input_boolean", "switch", "binary_sensor"], multiple=True
+                # device_tracker: f.eks. BLE (Bermuda, ESPresense) som sier «home».
+                domain=["input_boolean", "switch", "binary_sensor", "device_tracker"],
+                multiple=True,
             )
         ),
         vol.Optional(CONF_HJEMKOMST, default=[]): EntitySelector(
@@ -276,6 +280,9 @@ AUTOMATIKK_SKJEMA = vol.Schema(
         ),
         vol.Required(CONF_HJEMKOMST_VENT, default=STANDARD_HJEMKOMST_VENT): _tall(
             0, 10, 0.5, "min"
+        ),
+        vol.Required(CONF_HJEMKOMST_RESERVE, default=STANDARD_HJEMKOMST_RESERVE): _tall(
+            1, 120, 1, "min"
         ),
         vol.Required(CONF_DAGTID_KILDE, default=DAGTID_TID): _valg(
             CONF_DAGTID_KILDE, [DAGTID_TID, DAGTID_SOVN, DAGTID_BEGGE]

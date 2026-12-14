@@ -76,7 +76,8 @@ from .const import (
     CONF_GJESTER_ENTITET,
     CONF_HJEMKOMST,
     CONF_HJEMKOMST_VENT,
-    HJEMKOMST_RESERVE_MIN,
+    CONF_HJEMKOMST_RESERVE,
+    STANDARD_HJEMKOMST_RESERVE,
     STANDARD_HJEMKOMST_VENT,
     CONF_HJEMME_TEGN,
     CONF_GJESTEROM,
@@ -552,7 +553,10 @@ class TtsSonerManager:
                 # Telefonen melder hjemme før dere er inne (ofte i oppkjørselen):
                 # vent på døren, men ikke for alltid.
                 _LOGGER.debug("Noen er hjemme: bortekøen venter på døren")
-                self._planlegg_hjemkomst(HJEMKOMST_RESERVE_MIN, bare_hvis_ingen=True)
+                reserve = _minutter(
+                    self.oppsett.get(CONF_HJEMKOMST_RESERVE), STANDARD_HJEMKOMST_RESERVE
+                )
+                self._planlegg_hjemkomst(reserve, bare_hvis_ingen=True)
             else:
                 _LOGGER.debug("Noen er hjemme: spiller bortekøen")
                 self._spill_ko_hjemme()
@@ -752,7 +756,7 @@ class TtsSonerManager:
     # Lyd og stemme leses ved hver avspilling, så de trenger heller ingen omlasting.
     DIREKTE = {
         CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE, CONF_ALARM_LISTE, CONF_INFO_VOLUM,
-        CONF_ADVARSEL_SPILL, CONF_EKSTRA_SPILL, CONF_TALE_MAKS, CONF_TALE_MAKS_ALARM, CONF_HJEMKOMST_VENT, CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
+        CONF_ADVARSEL_SPILL, CONF_EKSTRA_SPILL, CONF_TALE_MAKS, CONF_TALE_MAKS_ALARM, CONF_HJEMKOMST_VENT, CONF_HJEMKOMST_RESERVE, CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
         CONF_TTS_RESERVE, CONF_RESERVE_SPRAK, CONF_RESERVE_STEMME,
         CONF_RESERVE_VED_FEIL, CONF_RESERVE_SEKUNDER, CONF_RESERVE_DIREKTE,
         *TEMPO_NOKLER.values(), CONF_PAUSE_FOR, CONF_SENK_MUSIKK,
