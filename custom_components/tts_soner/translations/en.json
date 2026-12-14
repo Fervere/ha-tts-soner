@@ -149,6 +149,7 @@
           "alarm_liste": "Selected alarm speakers",
           "alarm_gjenta": "Repeats within one playback",
           "alarm_pause": "Pause between repeats",
+          "tale_maks_alarm": "Longest alarm read aloud",
           "kvitter_gjenta_min": "Not acknowledged: repeat every",
           "kvitter_maks_min": "Not acknowledged: give up after",
           "stille_min": "'Stille' lasts",
@@ -159,6 +160,7 @@
           "alarm_liste": "Used with 'Only selected'.",
           "kvitter_gjenta_min": "For notifications sent with acknowledgement. 0 = never.",
           "kvitter_maks_min": "0 = never give up.",
+          "tale_maks_alarm": "An alarm is read several times on many speakers. Longer text gives the title, or the whole sentences that fit, so playback does not time out. Does not apply to an explicit tts_melding. 0 = same as other messages.",
           "brann_sensorer": "When one of these reports smoke: an alarm that must be acknowledged, on all speakers at alarm volume (also the nursery and at night), repeated every minute, with critical push to all recipients. It never gives up until acknowledged. Effektstyring uses the same detectors."
         }
       },

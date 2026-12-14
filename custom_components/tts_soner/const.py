@@ -62,6 +62,9 @@ EKSTRA_ADVARSEL = "advarsel_alarm"
 EKSTRA_VALG = (EKSTRA_ALLE, EKSTRA_SOM_SONENE, EKSTRA_ADVARSEL)
 # Lengre meldinger enn dette leses ikke opp i sin helhet (0 = ingen grense).
 CONF_TALE_MAKS = "tale_maks"
+# Alarm leses flere ganger og på mange høyttalere: kortere tekst, så Chime TTS rekker det.
+CONF_TALE_MAKS_ALARM = "tale_maks_alarm"
+STANDARD_TALE_MAKS_ALARM = 100
 CONF_PAUSE_FOR = "pause_for"
 CONF_SENK_MUSIKK = "senk_musikk"
 

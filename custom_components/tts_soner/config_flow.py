@@ -50,6 +50,8 @@ from .const import (
     CONF_BRANN_SENSORER,
     CONF_EKSTRA_SPILL,
     CONF_TALE_MAKS,
+    CONF_TALE_MAKS_ALARM,
+    STANDARD_TALE_MAKS_ALARM,
     EKSTRA_ALLE,
     EKSTRA_VALG,
     CHIME_LYDER,
@@ -223,6 +225,9 @@ ALARM_SKJEMA = vol.Schema(
         vol.Required(CONF_ALARM_GJENTA, default=STANDARD_ALARM_GJENTA): _tall(0, 5, 1),
         vol.Required(CONF_ALARM_PAUSE, default=STANDARD_ALARM_PAUSE): _tall(
             0, 5000, 100, "ms"
+        ),
+        vol.Required(CONF_TALE_MAKS_ALARM, default=STANDARD_TALE_MAKS_ALARM): _tall(
+            0, 1000, 10, "tegn"
         ),
         vol.Required(CONF_KVITTER_GJENTA, default=STANDARD_KVITTER_GJENTA): _tall(
             0, 60, 1, "min"

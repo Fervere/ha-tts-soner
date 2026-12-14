@@ -79,6 +79,9 @@ data:
 - Push og høyttalere gjentas til noen trykker **Kvitter**. Det kan gjøres i push-varselet, med knappen på dashbordet eller med `tts_soner.kvitter`.
 - **Stille** stopper lyden nå og holder høyttalerne stille en stund. Push fortsetter, og alarmen må fortsatt kvitteres.
 - **Aktiv alarm** (binary_sensor) er på så lenge noe venter på kvittering.
+- **Kort tale.** En alarm leses flere ganger på mange høyttalere, så teksten som leses opp, er kortere enn for andre meldinger: *Lengste alarm som leses opp* (standard 100 tegn, under *Innstillinger → Alarm*). Lengre tekst gir tittelen, eller hele setninger som får plass. Push får alltid hele teksten. Vil du bestemme selv, send en egen `tts_melding`.
+- **Kvitteres eller stilnes** alarmen mens talen lages eller den venter i køen, spilles den ikke. Gjentakelser hoper seg ikke opp: venter alarmen allerede i køen, legges den ikke inn en gang til.
+- **Feiler avspillingen** (f.eks. går Chime TTS ut på tid), prøves alarmen én gang til, enklere: én gjennomlesning, uten å vente på at musikk pauses.
 
 Eksempel: person i hagen om natta.
 
@@ -128,7 +131,7 @@ Fanen **Alarmliste** viser advarsler og alarmer slik et alarmsystem på en båt 
 Velg røykvarslerne under *Innstillinger → Alarm* (eller *Konfigurer → Alarm og kvittering*). Når en av dem melder røyk:
 
 - Alarm som må kvitteres, på **alle** høyttalere med alarmvolum, også babyrommet, gjesterommet og om natta.
-- Kritisk push til alle mottakerne (lyd selv på lydløs på iPhone, alarmkanalen på Android), med *Kvitter*.
+- Kritisk push til alle mottakerne (lyd selv på lydløs på iPhone, alarmkanalen på Android), med *Kvitter*. Den går også til telefoner der push er slått av med bryteren.
 - Gjentas hvert minutt og gir aldri opp før noen kvitterer.
 - Når røyken er borte, kommer en push om det, men alarmen må fortsatt kvitteres. I alarmlista blir den lyseblå.
 - En røykvarsler som mister kontakten, er ikke brann: det melder enhetsvakten som sikkerhetsutstyr.
@@ -202,7 +205,7 @@ Voice-satellitt) spilles samtidig som før.
 - **Baby sover** kan styres av sensorer, f.eks. en trykksensor i senga eller Frigate-tellingen på krybbekameraet (tall over 0 regnes som på). Den slås på etter *Vent før på* (standard 1 min) og av etter *Vent før av* (standard 15 min), så et kort besøk eller en baby som snur seg ikke slår den av og på. Slår du den **på** selv, er den låst på til neste *Babyrom fra* (standard 07:00): sensoren får ikke slå den av før da, heller ikke etter en omstart. Attributtet `laast_til` viser til når. Slår du den **av** selv, styrer sensoren igjen fra neste endring. En sensor som mister kontakt, endrer ingenting.
 - **Sover på gjesterommet**: sover dere selv der, slår du på denne bryteren (`switch.tts_soner_sover_pa_gjesterommet`). Da er gjesterommet et soverom: stille utenfor dagtid, som felles på dagtid. Alarm spilles som før. I Effektstyring kan du velge den under «Sover når» på ovnen i gjesterommet, så den ovnen prioriteres mens dere sover der.
 - **Gjester** kan følge en bryter dere allerede har (f.eks. `input_boolean.gjeste_modus`). Bryteren i TTS-soner styrer da den, begge veier. Er ingen valgt, har TTS-soner sin egen.
-- **Bortemodus**: velg *personer som må være ute*. Når alle er ute, og verken Gjester eller noen av *andre tegn på at noen er hjemme* (f.eks. `input_boolean.barnevakt`) er på, spilles ikke info og advarsler på sonene. De venter i **Nattkø** og sendes på push (har varselet alt push, sendes det ikke to ganger). Køen spilles når noen kommer hjem, eller straks en *hjemkomst-sensor* (f.eks. inngangsdøren) åpnes. Sover noen da, venter den til morgenen som vanlig. Alarmer spilles alltid, og ekstra-høyttalerne får meldingen med en gang. Ukjent posisjon teller som hjemme.
+- **Bortemodus**: velg *personer som må være ute*. Når alle er ute, og verken Gjester eller noen av *andre tegn på at noen er hjemme* (f.eks. `input_boolean.barnevakt`) er på, spilles ikke info og advarsler på sonene. De venter i **Nattkø** og sendes på push (har varselet alt push, sendes det ikke to ganger, og med `push: false` sendes det ingen). Køen spilles når noen kommer hjem, eller straks en *hjemkomst-sensor* (f.eks. inngangsdøren) åpnes. Sover noen da, venter den til morgenen som vanlig. Alarmer spilles alltid, og ekstra-høyttalerne får meldingen med en gang. Ukjent posisjon teller som hjemme.
 
 - **Dagtid** (som styrer nattvolumet) kan bestemmes av klokkeslett, av søvnsensorene (dag når ingen sover), eller begge. Sensoren `binary_sensor.tts_soner_dagtid` viser resultatet og kan brukes i andre automasjoner.
 - Søvnsensorer kan være av/på-sensorer (f.eks. søvnmodus på klokka) eller tekst-sensorer som fokusnavnet fra iPhone: tekst som «Søvn» eller «Sleep» regnes som sover.
@@ -286,6 +289,10 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 ## Oppsett
 
 **Konfigurer** på integrasjonen gir en meny: *Høyttalere og søvn*, *Push-mottakere*, *Volumgrenser*, *Lyd og stemme*, *Alarm og kvittering*, *Varsellogg*, *Enhetsvakt*.
+
+## Feilsøking
+
+Under *Innstillinger → Enheter og tjenester → TTS-soner → ⋮ → Last ned diagnostikk* får du en fil med oppsettet, hva som spiller og hvorfor, aktive alarmer og de siste avspillingene (med tid og feil fra Chime TTS). Push-mottakere og personer er skjult.
 
 ## Bytte ut et eksisterende Master-script
 

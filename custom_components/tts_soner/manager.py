@@ -4,7 +4,8 @@ from __future__ import annotations
 
 import asyncio
 from collections import deque
-from collections.abc import Callable
+from collections.abc import Callable, Iterator
+from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 import logging
@@ -27,6 +28,8 @@ from homeassistant.util import dt as dt_util, slugify
 from .const import (
     CONF_EKSTRA_SPILL,
     CONF_TALE_MAKS,
+    CONF_TALE_MAKS_ALARM,
+    STANDARD_TALE_MAKS_ALARM,
     EKSTRA_ADVARSEL,
     EKSTRA_ALLE,
     EKSTRA_SOM_SONENE,
@@ -330,6 +333,8 @@ class TtsSonerManager:
         self._spiller_maal: list[str] = []
         self._sov_sist = False
         self._lyttere: list[Callable[[], None]] = []
+        self._samler = 0
+        self._endret_under_samling = False
         self._ko: deque[_Jobb] = deque()
         self._signal = asyncio.Event()
         self._malinger: set[Callable[[], None]] = set()
@@ -612,9 +617,26 @@ class TtsSonerManager:
 
     @callback
     def oppdatert(self) -> None:
-        """Si fra til alle entiteter at noe er endret."""
+        """Si fra til alle entiteter at noe er endret.
+
+        Mens et varsel sendes (`_samlet`), samles endringene, så hver entitet
+        skrives én gang i stedet for mange."""
+        if self._samler:
+            self._endret_under_samling = True
+            return
         for tilbakekall in list(self._lyttere):
             tilbakekall()
+
+    @contextmanager
+    def _samlet(self) -> Iterator[None]:
+        self._samler += 1
+        try:
+            yield
+        finally:
+            self._samler -= 1
+            if not self._samler and self._endret_under_samling:
+                self._endret_under_samling = False
+                self.oppdatert()
 
     # --- Regler ---------------------------------------------------------------
 
@@ -691,7 +713,7 @@ class TtsSonerManager:
     # Lyd og stemme leses ved hver avspilling, så de trenger heller ingen omlasting.
     DIREKTE = {
         CONF_TESTHOYTTALER, CONF_TESTHOYTTALERE, CONF_ALARM_LISTE, CONF_INFO_VOLUM,
-        CONF_ADVARSEL_SPILL, CONF_EKSTRA_SPILL, CONF_TALE_MAKS, CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
+        CONF_ADVARSEL_SPILL, CONF_EKSTRA_SPILL, CONF_TALE_MAKS, CONF_TALE_MAKS_ALARM, CONF_TTS_PLATFORM, CONF_SPRAK, CONF_STEMME, CONF_TONEHOYDE,
         CONF_TTS_RESERVE, CONF_RESERVE_SPRAK, CONF_RESERVE_STEMME,
         CONF_RESERVE_VED_FEIL, CONF_RESERVE_SEKUNDER, CONF_RESERVE_DIREKTE,
         *TEMPO_NOKLER.values(), CONF_PAUSE_FOR, CONF_SENK_MUSIKK,
@@ -909,6 +931,17 @@ class TtsSonerManager:
             return prioritet == PRIORITET_ADVARSEL
         return True
 
+    def _tale_maks(self, prioritet: str) -> int:
+        """Lengste tekst som leses opp (0 = ingen grense). Alarm har egen, kortere grense:
+        den leses flere ganger på mange høyttalere, og må bli ferdig før Chime TTS gir opp."""
+        maks = int(_minutter(self.oppsett.get(CONF_TALE_MAKS), STANDARD_TALE_MAKS))
+        if prioritet != PRIORITET_ALARM:
+            return maks
+        alarm = int(_minutter(self.oppsett.get(CONF_TALE_MAKS_ALARM), STANDARD_TALE_MAKS_ALARM))
+        if alarm <= 0:
+            return maks
+        return min(maks, alarm) if maks > 0 else alarm
+
     def _skal_spille_soner(self, prioritet: str, varsle_tts: bool) -> bool:
         if prioritet == PRIORITET_ALARM:
             return varsle_tts or self.alarm_spill == ALARM_SPILL_ALLTID
@@ -920,7 +953,12 @@ class TtsSonerManager:
             )
         return varsle_tts
 
-    async def async_varsle(
+    async def async_varsle(self, *args: Any, **kwargs: Any) -> dict[str, Any]:
+        """Send et varsel (se `_async_varsle`). Entitetene oppdateres én gang til slutt."""
+        with self._samlet():
+            return await self._async_varsle(*args, **kwargs)
+
+    async def _async_varsle(
         self,
         melding: str,
         prioritet: str = PRIORITET_INFO,
@@ -947,12 +985,14 @@ class TtsSonerManager:
         normal_tilstand: str | None = None,
         kilde: str = KILDE_VARSLE,
         folges: bool = False,
+        tving_push: bool = False,
     ) -> dict[str, Any]:
         """Alt i ett: push, høyttalere, logg, alarmlista og eventuelt alarm som må kvitteres.
 
         Advarsler og alarmer havner i alarmlista. `entitet` sier når feilen er borte
         (når den får `normal_tilstand`, standard «off»). `folges` betyr at kilden selv
-        sier fra med `async_normal`.
+        sier fra med `async_normal`. `tving_push` sender også til telefoner der push
+        er slått av med bryteren (brann).
         """
         melding = (melding or "").strip()
         if not melding:
@@ -964,9 +1004,7 @@ class TtsSonerManager:
                 f"alarm_hoyttalere må være en av {', '.join(ALARM_MODUSER)}"
             )
         tale_ut = taletekst(
-            melding, tittel, tts_melding, int(_minutter(
-                self.oppsett.get(CONF_TALE_MAKS), STANDARD_TALE_MAKS
-            )),
+            melding, tittel, tts_melding, self._tale_maks(prioritet)
         ) or rens_tale(melding)
         varsel_id = ny_id()
         kvitter_id = slugify(alarm_id) if (kvittering and alarm_id) else (
@@ -979,12 +1017,14 @@ class TtsSonerManager:
         # tale: av = bare push og logg, ingen høyttaler (heller ikke ekstra).
         soner = tale and self._skal_spille_soner(prioritet, varsle_tts)
         ekstra = tale and self.skal_spille_ekstra(prioritet, soner)
-        valgte = self.aktive_mottakere(mottakere) if push else []
+        valgte = self.aktive_mottakere(mottakere, tving=tving_push) if push else []
         svar: dict[str, Any] = {"varsel_id": varsel_id, "tag": tag}
 
         # En alarm med samme id som allerede er aktiv, erstattes.
+        # Den gamle teksten som venter i køen, skal ikke spilles.
         if kvitter_id and kvitter_id in self.alarmer.alarmer:
             self.alarmer.fjern(kvitter_id)
+            self._ko = deque(j for j in self._ko if j.alarm_id != kvitter_id)
 
         # Push først, så telefonene får det med en gang.
         push_felt = {
@@ -1003,7 +1043,9 @@ class TtsSonerManager:
                 hoyttaler_svar = await self.async_say(
                     tale_ut, prioritet, ignorer_sovn=ignorer_sovn, soner=soner,
                     alarm_modus=alarm_hoyttalere, alarm_id=kvitter_id,
-                    pushet=bool(svar["push"]), ekstra=ekstra,
+                    # Push er alt avgjort her (også push: false), så bortemodus skal
+                    # ikke sende en ekstra til alle mottakerne.
+                    pushet=True, ekstra=ekstra,
                 )
         elif soner:
             _LOGGER.warning("Chime TTS mangler, kan ikke spille '%s'", tale_ut)
@@ -1088,8 +1130,10 @@ class TtsSonerManager:
 
     # --- Push -----------------------------------------------------------------
 
-    def aktive_mottakere(self, onsket: list[str] | None) -> list[str]:
+    def aktive_mottakere(self, onsket: list[str] | None, tving: bool = False) -> list[str]:
         valgte = list(self.mottakere) if onsket is None else [mottaker_id(m) for m in onsket]
+        if tving:
+            return valgte
         return [m for m in valgte if m not in self.push_av]
 
     async def _async_push(self, mottakere: list[str], felt: dict[str, Any]) -> list[str]:
@@ -1123,14 +1167,19 @@ class TtsSonerManager:
         return [m for m in resultater if m]
 
     async def _async_fjern_push(self, mottakere: list[str], tag: str) -> None:
-        for mottaker in mottakere:
-            if self.hass.services.has_service("notify", mottaker):
-                try:
-                    await self.hass.services.async_call(
-                        "notify", mottaker, fjern_push(tag), blocking=True
-                    )
-                except Exception as err:  # noqa: BLE001
-                    _LOGGER.debug("Klarte ikke å fjerne push hos %s: %s", mottaker, err)
+        """Fjern varselet fra alle telefonene samtidig."""
+
+        async def _fjern(mottaker: str) -> None:
+            if not self.hass.services.has_service("notify", mottaker):
+                return
+            try:
+                await self.hass.services.async_call(
+                    "notify", mottaker, fjern_push(tag), blocking=True
+                )
+            except Exception as err:  # noqa: BLE001
+                _LOGGER.debug("Klarte ikke å fjerne push hos %s: %s", mottaker, err)
+
+        await asyncio.gather(*(_fjern(m) for m in mottakere))
 
     # --- Knapper i push ------------------------------------------------------
 
@@ -1212,23 +1261,38 @@ class TtsSonerManager:
     async def _async_gjenta_alarm(self, alarm: dict[str, Any]) -> None:
         """Send push på nytt og spill på høyttalerne, hvis ikke stilnet."""
         await self._async_push(alarm["mottakere"], alarm["push"])
-        stille_til = alarm.get("stille_til")
-        stilnet = stille_til and dt_util.now() < dt_util.parse_datetime(stille_til)
+        jobb = _Jobb(
+            alarm["tale"], alarm["push"]["prioritet"],
+            soner=alarm["soner"], ekstra=alarm.get("ekstra", True),
+            alarm_modus=alarm.get("alarm_modus"), alarm_id=alarm["id"],
+        )
         tale = alarm["soner"] or alarm.get("ekstra", True)
-        if tale and not stilnet and self.hass.services.has_service(CHIME_TTS, "say"):
-            self._legg_i_ko(
-                _Jobb(
-                    alarm["tale"], alarm["push"]["prioritet"],
-                    soner=alarm["soner"], ekstra=alarm.get("ekstra", True),
-                    alarm_modus=alarm.get("alarm_modus"), alarm_id=alarm["id"],
-                )
-            )
+        if not tale or not self._alarm_aktiv(jobb):
+            return
+        if not self.hass.services.has_service(CHIME_TTS, "say"):
+            return
+        # Venter den samme alarmen allerede i køen, er det nok med den: tar
+        # avspillingen lengre tid enn gjentakelsen, skal de ikke hope seg opp.
+        if any(j.alarm_id == jobb.alarm_id for j in self._ko):
+            _LOGGER.debug("Alarmen %s venter allerede i køen", jobb.alarm_id)
+            return
+        self._legg_i_ko(jobb)
 
     def _valgte_alarmer(self, alarm_id: str | None) -> list[str]:
         if alarm_id:
             alarm_id = slugify(alarm_id)
             return [alarm_id] if alarm_id in self.alarmer.alarmer else []
         return list(self.alarmer.alarmer)
+
+    def _alarm_aktiv(self, jobb: _Jobb) -> bool:
+        """Skal alarmen bak jobben fortsatt høres (ikke kvittert eller stilnet)?
+        Jobber uten alarm: alltid."""
+        if jobb.alarm_id is None:
+            return True
+        if (alarm := self.alarmer.alarmer.get(jobb.alarm_id)) is None:
+            return False
+        stille_til = dt_util.parse_datetime(alarm.get("stille_til") or "")
+        return stille_til is None or dt_util.now() >= stille_til
 
     async def _stopp(self, maal: list[str]) -> None:
         """Stopp avspillingen på høyttalerne (etter at den hang)."""
@@ -1587,7 +1651,9 @@ class TtsSonerManager:
             "announce": senk,
             "fade_audio": senk,
             "join_players": False,
-            "cache": prioritet != PRIORITET_ALARM,
+            # Talen er laget på forhånd med cache (_velg_stemme), og en alarm som
+            # gjentas, har samme tekst: uten cache lages alt på nytt hver gang.
+            "cache": True,
         }
         if stemme.sprak:
             data[CONF_SPRAK] = stemme.sprak
@@ -1725,12 +1791,28 @@ class TtsSonerManager:
             "Spiller '%s' på %s (%s, %s, grupper %s)", jobb.melding, plan.maal,
             plan.modus, stemme.motor, grupper,
         )
+        if not self._alarm_aktiv(jobb):
+            _LOGGER.debug("Alarmen '%s' ble kvittert før den rakk å spille", jobb.melding)
+            return {**svar, "status": "kvittert"}
         maling = self._start_maling([*grupper, *deling[1]] if deling else list(plan.maal))
+        data = self.chime_data(jobb.melding, jobb.prioritet, plan, stemme)
         try:
             async with asyncio.timeout(SPILL_MAKS):
-                await self._si(
-                    self.chime_data(jobb.melding, jobb.prioritet, plan, stemme), plan, deling
-                )
+                try:
+                    await self._si(data, plan, deling)
+                except Exception as err:
+                    if jobb.prioritet != PRIORITET_ALARM or not self._alarm_aktiv(jobb):
+                        raise
+                    # En alarm skal høres. Prøv én gang til, enklere: én gjennomlesning,
+                    # uten å vente på at musikk pauses, og uten grupper.
+                    _LOGGER.warning(
+                        "Alarmen '%s' feilet (%s). Prøver igjen, enklere.", jobb.melding, err
+                    )
+                    rad["chime_feil"] = f"{err or type(err).__name__} (prøvde igjen)"
+                    enkel = {k: v for k, v in data.items() if k not in ("repeat", "repeat_delay")}
+                    enkel.update(announce=False, fade_audio=False)
+                    await self._si(enkel, plan, None)
+                    svar["prov_igjen"] = True
         except TimeoutError:
             rad["chime_feil"] = f"brukte mer enn {SPILL_MAKS} s, hoppet videre"
             _LOGGER.warning(

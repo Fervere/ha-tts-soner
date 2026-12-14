@@ -149,6 +149,7 @@
           "alarm_liste": "Valgte alarmhøyttalere",
           "alarm_gjenta": "Gjenta i samme avspilling (antall)",
           "alarm_pause": "Pause mellom gjentakelser",
+          "tale_maks_alarm": "Lengste alarm som leses opp",
           "kvitter_gjenta_min": "Ikke kvittert: gjenta hvert",
           "kvitter_maks_min": "Ikke kvittert: gi opp etter",
           "stille_min": "«Stille» varer i",
@@ -159,6 +160,7 @@
           "alarm_liste": "Brukes når «Bare valgte» er valgt.",
           "kvitter_gjenta_min": "Gjelder varsler sendt med kvittering. 0 = ikke gjenta.",
           "kvitter_maks_min": "0 = aldri gi opp.",
+          "tale_maks_alarm": "En alarm leses flere ganger og på mange høyttalere. Lengre tekst gir tittelen eller hele setninger som får plass, så avspillingen ikke går ut på tid. Gjelder ikke en egen tts_melding. 0 = som vanlige meldinger.",
           "brann_sensorer": "Når en av disse melder røyk: alarm som må kvitteres, på alle høyttalere med alarmvolum (også babyrommet og om natta), gjentatt hvert minutt, og kritisk push til alle mottakerne. Den gir aldri opp før noen kvitterer. Effektstyring henter de samme røykvarslerne herfra."
         }
       },

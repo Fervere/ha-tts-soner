@@ -1420,3 +1420,149 @@ async def test_brannmelder_som_faller_ut_under_brann_er_ikke_roykfri(
     await _vent_paa_ko(hass)
     assert push_kall[KV][-1].data["title"] == "Røyken er borte"
     assert {r["id"]: r["status"] for r in liste.liste()} == {"brann": "normal"}
+
+
+# --- Alarmer som skal høres ------------------------------------------------------
+
+SIKRING = (
+    "Sikring truet. 50.4 A. Billading stoppet og alle prioriterte laster koblet ut. "
+    "Størst akkurat nå: bereder 1,8 kW, ventilasjon 0,8 kW, soverom varme 0,8 kW."
+)
+
+
+async def test_lang_alarm_kortes_og_caches(hass, freezer, chime_kall, push_kall):
+    """En lang alarm leses kortere, så Chime TTS rekker den før tidsgrensen."""
+    await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(hass, SIKRING, prioritet="alarm")
+    await _vent_paa_ko(hass)
+    data = chime_kall[0].data
+    assert data["message"] == (
+        "Sikring truet. 50.4 A. Billading stoppet og alle prioriterte laster koblet ut."
+    )
+    assert data["cache"] is True
+    assert push_kall[KV][0].data["message"] == SIKRING  # Push får hele teksten.
+
+    # Samme tekst som advarsel leses i sin helhet (under 250 tegn).
+    chime_kall.clear()
+    await _varsle(hass, SIKRING, prioritet="advarsel")
+    await _vent_paa_ko(hass)
+    assert chime_kall[0].data["message"] == SIKRING
+
+
+async def test_alarm_som_feiler_provs_igjen_enklere(hass, freezer, push_kall):
+    kall: list[ServiceCall] = []
+
+    async def _say(call: ServiceCall) -> None:
+        kall.append(call)
+        if len(kall) == 1:
+            raise HomeAssistantError("Service call timed out after 80.0s")
+
+    hass.services.async_register("chime_tts", "say", _say)
+    await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(hass, "Vannlekkasje!", prioritet="alarm", kvittering=True, alarm_id="vann")
+    await _vent_paa_ko(hass)
+    assert len(kall) == 2
+    assert kall[0].data["repeat"] == 2
+    assert "repeat" not in kall[1].data
+    assert kall[1].data["announce"] is False and kall[1].data["fade_audio"] is False
+
+    # Vanlige meldinger prøves ikke igjen.
+    kall.clear()
+    kall.append(None)  # Neste kall er nummer to: feiler ikke, så legg inn en feil selv.
+
+    async def _feil(call: ServiceCall) -> None:
+        kall.append(call)
+        raise HomeAssistantError("feil")
+
+    hass.services.async_register("chime_tts", "say", _feil)
+    with pytest.raises(HomeAssistantError):
+        await _si(hass, "Hei")
+    assert len(kall) == 2
+
+
+async def test_alarm_kvittert_mens_talen_lages_spilles_ikke(
+    hass, freezer, chime_kall, push_kall, monkeypatch
+):
+    from custom_components.tts_soner import manager as manager_modul
+
+    slipp = asyncio.Event()
+    startet = asyncio.Event()
+
+    async def _treg_tale(self, stemme, melding, grense):
+        startet.set()
+        await slipp.wait()
+        return 0.1
+
+    monkeypatch.setattr(manager_modul.TtsSonerManager, "_lag_tale", _treg_tale)
+    hass.services.async_register("media_player", "media_stop", lambda call: None)
+    await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(hass, "Vannlekkasje!", prioritet="alarm", kvittering=True, alarm_id="vann")
+    await asyncio.wait_for(startet.wait(), 5)
+    await hass.services.async_call(DOMAIN, "kvitter", {"alarm_id": "vann"}, blocking=True)
+    slipp.set()
+    await _vent_paa_ko(hass)
+    assert chime_kall == []
+
+
+async def test_alarm_gjentakelser_hoper_seg_ikke_opp(hass, freezer, push_kall):
+    henger = asyncio.Event()
+    spilt: list[str] = []
+
+    async def _say(call: ServiceCall) -> None:
+        spilt.append(call.data["message"])
+        await henger.wait()
+
+    hass.services.async_register("chime_tts", "say", _say)
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    manager = entry.runtime_data
+    await _varsle(hass, "Vannlekkasje!", prioritet="alarm", kvittering=True, alarm_id="vann")
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert spilt == ["Vannlekkasje!"]  # Henger i avspillingen.
+    alarm = manager.alarmer.alarmer["vann"]
+    for _ in range(3):
+        await manager._async_gjenta_alarm(alarm)
+    assert [j.alarm_id for j in manager._ko] == ["vann"]
+
+    # Samme alarm_id på nytt: den gamle teksten i køen fjernes.
+    await _varsle(hass, "Vannlekkasje på badet!", prioritet="alarm", kvittering=True,
+                  alarm_id="vann")
+    assert [j.melding for j in manager._ko] == ["Vannlekkasje på badet!"]
+    henger.set()
+    await _vent_paa_ko(hass)
+
+
+async def test_push_false_gir_ingen_push_naar_alle_er_ute(hass, freezer, chime_kall, push_kall):
+    hass.states.async_set("person.a", "not_home")
+    await _sett_opp(hass, freezer, "10:00:00", borte_personer=["person.a"])
+    svar = await _varsle(hass, "Vaskemaskinen er ferdig", varsle_tts=True, push=False)
+    assert svar["hoyttalere"]["status"] == "borte"
+    assert push_kall[KV] == [] and push_kall[SARAH] == []
+    # Bare én mottaker valgt: de andre får heller ikke en ekstra.
+    await _varsle(hass, "Posten", varsle_tts=True, mottakere=[KV])
+    assert len(push_kall[KV]) == 1 and push_kall[SARAH] == []
+
+
+async def test_brannalarm_gaar_ogsaa_til_telefon_med_push_av(hass, freezer, chime_kall, push_kall):
+    hass.states.async_set("binary_sensor.royk_kjeller", "off")
+    entry = await _sett_opp(hass, freezer, "10:00:00", brann_sensorer=["binary_sensor.royk_kjeller"])
+    entry.runtime_data.push_av.add(SARAH)
+    await _varsle(hass, "Vanlig info")
+    assert push_kall[SARAH] == []
+    hass.states.async_set("binary_sensor.royk_kjeller", "on")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert push_kall[SARAH][0].data["title"] == "🔥 Brannalarm"
+
+
+async def test_diagnostikk_skjuler_mottakere(hass, freezer, chime_kall, push_kall):
+    from custom_components.tts_soner.diagnostics import async_get_config_entry_diagnostics
+
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    await _varsle(hass, "Vannlekkasje!", prioritet="alarm", kvittering=True, alarm_id="vann")
+    await _vent_paa_ko(hass)
+    diag = await async_get_config_entry_diagnostics(hass, entry)
+    assert diag["oppsett"]["mottakere"] == "**REDACTED**"
+    assert diag["chime_tts"] is True
+    assert diag["alarmer"][0]["id"] == "vann" and "mottakere" not in diag["alarmer"][0]
+    assert diag["tilstand"]["modus"] == "Normal"
