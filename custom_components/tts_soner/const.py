@@ -68,6 +68,24 @@ STANDARD_TALE_MAKS_ALARM = 100
 CONF_PAUSE_FOR = "pause_for"
 CONF_SENK_MUSIKK = "senk_musikk"
 
+# Julemodus: en lokal språkmodell (AI-oppgave eller samtaleagent) skriver om
+# meldingen til noe julete før den leses opp. Feiler den, leses originalen.
+CONF_JUL_AGENT = "jul_agent"
+CONF_JUL_INSTRUKS = "jul_instruks"
+CONF_JUL_PRIORITETER = "jul_prioriteter"
+CONF_JUL_SEKUNDER = "jul_sekunder"
+STANDARD_JUL_PRIORITETER = ["info", "advarsel"]
+STANDARD_JUL_SEKUNDER = 10
+# Hvor lenge en omskrevet melding gjenbrukes (samme tekst til ekstra-høyttalerne,
+# gjenta siste og gjentatte varsler), i sekunder.
+JUL_HUSK_S = 300
+STANDARD_JUL_INSTRUKS = (
+    "Skriv om husvarselet under så det blir julete og koselig, gjerne som om nissen sier det. "
+    "Behold all viktig informasjon: tall, steder, tider, navn og hva som må gjøres. "
+    "Svar bare med den nye teksten på norsk bokmål, uten anførselstegn, emoji eller forklaring. "
+    "Maks to korte setninger."
+)
+
 STANDARD_TTS_PLATFORM = "edge_tts_service_edge_tts"
 STANDARD_CHIME_INFO = "bright"
 STANDARD_CHIME_ADVARSEL = "drumroll"

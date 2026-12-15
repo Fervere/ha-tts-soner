@@ -93,6 +93,7 @@ const BRYTERE = [
   ["gjester", "Gjester", "mdi:account-group"],
   ["sover_gjesterom", "Sover på gjesterommet", "mdi:bed-outline"],
   ["testmodus", "Testmodus", "mdi:test-tube"],
+  ["julemodus", "Julemodus", "mdi:pine-tree"],
 ];
 
 // [nøkkel, navn, undertekst, tak som bare gjelder denne]
@@ -117,6 +118,7 @@ const SEKSJON_NAVN = {
   natt: ["Natteregler: hva spiller om natta", "mdi:weather-night"],
   lyd: ["Lyd og stemme", "mdi:account-voice"],
   logg: ["Varsellogg", "mdi:history"],
+  jul: ["Julemodus: meldingene skrives om av en språkmodell", "mdi:pine-tree"],
   enhetsvakt: ["Enhetsvakt", "mdi:shield-check-outline"],
 };
 
@@ -1643,7 +1645,8 @@ class TtsSonerPanel extends HTMLElement {
           .join("");
         return `<li class="siste-rad"><div class="navn">
           <div><span class="chip ${p.klasse}">${p.navn}</span> <b>${esc(r.melding || "")}</b></div>
-          <div class="dempet liten">${tid} · ${esc(motorNavn(r.motor))}${r.reserve ? ` · ${RESERVE[r.reserve]}` : ""}${r.reserve_feil ? ` · reservestemmen feilet: ${esc(r.reserve_feil)}` : ""}${r.hoved_feil && !r.reserve ? ` · ${esc(r.hoved_feil)}` : ""} · kø ${sek(r.ko_s)} · tale ${sek(r.generering_s)} · til lyd ${sek(r.totalt_s)}${r.chime_feil ? ` · feil: ${esc(r.chime_feil)}` : ""}</div>
+          ${r.jul ? `<div class="liten">🎄 ${esc(r.jul)}</div>` : ""}
+          <div class="dempet liten">${tid} · ${esc(motorNavn(r.motor))}${r.jul_s != null ? ` · julemodus ${sek(r.jul_s)}` : ""}${r.jul_feil ? ` · julemodus feilet: ${esc(r.jul_feil)}` : ""}${r.reserve ? ` · ${RESERVE[r.reserve]}` : ""}${r.reserve_feil ? ` · reservestemmen feilet: ${esc(r.reserve_feil)}` : ""}${r.hoved_feil && !r.reserve ? ` · ${esc(r.hoved_feil)}` : ""} · kø ${sek(r.ko_s)} · tale ${sek(r.generering_s)} · til lyd ${sek(r.totalt_s)}${r.chime_feil ? ` · feil: ${esc(r.chime_feil)}` : ""}</div>
           <div class="chips">${hoyt}</div></div></li>`;
       })
       .join("");
@@ -1830,6 +1833,7 @@ actions:
       ["gjester", "Gjester", "Gjesterommet spiller ikke."],
       ["sover_gjesterom", "Sover på gjesterommet", "Dere sover selv på gjesterommet: det er stille om natta og som felles på dagtid. Effektstyring kan bruke den som sove-signal for ovnen der."],
       ["testmodus", "Testmodus", "Alt spilles bare på testhøyttalerne."],
+      ["julemodus", "Julemodus", "Meldingene skrives om til noe julete av en språkmodell før de leses opp. Push får originalteksten."],
       ["aktiv_alarm", "Aktiv alarm", "På så lenge en alarm venter på kvittering. Attributtet «alarmer» viser hvilke."],
       ["modus", "Modus", "Dag, natt, baby sover osv. Tekst du kan vise på et dashbord."],
       ["aktive_hoyttalere", "Aktive høyttalere", "Hvor mange som får neste melding. Attributtene viser hvilke og hvorfor."],
@@ -2552,6 +2556,9 @@ actions:
       case "entity":
       case "entities":
         kontroll = this._entitetVelger(f, v);
+        break;
+      case "textarea":
+        kontroll = `<textarea rows="4" data-change="felt" data-key="${f.key}">${esc(v ?? "")}</textarea>`;
         break;
       case "boolean":
         return `<div class="felt ${endret}"><label class="hake stor-hake"><input type="checkbox" data-change="felt" data-key="${f.key}" ${v ? "checked" : ""}><span>${esc(f.label)}</span></label>${hjelp}</div>`;

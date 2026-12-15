@@ -1,4 +1,4 @@
-"""Brytere: hovedbryter, baby sover, gjester, testmodus og én per høyttaler."""
+"""Brytere: hovedbryter, baby sover, gjester, testmodus, julemodus og én per høyttaler."""
 
 from __future__ import annotations
 
@@ -25,6 +25,7 @@ KONTROLLER: list[tuple[str, str, str]] = [
     ("gjester", "Gjester", "mdi:account-group"),
     ("sover_gjesterom", "Sover på gjesterommet", "mdi:bed-outline"),
     ("testmodus", "Testmodus", "mdi:test-tube"),
+    ("julemodus", "Julemodus", "mdi:pine-tree"),
 ]
 
 ROLLENAVN = {

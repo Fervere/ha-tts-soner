@@ -24,7 +24,8 @@
           "logg": "Log",
           "automatikk": "Automation (baby, guests)",
           "enhetsvakt": "Device watch (equipment that stops working)",
-          "natt": "Night rules"
+          "natt": "Night rules",
+          "jul": "Christmas mode (language model)"
         },
         "data_description": {}
       },
@@ -255,6 +256,22 @@
           "natt_babyrom_advarsel": "Children's room: warnings",
           "natt_gjesterom_info": "Guest room: info",
           "natt_gjesterom_advarsel": "Guest room: warnings"
+        }
+      },
+      "jul": {
+        "title": "TTS-soner – Christmas mode",
+        "description": "When the «Julemodus» switch is on, a local language model rewrites each message into something Christmassy before it is spoken. If the model does not answer in time, the original message is spoken. Push always gets the original text.",
+        "data": {
+          "jul_agent": "Language model (AI task or conversation agent)",
+          "jul_instruks": "Instructions to the language model",
+          "jul_prioriteter": "Rewrite these priorities",
+          "jul_sekunder": "Wait at most for the language model"
+        },
+        "data_description": {
+          "jul_agent": "Empty = Home Assistant's default AI task. An AI task (ai_task) is best: it keeps no conversation and does not control the house.",
+          "jul_instruks": "The message is appended at the end.",
+          "jul_prioriteter": "Alarm is off by default, so an alarm is never ambiguous or delayed.",
+          "jul_sekunder": "If the model takes longer, the original message is spoken."
         }
       }
     },

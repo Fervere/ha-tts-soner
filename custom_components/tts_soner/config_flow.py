@@ -27,6 +27,7 @@ from homeassistant.helpers.selector import (
     SelectSelector,
     SelectSelectorConfig,
     TextSelector,
+    TextSelectorConfig,
     TimeSelector,
 )
 
@@ -47,6 +48,13 @@ from .logic import (
     natt_nokkel,
 )
 from .const import (
+    CONF_JUL_AGENT,
+    CONF_JUL_INSTRUKS,
+    CONF_JUL_PRIORITETER,
+    CONF_JUL_SEKUNDER,
+    STANDARD_JUL_INSTRUKS,
+    STANDARD_JUL_PRIORITETER,
+    STANDARD_JUL_SEKUNDER,
     CONF_BRANN_SENSORER,
     CONF_EKSTRA_SPILL,
     CONF_TALE_MAKS,
@@ -397,6 +405,27 @@ LYD_SKJEMA = vol.Schema(
     }
 )
 
+# Julemodus: slås av og på med bryteren «Julemodus». Uten valgt agent brukes
+# standard AI-oppgave fra Home Assistant (Innstillinger → System → Generelt).
+JUL_SKJEMA = vol.Schema(
+    {
+        vol.Optional(CONF_JUL_AGENT): EntitySelector(
+            EntitySelectorConfig(domain=["ai_task", "conversation"])
+        ),
+        vol.Required(CONF_JUL_INSTRUKS, default=STANDARD_JUL_INSTRUKS): TextSelector(
+            TextSelectorConfig(multiline=True)
+        ),
+        vol.Required(CONF_JUL_PRIORITETER, default=STANDARD_JUL_PRIORITETER): SelectSelector(
+            SelectSelectorConfig(
+                options=[PRIORITET_INFO, PRIORITET_ADVARSEL, PRIORITET_ALARM],
+                multiple=True,
+                translation_key="prioritet",
+            )
+        ),
+        vol.Required(CONF_JUL_SEKUNDER, default=STANDARD_JUL_SEKUNDER): _tall(1, 60, 1, "s"),
+    }
+)
+
 
 def _notify_valg(hass: HomeAssistant, valgte: list[str]) -> list[str]:
     """Notify-handlingene som finnes (mobilappene først), pluss de som er valgt."""
@@ -514,7 +543,7 @@ class TtsSonerOptionsFlow(OptionsFlow):
             step_id="init",
             menu_options=[
                 "hoyttalere", "push", "automatikk", "volum", "natt", "lyd", "alarm", "logg",
-                "enhetsvakt",
+                "enhetsvakt", "jul",
             ],
         )
 
@@ -647,4 +676,16 @@ class TtsSonerOptionsFlow(OptionsFlow):
                 skjema, {**self.config_entry.options, **(user_input or {})}
             ),
             errors=feil,
+        )
+
+    async def async_step_jul(
+        self, user_input: dict[str, Any] | None = None
+    ) -> ConfigFlowResult:
+        if user_input is not None:
+            return self._lagre(JUL_SKJEMA, user_input)
+        return self.async_show_form(
+            step_id="jul",
+            data_schema=self.add_suggested_values_to_schema(
+                JUL_SKJEMA, dict(self.config_entry.options)
+            ),
         )

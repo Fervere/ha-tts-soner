@@ -32,6 +32,7 @@ from .config_flow import (
     AUTOMATIKK_SKJEMA,
     ENHETSVAKT_SKJEMA,
     HOYTTALER_SKJEMA,
+    JUL_SKJEMA,
     LOGG_SKJEMA,
     LYD_SKJEMA,
     NATT_SKJEMA,
@@ -93,12 +94,13 @@ SEKSJONER: list[tuple[str, vol.Schema, list[str] | None]] = [
     ("alarm", ALARM_SKJEMA, None),
     ("lyd", LYD_SKJEMA, None),
     ("logg", LOGG_SKJEMA, None),
+    ("jul", JUL_SKJEMA, None),
     # Vises i egen fane, «Enhetsvakt».
     ("enhetsvakt", ENHETSVAKT_SKJEMA, None),
 ]
 ALLE_SKJEMA = (
     HOYTTALER_SKJEMA, AUTOMATIKK_SKJEMA, NATT_SKJEMA, ALARM_SKJEMA, LYD_SKJEMA, VOLUM_SKJEMA,
-    LOGG_SKJEMA, ENHETSVAKT_SKJEMA,
+    LOGG_SKJEMA, ENHETSVAKT_SKJEMA, JUL_SKJEMA,
 )
 MOTTAKER_NOKLER = (CONF_MOTTAKERE, CONF_EV_MOTTAKERE)
 
@@ -239,6 +241,8 @@ def _beskriv(nokkel: str, felt: Any, tekster: dict[str, Any]) -> dict[str, Any]:
                   labels={v: etiketter.get(v, v) for v in valg})
     elif isinstance(felt, selector.TimeSelector):
         ut.update(type="time")
+    elif isinstance(felt, selector.TextSelector) and felt.config.get("multiline"):
+        ut.update(type="textarea")
     elif isinstance(felt, selector.EntitySelector):
         domene = felt.config.get("domain")
         ut.update(type="entities" if felt.config.get("multiple") else "entity",

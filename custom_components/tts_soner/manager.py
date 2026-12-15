@@ -26,6 +26,14 @@ from homeassistant.helpers.start import async_at_started
 from homeassistant.util import dt as dt_util, slugify
 
 from .const import (
+    CONF_JUL_AGENT,
+    CONF_JUL_INSTRUKS,
+    CONF_JUL_PRIORITETER,
+    CONF_JUL_SEKUNDER,
+    JUL_HUSK_S,
+    STANDARD_JUL_INSTRUKS,
+    STANDARD_JUL_PRIORITETER,
+    STANDARD_JUL_SEKUNDER,
     CONF_EKSTRA_SPILL,
     CONF_TALE_MAKS,
     CONF_TALE_MAKS_ALARM,
@@ -150,6 +158,7 @@ from .logic import (
     i_tidsrom,
     lag_plan,
     les_natteregler,
+    _kort,
     rens_tale,
     taletekst,
 )
@@ -233,6 +242,8 @@ class _Jobb:
     alarm_modus: str | None = None
     alarm_id: str | None = None
     fremtid: asyncio.Future[dict[str, Any]] | None = None
+    # Det som faktisk leses opp, når det er annet enn meldingen (julemodus).
+    tale: str | None = None
     opprettet: float = field(default_factory=time.monotonic)
 
 
@@ -343,6 +354,8 @@ class TtsSonerManager:
         self._ko: deque[_Jobb] = deque()
         self._signal = asyncio.Event()
         self._malinger: set[Callable[[], None]] = set()
+        # Julemodus: original -> (omskrevet, når), så samme melding leses likt.
+        self._jul_husk: dict[str, tuple[str, float]] = {}
         self.enhetsvakt = Enhetsvakt(hass, self)
         self.brannvakt = Brannvakt(hass, self)
 
@@ -766,6 +779,7 @@ class TtsSonerManager:
         CONF_EV_UNNTAK_ENHETER, CONF_EV_UNNTAK_OMRADER, CONF_EV_UNNTAK_INTEGRASJONER,
         CONF_EV_UTEN_ENHET, CONF_EV_LAGRE, *NATT_NOKLER,
         *CONF_EV_MODUS.values(), *CONF_EV_PRIORITET.values(), *CONF_EV_VENT.values(),
+        CONF_JUL_AGENT, CONF_JUL_INSTRUKS, CONF_JUL_PRIORITETER, CONF_JUL_SEKUNDER,
     }
 
     @callback
@@ -1521,6 +1535,83 @@ class TtsSonerManager:
         except Exception as err:  # noqa: BLE001 - alle feil fra TTS-motoren
             return time.monotonic() - start, str(err) or type(err).__name__
 
+    # --- Julemodus -----------------------------------------------------------------
+
+    def jul_gjelder(self, prioritet: str) -> bool:
+        """Skal meldinger med denne prioriteten skrives om nå?"""
+        if not self.tilstand.julemodus:
+            return False
+        valgte = self.oppsett.get(CONF_JUL_PRIORITETER)
+        if valgte is None:
+            valgte = STANDARD_JUL_PRIORITETER
+        return prioritet in valgte
+
+    async def _julete(self, jobb: _Jobb) -> dict[str, Any]:
+        """Skriv meldingen om til noe julete med språkmodellen.
+
+        Gir {"brukt", "tekst", "sekunder", "feil"}. Feiler modellen, eller bruker den
+        for lang tid, er tekst None, og den vanlige meldingen leses. Et varsel skal
+        aldri bli borte fordi nissen ikke svarer."""
+        ut: dict[str, Any] = {"brukt": False, "tekst": None, "sekunder": None, "feil": None}
+        if not self._jul_for_jobb(jobb):
+            return ut
+        ut["brukt"] = True
+        na = time.monotonic()
+        self._jul_husk = {k: v for k, v in self._jul_husk.items() if na - v[1] < JUL_HUSK_S}
+        if (husket := self._jul_husk.get(jobb.melding)) is not None:
+            ut.update(tekst=husket[0], sekunder=0.0)
+            return ut
+        grense = _minutter(self.oppsett.get(CONF_JUL_SEKUNDER), STANDARD_JUL_SEKUNDER)
+        try:
+            async with asyncio.timeout(grense or STANDARD_JUL_SEKUNDER):
+                svar = await self._spor_modellen(jobb.melding)
+        except TimeoutError:
+            ut["feil"] = f"brukte mer enn {grense:g} s"
+        except Exception as err:  # noqa: BLE001 - alle feil fra modellen
+            ut["feil"] = str(err) or type(err).__name__
+        else:
+            tekst = rens_tale(svar).strip(' "\'«»')
+            if not tekst:
+                ut["feil"] = "tomt svar"
+            else:
+                maks = self._tale_maks(jobb.prioritet)
+                if maks > 0:
+                    tekst = _kort(tekst, maks)
+                ut["tekst"] = tekst
+                self._jul_husk[jobb.melding] = (tekst, time.monotonic())
+        ut["sekunder"] = time.monotonic() - na
+        if ut["feil"]:
+            _LOGGER.warning(
+                "Julemodus: leser den vanlige meldingen fordi språkmodellen %s", ut["feil"]
+            )
+        return ut
+
+    def _jul_for_jobb(self, jobb: _Jobb) -> bool:
+        return self.jul_gjelder(jobb.prioritet) and bool(jobb.melding.strip())
+
+    async def _spor_modellen(self, melding: str) -> str:
+        """Send instruksen og meldingen til AI-oppgaven eller samtaleagenten."""
+        agent = str(self.oppsett.get(CONF_JUL_AGENT) or "").strip()
+        instruks = str(self.oppsett.get(CONF_JUL_INSTRUKS) or "").strip() or STANDARD_JUL_INSTRUKS
+        tekst = f"{instruks}\n\nVarsel: {melding}"
+        if agent.startswith("conversation."):
+            svar = await self.hass.services.async_call(
+                "conversation", "process",
+                {"text": tekst, "agent_id": agent, "language": self.hass.config.language},
+                blocking=True, return_response=True,
+            )
+            tale = (((svar or {}).get("response") or {}).get("speech") or {}).get("plain") or {}
+            if ((svar or {}).get("response") or {}).get("response_type") == "error":
+                raise HomeAssistantError(str(tale.get("speech") or "agenten svarte med feil"))
+            return str(tale.get("speech") or "")
+        data: dict[str, Any] = {"task_name": "TTS-soner julemodus", "instructions": tekst}
+        if agent:
+            data["entity_id"] = agent
+        svar = await self.hass.services.async_call(
+            "ai_task", "generate_data", data, blocking=True, return_response=True
+        )
+        return str((svar or {}).get("data") or "")
+
     async def _velg_stemme(self, jobb: _Jobb) -> dict[str, Any]:
         """Bestem hvilken stemme som leser meldingen, og mål hvor lang tid talen tar.
 
@@ -1530,7 +1621,7 @@ class TtsSonerManager:
         hoved = self.hovedstemme()
         reserve = self.reservestemme()
         o = self.oppsett
-        melding = jobb.melding
+        melding = jobb.tale or jobb.melding
         ut: dict[str, Any] = {
             "stemme": hoved, "hovedmotor": hoved.motor,
             "reservemotor": reserve.motor if reserve else None, "reserve": None,
@@ -1804,6 +1895,10 @@ class TtsSonerManager:
 
         self._spiller_maal = list(plan.maal)
         ko_s = time.monotonic() - jobb.opprettet
+        jul = await self._julete(jobb)
+        if jul["tekst"]:
+            jobb.tale = jul["tekst"]
+            svar["julemelding"] = jul["tekst"]
         valg = await self._velg_stemme(jobb)
         stemme: Stemme = valg["stemme"]
         svar["stemme"] = stemme.motor
@@ -1824,6 +1919,11 @@ class TtsSonerManager:
             "generering_s": _rund(valg["generering_s"]),
             "chime_feil": None,
         }
+        if jul["brukt"]:
+            rad.update(
+                jul=jobb.tale[:120] if jobb.tale else None,
+                jul_s=_rund(jul["sekunder"]), jul_feil=jul["feil"],
+            )
 
         deling = self.gruppe_deling(plan)
         grupper = [g for g, _ms in deling[0]] if deling else []
@@ -1838,7 +1938,7 @@ class TtsSonerManager:
             _LOGGER.debug("Alarmen '%s' ble kvittert før den rakk å spille", jobb.melding)
             return {**svar, "status": "kvittert"}
         maling = self._start_maling([*grupper, *deling[1]] if deling else list(plan.maal))
-        data = self.chime_data(jobb.melding, jobb.prioritet, plan, stemme)
+        data = self.chime_data(jobb.tale or jobb.melding, jobb.prioritet, plan, stemme)
         try:
             async with asyncio.timeout(SPILL_MAKS):
                 try:
