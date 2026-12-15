@@ -9,6 +9,7 @@ from contextlib import contextmanager
 from dataclasses import dataclass, field, replace
 from datetime import datetime, timedelta
 import logging
+import re
 import time
 from typing import Any
 
@@ -272,6 +273,23 @@ class _Maling:
         return all(e in self.startet for e in self.maal)
 
 
+# Julemodus: innstillinger som tømmer det som er husket, og agenter som ikke er
+# språkmodeller (den innebygde styrer huset i stedet for å skrive tekst).
+JUL_NOKLER = {CONF_JUL_AGENT, CONF_JUL_INSTRUKS}
+JUL_FORBUDT = {"conversation.home_assistant"}
+# Sekunder julemodus hviler etter at modellen feilet eller var for treg.
+JUL_PAUSE_S = 120
+_TENKING = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
+
+
+def rens_jul(svar: str) -> str:
+    """Svaret fra modellen som tale: uten tenking, markdown og anførselstegn."""
+    tekst = _TENKING.sub("", str(svar or ""))
+    tekst = re.sub(r"[*_#`~>]+", " ", tekst)
+    tekst = re.sub(r"^\s*(svar|varsel|ny tekst)\s*:\s*", "", tekst, flags=re.IGNORECASE)
+    return rens_tale(tekst).strip(' "\'«»“”')
+
+
 # Øvre grense for å lage talen når ingen reserve er valgt (bare for målingen).
 MAKS_GENERERING = 60
 # Hvor lenge vi venter på at høyttalere som ikke har startet, skal starte.
@@ -356,6 +374,9 @@ class TtsSonerManager:
         self._malinger: set[Callable[[], None]] = set()
         # Julemodus: original -> (omskrevet, når), så samme melding leses likt.
         self._jul_husk: dict[str, tuple[str, float]] = {}
+        # Feilet modellen nylig, hoppes julemodus over til da (monotonic), så ikke
+        # hver melding venter på en modell som er nede.
+        self._jul_pause_til = 0.0
         self.enhetsvakt = Enhetsvakt(hass, self)
         self.brannvakt = Brannvakt(hass, self)
 
@@ -790,6 +811,10 @@ class TtsSonerManager:
         endret = {k for k in set(gamle) | set(nye) if gamle.get(k) != nye.get(k)}
         if not endret or not endret <= self.DIREKTE:
             return False
+        if endret & JUL_NOKLER:
+            # Ny instruks eller modell: ikke gjenbruk det den gamle skrev.
+            self._jul_husk.clear()
+            self._jul_pause_til = 0.0
         self.oppsett = nye
         self.hoyttalere.testhoyttalere = les_testhoyttalere(nye)
         self.alarm_liste = list(nye.get(CONF_ALARM_LISTE) or [])
@@ -1561,6 +1586,9 @@ class TtsSonerManager:
         if (husket := self._jul_husk.get(jobb.melding)) is not None:
             ut.update(tekst=husket[0], sekunder=0.0)
             return ut
+        if na < self._jul_pause_til:
+            ut["feil"] = "hoppet over: språkmodellen feilet nylig"
+            return ut
         grense = _minutter(self.oppsett.get(CONF_JUL_SEKUNDER), STANDARD_JUL_SEKUNDER)
         try:
             async with asyncio.timeout(grense or STANDARD_JUL_SEKUNDER):
@@ -1570,7 +1598,7 @@ class TtsSonerManager:
         except Exception as err:  # noqa: BLE001 - alle feil fra modellen
             ut["feil"] = str(err) or type(err).__name__
         else:
-            tekst = rens_tale(svar).strip(' "\'«»')
+            tekst = rens_jul(svar)
             if not tekst:
                 ut["feil"] = "tomt svar"
             else:
@@ -1581,6 +1609,7 @@ class TtsSonerManager:
                 self._jul_husk[jobb.melding] = (tekst, time.monotonic())
         ut["sekunder"] = time.monotonic() - na
         if ut["feil"]:
+            self._jul_pause_til = time.monotonic() + JUL_PAUSE_S
             _LOGGER.warning(
                 "Julemodus: leser den vanlige meldingen fordi språkmodellen %s", ut["feil"]
             )
@@ -1592,6 +1621,9 @@ class TtsSonerManager:
     async def _spor_modellen(self, melding: str) -> str:
         """Send instruksen og meldingen til AI-oppgaven eller samtaleagenten."""
         agent = str(self.oppsett.get(CONF_JUL_AGENT) or "").strip()
+        if agent in JUL_FORBUDT:
+            # Den innebygde agenten tolker teksten som kommandoer til huset.
+            raise HomeAssistantError(f"{agent} kan ikke skrive om tekst, velg en språkmodell")
         instruks = str(self.oppsett.get(CONF_JUL_INSTRUKS) or "").strip() or STANDARD_JUL_INSTRUKS
         tekst = f"{instruks}\n\nVarsel: {melding}"
         if agent.startswith("conversation."):

@@ -155,7 +155,8 @@ Slå på bryteren **Julemodus**, så skriver en lokal språkmodell om hver meldi
 - **Språkmodell**: en AI-oppgave (`ai_task.…`, anbefalt: husker ingen samtale og styrer ikke huset) eller en samtaleagent (`conversation.…`), f.eks. Ollama eller llama.cpp. Tom = standard AI-oppgave i Home Assistant.
 - **Instruks**: hva modellen skal gjøre. Meldingen legges til nederst.
 - **Prioriteter**: info og advarsel som standard. Alarm skrives ikke om, så den aldri blir tvetydig eller forsinket.
-- **Vent maks** (10 s): svarer ikke modellen i tide, eller feiler den, leses den vanlige meldingen. Et varsel blir aldri borte på grunn av nissen.
+- **Vent maks** (10 s): svarer ikke modellen i tide, eller feiler den, leses den vanlige meldingen. Et varsel blir aldri borte på grunn av nissen. Etter en feil hviler julemodus i to minutter, så meldingene ikke venter på en modell som er nede.
+- Den innebygde agenten «Home Assistant» kan ikke velges: den er ingen språkmodell og ville tolket meldingen som en kommando.
 - Samme melding gjenbruker omskrivingen i fem minutter (ekstra-høyttalere, «Gjenta siste»).
 - Statistikk-fanen viser den julete teksten og hvor lang tid modellen brukte.
 
