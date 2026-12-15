@@ -595,7 +595,7 @@ async def test_side_info_logg_og_lagre(hass, freezer, chime_kall, push_kall, has
     info = (await klient.receive_json())["result"]["entry"]
     assert info["entities"]["baby_sover"] == "switch.tts_soner_baby_sover"
     assert info["values"]["felles"] == OPPSETT["felles"]
-    assert {s["name"] for s in info["sections"]} == {"sovn", "gruppe", "automatikk", "volum", "natt", "alarm", "lyd", "logg", "enhetsvakt"}
+    assert {s["name"] for s in info["sections"]} == {"sovn", "gruppe", "automatikk", "volum", "natt", "alarm", "lyd", "logg", "jul", "enhetsvakt"}
     alarm = next(s for s in info["sections"] if s["name"] == "alarm")
     modus = next(f for f in alarm["fields"] if f["key"] == "alarm_modus")
     assert modus["type"] == "select" and modus["labels"]["regler"].startswith("Etter")
@@ -1620,3 +1620,121 @@ async def test_ble_sporer_inne_spiller_koen_med_en_gang(hass, freezer, chime_kal
     await hass.async_block_till_done()
     await _vent_paa_ko(hass)
     assert hass.states.get(ko).state == "0"
+
+
+# --- Julemodus --------------------------------------------------------------------
+
+
+def _falsk_modell(hass, svar="Ho ho ho, vaskemaskinen er ferdig!", feil=False):
+    """Falsk ai_task.generate_data og conversation.process som husker kallene."""
+    from homeassistant.core import SupportsResponse
+
+    kall: list[ServiceCall] = []
+
+    async def _ai(call: ServiceCall):
+        kall.append(call)
+        if feil:
+            raise HomeAssistantError("modellen er nede")
+        return {"conversation_id": "x", "data": svar}
+
+    async def _samtale(call: ServiceCall):
+        kall.append(call)
+        return {"response": {"response_type": "action_done",
+                             "speech": {"plain": {"speech": svar}}}}
+
+    hass.services.async_register("ai_task", "generate_data", _ai,
+                                 supports_response=SupportsResponse.ONLY)
+    hass.services.async_register("conversation", "process", _samtale,
+                                 supports_response=SupportsResponse.OPTIONAL)
+    return kall
+
+
+async def _jul_pa(hass, entry):
+    entry.runtime_data.tilstand.julemodus = True
+
+
+async def test_julemodus_skriver_om_meldingen(hass, freezer, chime_kall, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {})
+    modell = _falsk_modell(hass)
+    entry = await _sett_opp(hass, freezer, "10:00:00",
+                            jul_agent="ai_task.gemma")
+    await _jul_pa(hass, entry)
+    svar = await _si(hass, "Vaskemaskinen er ferdig")
+    assert svar["julemelding"] == "Ho ho ho, vaskemaskinen er ferdig!"
+    assert chime_kall[-1].data["message"] == "Ho ho ho, vaskemaskinen er ferdig!"
+    assert modell[0].data["entity_id"] == "ai_task.gemma"
+    assert modell[0].data["instructions"].endswith("Varsel: Vaskemaskinen er ferdig")
+    # Siste varsel og gjenta siste beholder originalen.
+    assert entry.runtime_data.siste_spilt[0] == "Vaskemaskinen er ferdig"
+
+
+async def test_julemodus_av_rorer_ikke_meldingen(hass, freezer, chime_kall, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {})
+    modell = _falsk_modell(hass)
+    await _sett_opp(hass, freezer, "10:00:00")
+    svar = await _si(hass, "Hei")
+    assert "julemelding" not in svar
+    assert not modell
+    assert chime_kall[-1].data["message"] == "Hei"
+
+
+async def test_julemodus_leser_originalen_naar_modellen_feiler(
+    hass, freezer, chime_kall, monkeypatch
+):
+    _falsk_tale(monkeypatch, hass, {})
+    _falsk_modell(hass, feil=True)
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    await _jul_pa(hass, entry)
+    svar = await _si(hass, "Hei")
+    assert "julemelding" not in svar
+    assert chime_kall[-1].data["message"] == "Hei"
+
+
+async def test_julemodus_leser_originalen_naar_modellen_er_treg(
+    hass, freezer, chime_kall, monkeypatch
+):
+    _falsk_tale(monkeypatch, hass, {})
+
+    async def _treg(self, melding):
+        # Klokka står stille i testene: tidsavbruddet kommer som det ville gjort.
+        raise TimeoutError
+
+    monkeypatch.setattr(
+        "custom_components.tts_soner.manager.TtsSonerManager._spor_modellen", _treg
+    )
+    entry = await _sett_opp(hass, freezer, "10:00:00", jul_sekunder=2)
+    await _jul_pa(hass, entry)
+    svar = await _si(hass, "Hei")
+    assert "julemelding" not in svar
+    assert chime_kall[-1].data["message"] == "Hei"
+
+
+async def test_julemodus_hopper_over_alarm(hass, freezer, chime_kall, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {})
+    modell = _falsk_modell(hass)
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    await _jul_pa(hass, entry)
+    await _si(hass, "Brann i kjelleren", prioritet="alarm")
+    assert not modell
+    assert chime_kall[-1].data["message"] == "Brann i kjelleren"
+
+
+async def test_julemodus_husker_omskrivingen(hass, freezer, chime_kall, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {})
+    modell = _falsk_modell(hass)
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    await _jul_pa(hass, entry)
+    await _si(hass, "Hei")
+    await _si(hass, "Hei")
+    assert len(modell) == 1
+    assert "entity_id" not in modell[0].data  # standard AI-oppgave
+
+
+async def test_julemodus_med_samtaleagent(hass, freezer, chime_kall, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {})
+    modell = _falsk_modell(hass, svar="«God jul, posten er kommet!» 🎄")
+    entry = await _sett_opp(hass, freezer, "10:00:00", jul_agent="conversation.gemma")
+    await _jul_pa(hass, entry)
+    svar = await _si(hass, "Posten er kommet")
+    assert modell[0].data["agent_id"] == "conversation.gemma"
+    assert svar["julemelding"] == "God jul, posten er kommet!"

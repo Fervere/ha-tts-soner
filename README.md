@@ -6,7 +6,7 @@ Alt-i-ett varsling: push til Android og iPhone (med bilde og knapper), høyttale
 
 Når integrasjonen er lastet, får du **Varsling** i sidemenyen (som Effektstyring). Den har åtte faner:
 
-- **Oversikt**: aktiv alarm med *Stille* og *Kvitter*, modus og brytere (Høyttalervarsler, Baby sover, Gjester, Testmodus), hvilke høyttalere som får en melding akkurat nå og hvorfor ikke, volum, tider, nattkø og et skjema for å sende et varsel. Volumet er låst med en hengelås, så det ikke endres ved et uhell; trykk på låsen for å endre, så låses det igjen etter ett minutt uten endringer.
+- **Oversikt**: aktiv alarm med *Stille* og *Kvitter*, modus og brytere (Høyttalervarsler, Baby sover, Gjester, Testmodus, Julemodus), hvilke høyttalere som får en melding akkurat nå og hvorfor ikke, volum, tider, nattkø og et skjema for å sende et varsel. Volumet er låst med en hengelås, så det ikke endres ved et uhell; trykk på låsen for å endre, så låses det igjen etter ett minutt uten endringer.
 - **Alarmliste**: alle advarsler og alarmer som ikke er ferdige, som på en båt eller i en fabrikk. Se [Alarmliste](#alarmliste).
 - **Høyttalere**: velg rolle for hver høyttaler fra en liste gruppert på rom, og hvilke som er test- og alarmhøyttalere. Test og Alarm lagres med en gang; nye roller krever Lagre (integrasjonen lastes da på nytt).
 - **Varsler**: loggen med filter på info, advarsel og alarm, periode og søk. Trykk på et varsel for detaljer og hvem som trykket på knapper. Åpne et varsel for å slette det, eller søk og slett alle som vises (bare administratorer).
@@ -148,6 +148,19 @@ Under *Lyd og stemme* velger du motor, språk og stemme fra lister, og kan trykk
 
 Talen lages før den sendes til Chime TTS, så det er dette som måles og som avgjør om reserven tar over. Tempo og lyd velges per prioritet, og du kan legge inn stillhet før meldingen hvis starten kuttes på Cast-høyttalere.
 
+## Julemodus 🎄
+
+Slå på bryteren **Julemodus**, så skriver en lokal språkmodell om hver melding til noe julete før den leses opp («Vaskemaskinen er ferdig» blir kanskje «Ho ho ho, nissen melder at vaskemaskinen er ferdig!»). Push og loggen får alltid originalteksten.
+
+- **Språkmodell**: en AI-oppgave (`ai_task.…`, anbefalt: husker ingen samtale og styrer ikke huset) eller en samtaleagent (`conversation.…`), f.eks. Ollama eller llama.cpp. Tom = standard AI-oppgave i Home Assistant.
+- **Instruks**: hva modellen skal gjøre. Meldingen legges til nederst.
+- **Prioriteter**: info og advarsel som standard. Alarm skrives ikke om, så den aldri blir tvetydig eller forsinket.
+- **Vent maks** (10 s): svarer ikke modellen i tide, eller feiler den, leses den vanlige meldingen. Et varsel blir aldri borte på grunn av nissen.
+- Samme melding gjenbruker omskrivingen i fem minutter (ekstra-høyttalere, «Gjenta siste»).
+- Statistikk-fanen viser den julete teksten og hvor lang tid modellen brukte.
+
+Innstillingene ligger under *Innstillinger → Julemodus* på siden, eller i integrasjonens oppsett.
+
 ## Høyttalerregler
 
 > **Fra 0.12.0** følger gjesterommet felles: samme volum, og det spiller også om natta (med nattvolum). `number.tts_soner_volum_gjesterom` er fjernet – bruk `number.tts_soner_volum_felles` i automasjoner.
@@ -278,7 +291,7 @@ Sier fra når utstyr slutter å virke, uten faste lister: den finner selv det so
 
 | Type | Navn |
 |---|---|
-| Brytere | Høyttalervarsler, Baby sover, Gjester, Sover på gjesterommet, Testmodus, «Høyttaler …» per høyttaler, «Push …» per mottaker |
+| Brytere | Høyttalervarsler, Baby sover, Gjester, Sover på gjesterommet, Testmodus, Julemodus, «Høyttaler …» per høyttaler, «Push …» per mottaker |
 | Volum | felles (også gjesterom), soverom, babyrom, ekstra, natt (maks), når baby sover (maks), alarm, alarm om natta (maks), test |
 | Klokkeslett | Babyrom fra/til, Dagtid fra/til, Nattkø senest |
 | Sensorer | Aktive høyttalere, Modus, Siste varsel, Sist varslet, Aktiv alarm, Enhetsvakt (antall feil, med lista per kategori), Alarmliste (antall ukvitterte) |

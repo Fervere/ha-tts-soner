@@ -121,6 +121,8 @@ class Tilstand:
         default_factory=lambda: {r: dict(p) for r, p in NATT_STANDARD.items()}
     )
     testmodus: bool = False
+    # Meldingene skrives om til noe julete av en språkmodell før de leses opp
+    julemodus: bool = False
     avslatt: set[str] = field(default_factory=set)
     # Volum per rolle (prosent)
     volum_felles: float = 40

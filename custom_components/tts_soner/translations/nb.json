@@ -24,7 +24,8 @@
           "logg": "Varsellogg",
           "automatikk": "Automatikk (Baby sover, Gjester)",
           "enhetsvakt": "Enhetsvakt (utstyr som slutter å virke)",
-          "natt": "Natteregler"
+          "natt": "Natteregler",
+          "jul": "Julemodus (språkmodell)"
         },
         "data_description": {}
       },
@@ -255,6 +256,22 @@
           "natt_babyrom_advarsel": "Barnerom: advarsler",
           "natt_gjesterom_info": "Gjesterom: info",
           "natt_gjesterom_advarsel": "Gjesterom: advarsler"
+        }
+      },
+      "jul": {
+        "title": "TTS-soner – julemodus",
+        "description": "Når bryteren «Julemodus» er på, skriver en lokal språkmodell om hver melding til noe julete før den leses opp. Svarer ikke modellen i tide, leses den vanlige meldingen. Push får alltid originalteksten.",
+        "data": {
+          "jul_agent": "Språkmodell (AI-oppgave eller samtaleagent)",
+          "jul_instruks": "Instruks til språkmodellen",
+          "jul_prioriteter": "Skriv om disse prioritetene",
+          "jul_sekunder": "Vent maks på språkmodellen"
+        },
+        "data_description": {
+          "jul_agent": "Tom = standard AI-oppgave i Home Assistant. En AI-oppgave (ai_task) er best: den husker ingen samtale og styrer ikke huset.",
+          "jul_instruks": "Meldingen legges til nederst.",
+          "jul_prioriteter": "Alarm er av som standard, så en alarm aldri blir tvetydig eller forsinket.",
+          "jul_sekunder": "Bruker modellen lengre tid, leses den vanlige meldingen."
         }
       }
     },
