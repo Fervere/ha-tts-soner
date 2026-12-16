@@ -410,7 +410,11 @@ LYD_SKJEMA = vol.Schema(
 JUL_SKJEMA = vol.Schema(
     {
         vol.Optional(CONF_JUL_AGENT): EntitySelector(
-            EntitySelectorConfig(domain=["ai_task", "conversation"])
+            EntitySelectorConfig(
+                domain=["ai_task", "conversation"],
+                # Den innebygde agenten er ingen språkmodell: den styrer huset.
+                exclude_entities=["conversation.home_assistant"],
+            )
         ),
         vol.Required(CONF_JUL_INSTRUKS, default=STANDARD_JUL_INSTRUKS): TextSelector(
             TextSelectorConfig(multiline=True)

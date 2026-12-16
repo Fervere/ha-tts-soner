@@ -2593,7 +2593,7 @@ actions:
     const treff = [];
     for (const id of Object.keys(this._hass.states)) {
       if (domener.length && !domener.includes(id.split(".")[0])) continue;
-      if (utenom.includes(id)) continue;
+      if (utenom.includes(id) || (f.exclude || []).includes(id)) continue;
       const navn = this._entitetNavn(id);
       const rom = this._entitetRom(id);
       const tekst = `${navn} ${id} ${rom}`.toLowerCase();

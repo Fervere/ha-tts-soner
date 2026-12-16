@@ -1738,3 +1738,49 @@ async def test_julemodus_med_samtaleagent(hass, freezer, chime_kall, monkeypatch
     svar = await _si(hass, "Posten er kommet")
     assert modell[0].data["agent_id"] == "conversation.gemma"
     assert svar["julemelding"] == "God jul, posten er kommet!"
+
+
+async def test_julemodus_hviler_etter_feil(hass, freezer, chime_kall, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {})
+    modell = _falsk_modell(hass, feil=True)
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    await _jul_pa(hass, entry)
+    await _si(hass, "Hei")
+    await _si(hass, "Hallo")
+    # Modellen er nede: neste melding venter ikke på den igjen.
+    assert len(modell) == 1
+    assert chime_kall[-1].data["message"] == "Hallo"
+
+
+async def test_julemodus_nekter_innebygd_agent(hass, freezer, chime_kall, monkeypatch):
+    _falsk_tale(monkeypatch, hass, {})
+    modell = _falsk_modell(hass)
+    entry = await _sett_opp(hass, freezer, "10:00:00",
+                            jul_agent="conversation.home_assistant")
+    await _jul_pa(hass, entry)
+    svar = await _si(hass, "Slå av lyset i stua")
+    assert not modell
+    assert "julemelding" not in svar
+    assert chime_kall[-1].data["message"] == "Slå av lyset i stua"
+
+
+async def test_julemodus_ny_instruks_glemmer_gammel_tekst(
+    hass, freezer, chime_kall, monkeypatch
+):
+    _falsk_tale(monkeypatch, hass, {})
+    modell = _falsk_modell(hass)
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    await _jul_pa(hass, entry)
+    await _si(hass, "Hei")
+    manager = entry.runtime_data
+    assert manager.oppdater_direkte({**entry.options, "jul_instruks": "Skriv på rim."})
+    await _si(hass, "Hei")
+    assert len(modell) == 2
+    assert modell[1].data["instructions"].startswith("Skriv på rim.")
+
+
+def test_rens_jul():
+    from custom_components.tts_soner.manager import rens_jul
+
+    assert rens_jul("<think>hmm</think>**Ho ho ho!** Posten er her.") == "Ho ho ho! Posten er her."
+    assert rens_jul("Svar: «God jul»") == "God jul"

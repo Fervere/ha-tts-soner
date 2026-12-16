@@ -246,7 +246,8 @@ def _beskriv(nokkel: str, felt: Any, tekster: dict[str, Any]) -> dict[str, Any]:
     elif isinstance(felt, selector.EntitySelector):
         domene = felt.config.get("domain")
         ut.update(type="entities" if felt.config.get("multiple") else "entity",
-                  domain=domene if isinstance(domene, list) else [domene] if domene else [])
+                  domain=domene if isinstance(domene, list) else [domene] if domene else [],
+                  exclude=list(felt.config.get("exclude_entities") or []))
     else:
         ut.update(type="text")
     return ut
