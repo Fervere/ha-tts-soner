@@ -168,6 +168,8 @@ from .push import fjern_push, lag_actions, lag_push, normaliser_knapper, plattfo
 _LOGGER = logging.getLogger(__name__)
 # Sekunder vi venter på at gruppen blir ferdig før volumet settes tilbake
 GRUPPE_VENT = 30
+# Sekunder vi venter på media_stop før vi gir opp (en høyttaler kan henge).
+STOPP_GRENSE = 10
 
 # Hvor lenge knapper i push virker etter at varselet ble sendt.
 KNAPP_LEVETID = timedelta(days=7)
@@ -999,7 +1001,9 @@ class TtsSonerManager:
         self._legg_i_ko(jobb)
         if jobb.fremtid is not None:
             return await jobb.fremtid
-        return {"status": "i_ko", "foran_i_ko": len(self._ko) - 1}
+        # En alarm legges først i køen, så posisjonen er ikke alltid sist.
+        foran = next(i for i, j in enumerate(self._ko) if j is jobb)
+        return {"status": "i_ko", "foran_i_ko": foran}
 
     def skal_spille_ekstra(self, prioritet: str, soner: bool) -> bool:
         """Ekstra-høyttalerne: alt, bare det sonene også får, eller advarsel og alarm.
@@ -1099,6 +1103,12 @@ class TtsSonerManager:
         # tale: av = bare push og logg, ingen høyttaler (heller ikke ekstra).
         soner = tale and self._skal_spille_soner(prioritet, varsle_tts)
         ekstra = tale and self.skal_spille_ekstra(prioritet, soner)
+        if not tale_ut and (soner or ekstra):
+            # Bare emoji eller tegn som ikke kan leses opp: send push, men hopp
+            # over høyttalerne (også ved gjentakelser), ellers feiler varselet
+            # etter at push alt er sendt.
+            _LOGGER.debug("Ingenting å lese opp i '%s', bare push", melding)
+            soner = ekstra = False
         valgte = self.aktive_mottakere(mottakere, tving=tving_push) if push else []
         svar: dict[str, Any] = {"varsel_id": varsel_id, "tag": tag}
 
@@ -1379,7 +1389,7 @@ class TtsSonerManager:
     async def _stopp(self, maal: list[str]) -> None:
         """Stopp avspillingen på høyttalerne (etter at den hang)."""
         try:
-            async with asyncio.timeout(10):
+            async with asyncio.timeout(STOPP_GRENSE):
                 await self.hass.services.async_call(
                     "media_player", "media_stop", target={"entity_id": maal}, blocking=True,
                 )
@@ -1392,10 +1402,13 @@ class TtsSonerManager:
         jobb = self._spiller_jobb
         if jobb and jobb.alarm_id in alarm_ider and self._spiller_maal:
             try:
-                await self.hass.services.async_call(
-                    "media_player", "media_stop",
-                    target={"entity_id": self._spiller_maal}, blocking=True,
-                )
+                # Samme grense som _stopp(): en høyttaler som henger, skal ikke
+                # få kvittering eller «stille» til å henge.
+                async with asyncio.timeout(STOPP_GRENSE):
+                    await self.hass.services.async_call(
+                        "media_player", "media_stop",
+                        target={"entity_id": self._spiller_maal}, blocking=True,
+                    )
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Klarte ikke å stoppe avspillingen: %s", err)
 
