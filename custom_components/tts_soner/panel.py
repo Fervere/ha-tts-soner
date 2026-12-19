@@ -626,6 +626,7 @@ def ws_statistikk(
         vol.Optional("tempo"): vol.Any(vol.All(vol.Coerce(float), vol.Range(10, 500)), None),
     }
 )
+@websocket_api.require_admin
 @websocket_api.async_response
 async def ws_prov(
     hass: HomeAssistant, connection: websocket_api.ActiveConnection, msg: dict
