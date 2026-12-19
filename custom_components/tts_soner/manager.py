@@ -285,9 +285,9 @@ _TENKING = re.compile(r"<think>.*?</think>", re.DOTALL | re.IGNORECASE)
 def rens_jul(svar: str) -> str:
     """Svaret fra modellen som tale: uten tenking, markdown og anførselstegn."""
     tekst = _TENKING.sub("", str(svar or ""))
-    tekst = re.sub(r"[*_#`~>]+", " ", tekst)
+    tekst = re.sub(r"[*_#`~>]+\", " ", tekst)
     tekst = re.sub(r"^\s*(svar|varsel|ny tekst)\s*:\s*", "", tekst, flags=re.IGNORECASE)
-    return rens_tale(tekst).strip(' "\'«»“”')
+    return rens_tale(tekst).strip(' \"\'«»“”')
 
 
 # Øvre grense for å lage talen når ingen reserve er valgt (bare for målingen).
@@ -795,6 +795,7 @@ class TtsSonerManager:
         CONF_RESERVE_VED_FEIL, CONF_RESERVE_SEKUNDER, CONF_RESERVE_DIREKTE,
         *TEMPO_NOKLER.values(), CONF_PAUSE_FOR, CONF_SENK_MUSIKK,
         CONF_CHIME_INFO, CONF_CHIME_ADVARSEL, CONF_CHIME_ALARM, CONF_CHIME_ALARM_SLUTT,
+        CONF_MOTTAKERE, CONF_LOGG_DAGER,
         *CONF_GRUPPER, *CONF_GRUPPE_MEDLEMMER,
         CONF_EV_PA, CONF_EV_MOTTAKERE, CONF_EV_SAMLE_PA, CONF_EV_SAMLE_TID, CONF_EV_UNNTAK,
         CONF_EV_UNNTAK_ENHETER, CONF_EV_UNNTAK_OMRADER, CONF_EV_UNNTAK_INTEGRASJONER,
@@ -805,11 +806,15 @@ class TtsSonerManager:
 
     @callback
     def oppdater_direkte(self, nye: dict[str, Any]) -> bool:
-        """Bruk nye innstillinger med en gang hvis bare test- eller alarmhøyttalere er endret."""
+        """Bruk nye innstillinger med en gang hvis bare direkte innstillinger er endret.
+
+        Tom endring trenger heller ingen omlasting."""
         gamle = self.oppsett
         nye = {**self.entry.data, **nye}
         endret = {k for k in set(gamle) | set(nye) if gamle.get(k) != nye.get(k)}
-        if not endret or not endret <= self.DIREKTE:
+        if not endret:
+            return True
+        if not endret <= self.DIREKTE:
             return False
         if endret & JUL_NOKLER:
             # Ny instruks eller modell: ikke gjenbruk det den gamle skrev.
@@ -819,6 +824,10 @@ class TtsSonerManager:
         self.hoyttalere.testhoyttalere = les_testhoyttalere(nye)
         self.alarm_liste = list(nye.get(CONF_ALARM_LISTE) or [])
         self.tilstand.info_volum = les_info_volum(nye)
+        self.mottakere = [mottaker_id(m) for m in nye.get(CONF_MOTTAKERE, [])]
+        self.logg.dager = int(nye.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
+        self.alarmliste.dager = self.logg.dager
+        self.statistikk.dager = self.logg.dager
         self.enhetsvakt.les_oppsett(nye)
         self.oppdatert()
         return True
@@ -999,7 +1008,7 @@ class TtsSonerManager:
         self._legg_i_ko(jobb)
         if jobb.fremtid is not None:
             return await jobb.fremtid
-        return {"status": "i_ko", "foran_i_ko": len(self._ko) - 1}
+        return {"status": "i_ko", "foran_i_ko": self._ko.index(jobb)}
 
     def skal_spille_ekstra(self, prioritet: str, soner: bool) -> bool:
         """Ekstra-høyttalerne: alt, bare det sonene også får, eller advarsel og alarm.
@@ -1102,11 +1111,23 @@ class TtsSonerManager:
         valgte = self.aktive_mottakere(mottakere, tving=tving_push) if push else []
         svar: dict[str, Any] = {"varsel_id": varsel_id, "tag": tag}
 
+        # Ingen lesbar tale: bare push/logg/alarm, ingen høyttaler.
+        if not tale_ut:
+            soner = False
+            ekstra = False
+
         # En alarm med samme id som allerede er aktiv, erstattes.
         # Den gamle teksten som venter i køen, skal ikke spilles.
         if kvitter_id and kvitter_id in self.alarmer.alarmer:
             self.alarmer.fjern(kvitter_id)
-            self._ko = deque(j for j in self._ko if j.alarm_id != kvitter_id)
+            beholdt = []
+            for jobb in self._ko:
+                if jobb.alarm_id == kvitter_id:
+                    if jobb.fremtid and not jobb.fremtid.done():
+                        jobb.fremtid.cancel()
+                else:
+                    beholdt.append(jobb)
+            self._ko = deque(beholdt)
 
         # Push først, så telefonene får det med en gang.
         push_felt = {
@@ -1342,6 +1363,12 @@ class TtsSonerManager:
 
     async def _async_gjenta_alarm(self, alarm: dict[str, Any]) -> None:
         """Send push på nytt og spill på høyttalerne, hvis ikke stilnet."""
+        if not self._alarm_aktiv(_Jobb(alarm["tale"], alarm["push"]["prioritet"], alarm_id=alarm["id"])):
+            return
+        if alarm.get("slutt"):
+            slutt = dt_util.parse_datetime(alarm["slutt"])
+            if slutt is not None and dt_util.now() >= slutt:
+                return
         await self._async_push(alarm["mottakere"], alarm["push"])
         jobb = _Jobb(
             alarm["tale"], alarm["push"]["prioritet"],
@@ -1388,14 +1415,22 @@ class TtsSonerManager:
 
     async def _stopp_lyd(self, alarm_ider: list[str]) -> None:
         """Fjern alarmen fra køen og stopp den hvis den spilles nå."""
-        self._ko = deque(j for j in self._ko if j.alarm_id not in alarm_ider)
+        beholdt = []
+        for jobb in self._ko:
+            if jobb.alarm_id in alarm_ider:
+                if jobb.fremtid and not jobb.fremtid.done():
+                    jobb.fremtid.cancel()
+            else:
+                beholdt.append(jobb)
+        self._ko = deque(beholdt)
         jobb = self._spiller_jobb
         if jobb and jobb.alarm_id in alarm_ider and self._spiller_maal:
             try:
-                await self.hass.services.async_call(
-                    "media_player", "media_stop",
-                    target={"entity_id": self._spiller_maal}, blocking=True,
-                )
+                async with asyncio.timeout(10):
+                    await self.hass.services.async_call(
+                        "media_player", "media_stop",
+                        target={"entity_id": self._spiller_maal}, blocking=True,
+                    )
             except Exception as err:  # noqa: BLE001
                 _LOGGER.debug("Klarte ikke å stoppe avspillingen: %s", err)
 
@@ -1669,7 +1704,7 @@ class TtsSonerManager:
                 "%s feilet (%s), bruker %s i stedet", reserve.motor, feil, hoved.motor
             )
             ut["reserve_feil"] = feil
-            sek, feil = await self._forsok(hoved, melding, None)
+            sek, feil = await self._forsok(hoved, melding, 30)
             ut.update(generering_s=sek if feil is None else None, hoved_feil=feil)
             return ut
 
@@ -1687,7 +1722,7 @@ class TtsSonerManager:
             return ut
 
         _LOGGER.warning("Bruker reservestemmen %s fordi %s %s", reserve.motor, hoved.motor, feil)
-        sek_r, feil_r = await self._forsok(reserve, melding, None)
+        sek_r, feil_r = await self._forsok(reserve, melding, 30)
         if feil_r is None:
             ut.update(stemme=reserve, reserve="treg" if treg else "feil", generering_s=sek_r)
             return ut
@@ -1697,7 +1732,7 @@ class TtsSonerManager:
         ut["reserve_feil"] = feil_r
         if treg:
             # Hovedstemmen var bare treg: vent på den i stedet.
-            sek_h, feil_h = await self._forsok(hoved, melding, None)
+            sek_h, feil_h = await self._forsok(hoved, melding, 60)
             if feil_h is None:
                 ut["generering_s"] = (sek or 0) + sek_h
         return ut
@@ -1767,6 +1802,12 @@ class TtsSonerManager:
         try:
             resultater = await asyncio.gather(*kall, return_exceptions=True)
             await asyncio.gather(*(self._vent_til_ferdig(g) for g, _ms in valgt))
+            if any(
+                self.hass.states.get(g) is not None
+                and self.hass.states.get(g).state == "playing"
+                for g, _ms in valgt
+            ):
+                _LOGGER.debug("Volumet gjenopprettes mens gruppen fortsatt spiller")
         finally:
             await self._sett_volum(for_volum)
         for resultat in resultater:
@@ -1791,6 +1832,8 @@ class TtsSonerManager:
             return None
 
         feil = await asyncio.gather(*(_en(e, n) for e, n in volumer.items()))
+        if feil:
+            _LOGGER.debug("Fikk ikke satt volum på %s", [e for e in feil if e])
         return [e for e in feil if e]
 
     async def _vent_til_ferdig(self, entity_id: str) -> None:
@@ -1801,6 +1844,7 @@ class TtsSonerManager:
             if tilstand is None or tilstand.state != "playing":
                 return
             await asyncio.sleep(0.5)
+        _LOGGER.debug("Gruppen %s spiller fortsatt etter %s s", entity_id, GRUPPE_VENT)
 
     def chime_data(
         self, melding: str, prioritet: str, plan: Plan, stemme: Stemme | None = None
