@@ -56,9 +56,11 @@ from .const import (
     TJENESTE_STILLE,
     TJENESTE_VARSLE,
 )
+from .alarmliste import AlarmListe
 from .lagring import AktiveAlarmer, EnhetsvaktLager, NattKo, VarselLogg
 from .logic import ALARM_MODUSER, PRIORITET_INFO, PRIORITETER
 from .manager import TtsSonerManager
+from .statistikk import Avspillinger
 from .panel import (
     async_fjern_panel_hvis_ubrukt,
     async_setup_panel,
@@ -303,9 +305,12 @@ async def async_unload_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) ->
 
 
 async def async_remove_entry(hass: HomeAssistant, entry: TtsSonerConfigEntry) -> None:
-    """Integrasjonen er slettet: fjern siden, lagret nattkø, logg, alarmer og enhetsvakt."""
+    """Integrasjonen er slettet: fjern siden, lagret nattkø, logg, alarmer,
+    alarmliste, statistikk og enhetsvakt."""
     async_fjern_panel_hvis_ubrukt(hass)
     await NattKo(hass, entry.entry_id).async_slett_fil()
     await VarselLogg(hass, entry.entry_id, 0).async_slett_fil()
     await AktiveAlarmer(hass, entry.entry_id).async_slett_fil()
     await EnhetsvaktLager(hass, entry.entry_id).async_slett_fil()
+    await AlarmListe(hass, entry.entry_id).async_slett_fil()
+    await Avspillinger(hass, entry.entry_id, 0).async_slett_fil()
