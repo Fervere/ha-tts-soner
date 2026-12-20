@@ -1009,7 +1009,8 @@ async def test_vent_paa_treg_hovedstemme_naar_reserven_feiler(hass, freezer, chi
     monkeypatch.setattr("custom_components.tts_soner.manager.TtsSonerManager._lag_tale", _lag)
     await _sett_opp(hass, freezer, "10:00:00", tts_reserve="tts.piper", reserve_sekunder=5)
     await _si(hass, "Hei")
-    assert kall == [("edge_tts_service_edge_tts", 5.0), ("tts.piper", None),
+    # Reserven har en grense, så en alarm ikke blir hengende i minutter.
+    assert kall == [("edge_tts_service_edge_tts", 5.0), ("tts.piper", 30),
                     ("edge_tts_service_edge_tts", None)]
     assert chime_kall[-1].data["tts_platform"] == "edge_tts_service_edge_tts"
 
@@ -1784,3 +1785,179 @@ def test_rens_jul():
 
     assert rens_jul("<think>hmm</think>**Ho ho ho!** Posten er her.") == "Ho ho ho! Posten er her."
     assert rens_jul("Svar: «God jul»") == "God jul"
+
+
+# --- Rettelser: tom tale, sletting, stopp-grense og køposisjon ------------------
+
+
+async def test_varsle_med_bare_emoji_sender_push_uten_hoyttalere(
+    hass, freezer, chime_kall, push_kall
+):
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    manager = entry.runtime_data
+    svar = await _varsle(hass, "🔥", prioritet="alarm", kvittering=True, alarm_id="brann")
+    await _vent_paa_ko(hass)
+    assert sorted(svar["push"]) == [KV, SARAH]
+    assert svar["hoyttalere"] == {"status": "ikke_bedt_om"}
+    assert chime_kall == []
+    # Alarmen er registrert, men gjentakelsene skal heller ikke prøve å lese opp.
+    alarm = manager.alarmer.alarmer["brann"]
+    assert alarm["soner"] is False and alarm["ekstra"] is False
+    await manager._async_gjenta_alarm(alarm)
+    await _vent_paa_ko(hass)
+    assert chime_kall == []
+    assert len(push_kall[KV]) == 2
+
+
+async def test_sletting_fjerner_alarmliste_og_statistikk(hass, freezer, chime_kall):
+    from unittest.mock import AsyncMock, patch
+
+    from custom_components.tts_soner.alarmliste import AlarmListe
+    from custom_components.tts_soner.statistikk import Avspillinger
+
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    with (
+        patch.object(AlarmListe, "async_slett_fil", AsyncMock()) as liste,
+        patch.object(Avspillinger, "async_slett_fil", AsyncMock()) as statistikk,
+    ):
+        assert await hass.config_entries.async_remove(entry.entry_id)
+        await hass.async_block_till_done()
+    liste.assert_awaited_once()
+    statistikk.assert_awaited_once()
+
+
+async def test_kvittering_henger_ikke_naar_media_stop_henger(
+    hass, freezer, push_kall, monkeypatch
+):
+    from custom_components.tts_soner import manager as manager_modul
+
+    monkeypatch.setattr(manager_modul, "STOPP_GRENSE", 0.2)
+    slipp = asyncio.Event()
+    spilt: list[str] = []
+
+    async def _say(call: ServiceCall) -> None:
+        spilt.append(call.data["message"])
+        await slipp.wait()
+
+    async def _henger(call: ServiceCall) -> None:
+        await asyncio.Event().wait()
+
+    hass.services.async_register("chime_tts", "say", _say)
+    hass.services.async_register("media_player", "media_stop", _henger)
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    manager = entry.runtime_data
+    await _varsle(hass, "Vannlekkasje!", prioritet="alarm", kvittering=True, alarm_id="vann")
+    for _ in range(50):
+        if spilt:
+            break
+        await asyncio.sleep(0)
+    assert spilt == ["Vannlekkasje!"]
+    oppgave = asyncio.ensure_future(manager.async_kvitter("vann"))
+    for _ in range(20):
+        await asyncio.sleep(0)
+    assert not oppgave.done()  # Venter på media_stop som henger.
+    # Klokka står stille i testene: flytt den forbi grensen.
+    freezer.tick(1)
+    async_fire_time_changed(hass)
+    ider = await asyncio.wait_for(oppgave, 5)
+    assert ider == ["vann"]
+    slipp.set()
+    await _vent_paa_ko(hass)
+
+
+async def test_alarm_melder_riktig_plass_i_koen(hass, freezer):
+    await _sett_opp(hass, freezer, "10:00:00")
+    spilt: list[str] = []
+    slipp = asyncio.Event()
+
+    async def _treg_say(call: ServiceCall) -> None:
+        spilt.append(call.data["message"])
+        await slipp.wait()
+
+    hass.services.async_register("chime_tts", "say", _treg_say)
+    for m in ("en", "to", "tre"):
+        await _si(hass, m, vent=False)
+    for _ in range(50):
+        if spilt:
+            break
+        await asyncio.sleep(0)
+    svar = await _si(hass, "ALARM", prioritet="alarm", vent=False)
+    assert svar["foran_i_ko"] == 0
+    vanlig = await _si(hass, "fire", vent=False)
+    assert vanlig["foran_i_ko"] == 3
+    slipp.set()
+    await _vent_paa_ko(hass)
+
+
+async def test_lagre_uten_endringer_og_loggdager_uten_omlasting(
+    hass, freezer, chime_kall, hass_ws_client
+):
+    entry = await _sett_opp(hass, freezer, None, ekstra=[])
+    manager = entry.runtime_data
+    klient = await hass_ws_client(hass)
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {}})
+    assert (await klient.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert entry.runtime_data is manager
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {"logg_dager": 3}})
+    assert (await klient.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert entry.runtime_data is manager
+    assert manager.logg.dager == manager.alarmliste.dager == manager.statistikk.dager == 3
+
+
+async def test_endrede_mottakere_laster_pa_nytt(hass, freezer, chime_kall, hass_ws_client):
+    """Push-bryterne lages ved oppstart, så nye mottakere krever omlasting."""
+    entry = await _sett_opp(hass, freezer, None, ekstra=[])
+    manager = entry.runtime_data
+    klient = await hass_ws_client(hass)
+    await klient.send_json_auto_id({"type": "tts_soner/lagre", "endringer": {
+        "mottakere": [KV]}})
+    assert (await klient.receive_json())["success"]
+    await hass.async_block_till_done()
+    assert entry.runtime_data is not manager
+
+
+async def test_kvittering_avbryter_den_som_venter_pa_alarmen(hass, freezer, push_kall):
+    slipp = asyncio.Event()
+    spilt: list[str] = []
+
+    async def _say(call: ServiceCall) -> None:
+        spilt.append(call.data["message"])
+        await slipp.wait()
+
+    hass.services.async_register("chime_tts", "say", _say)
+    hass.services.async_register("media_player", "media_stop", lambda call: None)
+    entry = await _sett_opp(hass, freezer, "10:00:00")
+    manager = entry.runtime_data
+    await _si(hass, "Opptatt", vent=False)
+    for _ in range(50):
+        if spilt:
+            break
+        await asyncio.sleep(0)
+    venter = asyncio.ensure_future(
+        manager.async_say("Alarm", "alarm", vent=True, alarm_id="vann")
+    )
+    for _ in range(20):
+        await asyncio.sleep(0)
+    await manager._stopp_lyd(["vann"])
+    with pytest.raises(asyncio.CancelledError):
+        await asyncio.wait_for(venter, 5)
+    slipp.set()
+    await _vent_paa_ko(hass)
+    assert spilt == ["Opptatt"]
+
+
+async def test_provespilling_krever_admin(
+    hass, freezer, chime_kall, hass_ws_client, hass_read_only_access_token
+):
+    # Klokka står ikke stille her: innloggingen sjekker at nøkkelen er gyldig nå.
+    await _sett_opp(hass, freezer, None)
+    klient = await hass_ws_client(hass, hass_read_only_access_token)
+    await klient.send_json_auto_id(
+        {"type": "tts_soner/prov", "entity_id": "media_player.kjokken"}
+    )
+    svar = await klient.receive_json()
+    assert not svar["success"]
+    assert svar["error"]["code"] == "unauthorized"
+    assert chime_kall == []
