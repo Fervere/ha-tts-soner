@@ -35,6 +35,7 @@ async def async_get_config_entry_diagnostics(
             "spiller_na": manager.spiller_na,
             "i_ko": manager.antall_i_ko,
             "i_nattko": len(manager.nattko.elementer),
+            "i_gjesterom_ko": len(manager.gjesteko.elementer),
             "sover": manager.sover(),
             "sovende": manager.sovende(),
             "alle_borte": manager.alle_borte(),

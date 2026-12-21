@@ -43,8 +43,8 @@ class _Lagret:
 class NattKo(_Lagret):
     """Meldinger som venter til ingen sover."""
 
-    def __init__(self, hass: HomeAssistant, entry_id: str) -> None:
-        super().__init__(hass, f"{entry_id}.nattko")
+    def __init__(self, hass: HomeAssistant, entry_id: str, navn: str = "nattko") -> None:
+        super().__init__(hass, f"{entry_id}.{navn}")
 
     @property
     def elementer(self) -> list[dict[str, str]]:

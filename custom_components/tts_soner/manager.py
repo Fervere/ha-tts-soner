@@ -146,11 +146,13 @@ from .statistikk import Avspillinger
 from .logic import (
     ALARM_ALLE,
     ALARM_MODUSER,
+    GRUNN_SOVER_GJESTEROM,
     NATT_NOKLER,
     PRIORITET_ADVARSEL,
     PRIORITET_ALARM,
     PRIORITET_INFO,
     PRIORITETER,
+    ROLLE_GJEST,
     STANDARD_TALE_MAKS,
     Hoyttalere,
     Plan,
@@ -257,6 +259,8 @@ class _Jobb:
     fremtid: asyncio.Future[dict[str, Any]] | None = None
     # Det som faktisk leses opp, når det er annet enn meldingen (julemodus).
     tale: str | None = None
+    # Spill bare på disse høyttalerne (morgenkøen for gjesterommet).
+    kun: list[str] | None = None
     opprettet: float = field(default_factory=time.monotonic)
 
 
@@ -366,6 +370,8 @@ class TtsSonerManager:
         self.tilstand = Tilstand()
         self.tilstand.info_volum = les_info_volum(opt)
         self.nattko = NattKo(hass, entry.entry_id)
+        # Meldinger gjesterommet gikk glipp av mens noen sov der.
+        self.gjesteko = NattKo(hass, entry.entry_id, "gjesterom_ko")
         self.logg = VarselLogg(
             hass, entry.entry_id, int(opt.get(CONF_LOGG_DAGER, STANDARD_LOGG_DAGER))
         )
@@ -400,6 +406,7 @@ class TtsSonerManager:
     async def async_start(self) -> None:
         """Last lagrede data, start køarbeideren og følg med på søvn, klokke og knapper."""
         await self.nattko.async_last()
+        await self.gjesteko.async_last()
         await self.logg.async_last()
         await self.alarmer.async_last()
         await self.alarmliste.async_start(self.entry)
@@ -670,7 +677,7 @@ class TtsSonerManager:
         domene = self.gjester_entitet.split(".", 1)[0]
         if domene not in ("input_boolean", "switch"):
             raise HomeAssistantError(
-                f"Gjester følger {self.gjester_entitet}, som ikke kan slås av og på herfra"
+                f"Overnattingsgjester følger {self.gjester_entitet}, som ikke kan slås av og på herfra"
             )
         await self.hass.services.async_call(
             domene, "turn_on" if verdi else "turn_off",
@@ -917,6 +924,7 @@ class TtsSonerManager:
         self._sov_sist = sover
         if var_sovende and not sover and self.nattko.elementer:
             self.spill_nattko()
+        self._sjekk_gjesteko()
         self.oppdatert()
 
     @callback
@@ -927,13 +935,34 @@ class TtsSonerManager:
             self._legg_i_ko(_Jobb(element["melding"], element["prioritet"], ekstra=False))
         self.oppdatert()
 
+    def gjesterom_natt(self) -> bool:
+        """Sover noen på gjesterommet, og er det natt der (som på soverommet)?"""
+        return self.tilstand.sover_gjesterom and (
+            not self.er_dagtid() or bool(self.sovende())
+        )
+
+    @callback
+    def _sjekk_gjesteko(self, tving: bool = False) -> None:
+        """Spill det gjesterommet gikk glipp av, når det ikke er natt der lenger."""
+        if not self.gjesteko.elementer or (self.gjesterom_natt() and not tving):
+            return
+        maal = [e for e, rolle in self.hoyttalere.soner() if rolle == ROLLE_GJEST]
+        for element in self.gjesteko.ta_alle():
+            if maal:
+                self._legg_i_ko(_Jobb(
+                    element["melding"], element["prioritet"], ekstra=False, kun=maal,
+                ))
+        self.oppdatert()
+
     @callback
     def _hvert_minutt(self, na: datetime) -> None:
         senest = self.tilstand.nattko_senest
         self._sjekk_baby_las(na)
-        if self.nattko.elementer and (na.hour, na.minute) == (senest.hour, senest.minute):
+        senest_na = (na.hour, na.minute) == (senest.hour, senest.minute)
+        if self.nattko.elementer and senest_na:
             _LOGGER.debug("Nattkø: senest-tid nådd, spiller av")
             self.spill_nattko()
+        self._sjekk_gjesteko(tving=senest_na)
         if na.minute == 0:
             self.logg.rydd()
         self._sjekk_alarmer(na)
@@ -1957,6 +1986,20 @@ class TtsSonerManager:
             jobb.prioritet, soner=jobb.soner, ekstra=jobb.ekstra,
             alarm_modus=jobb.alarm_modus,
         )
+        if jobb.kun is not None:
+            plan = Plan(
+                [e for e in plan.maal if e in jobb.kun],
+                {e: v for e, v in plan.volumer.items() if e in jobb.kun},
+                plan.modus,
+                [d for d in plan.detaljer if d.entity_id in jobb.kun],
+                plan.grunn or "Gjesterommet spiller ikke nå",
+            )
+        elif jobb.soner and jobb.prioritet != PRIORITET_ALARM and any(
+            d.grunn == GRUNN_SOVER_GJESTEROM for d in plan.detaljer
+        ):
+            # Noen sover på gjesterommet: rommet får meldingen om morgenen.
+            self.gjesteko.legg_til(jobb.melding, jobb.prioritet)
+            self.oppdatert()
         svar: dict[str, Any] = {
             "status": "spilt" if plan.maal else "ikke_spilt",
             "hoyttalere": plan.maal,
@@ -2045,7 +2088,7 @@ class TtsSonerManager:
         finally:
             rad["lengde_s"] = _rund(time.monotonic() - maling.t0)
             self._fullfor_maling(rad, maling, jobb.opprettet)
-        if jobb.soner:
+        if jobb.soner and jobb.kun is None:
             self.siste_spilt = (jobb.melding, jobb.prioritet)
         return svar
 
