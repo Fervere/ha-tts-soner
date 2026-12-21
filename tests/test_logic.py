@@ -237,15 +237,14 @@ def test_taletekst_lange_meldinger_gir_tittelen():
     assert logic.taletekst(liste, "Tittel", maks=0).startswith("Frakoblet. Enhet 0")
 
 
-def test_sover_pa_gjesterommet_stille_om_natta():
-    tilstand = logic.Tilstand(sover_gjesterom=True)
-    natt = _plan(time(23, 0), tilstand)
-    assert GJEST not in natt.maal
-    assert next(d for d in natt.detaljer if d.entity_id == GJEST).grunn.startswith("natt")
-    assert set(FELLES) <= set(natt.maal)
-    # På dagtid er det som felles, og alarm går ut uansett.
-    assert GJEST in _plan(time(10, 0), tilstand).maal
-    assert GJEST in _plan(time(23, 0), tilstand, prioritet="alarm").maal
+def test_sover_pa_gjesterommet_endrer_ikke_varslene():
+    # Bryteren gjelder bare lys og automasjoner: gjesterommet følger felles.
+    for na, sover_na in ((time(23, 0), False), (time(14, 0), True), (time(10, 0), False)):
+        for prioritet in ("info", "advarsel", "alarm"):
+            med = _plan(na, logic.Tilstand(sover_gjesterom=True, sover_na=sover_na), prioritet)
+            uten = _plan(na, logic.Tilstand(sover_na=sover_na), prioritet)
+            assert GJEST in med.maal
+            assert med.maal == uten.maal and med.volumer == uten.volumer
 
 
 SOV = "media_player.hovedsoverom"
@@ -289,12 +288,6 @@ def test_natteregler_per_rom():
     assert BABY in adv.maal and set(FELLES) <= set(adv.maal)
     # Alarm går alltid ut.
     assert {SOV, BABY, *FELLES} <= set(_plan_sov(time(23, 0), t, prioritet="alarm").maal)
-
-
-def test_sover_pa_gjesterommet_folger_soverommets_regler():
-    t = logic.Tilstand(sover_gjesterom=True)
-    assert GJEST in _plan(time(23, 0), t, prioritet="advarsel").maal
-    assert GJEST not in _plan(time(14, 0), logic.Tilstand(sover_gjesterom=True, sover_na=True)).maal
 
 
 def test_info_volum_per_hoyttaler():

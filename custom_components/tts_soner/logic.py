@@ -113,7 +113,8 @@ class Tilstand:
     varsler_pa: bool = True
     baby_sover: bool = False
     gjester: bool = False
-    # Noen sover selv på gjesterommet: stille om natta, som et soverom
+    # Noen sover på gjesterommet. Bare et signal til lys og automasjoner
+    # (og Effektstyring): det endrer ikke hvor varslene spilles.
     sover_gjesterom: bool = False
     # Noen sover nå (søvnsensorene): da er det natt på soverommet, også på dagtid
     sover_na: bool = False
@@ -316,11 +317,10 @@ def lag_plan(
             elif rolle == ROLLE_GJEST and tilstand.gjester:
                 grunn = "gjester på besøk"
 
-            # Natt for rommet: soverom (og gjesterom når dere sover der) er natt når
-            # noen sover, også på dagtid. Barnerom følger babytiden.
+            # Natt for rommet: soverom er natt når noen sover, også på dagtid.
+            # Barnerom følger babytiden. Gjesterommet følger felles (bryteren
+            # «Sover på gjesterommet» gjelder bare lys og automasjoner).
             regelrolle = rolle
-            if rolle == ROLLE_GJEST and tilstand.sover_gjesterom:
-                regelrolle = ROLLE_SOVEROM
             if regelrolle == ROLLE_BABY:
                 natt = not babytid
             elif regelrolle == ROLLE_SOVEROM:
@@ -333,8 +333,6 @@ def lag_plan(
                 if rolle == ROLLE_BABY:
                     grunn = (f"utenfor babytid "
                              f"({_hhmm(tilstand.baby_fra)}–{_hhmm(tilstand.baby_til)})")
-                elif rolle == ROLLE_GJEST and tilstand.sover_gjesterom:
-                    grunn = "natt: noen sover på gjesterommet"
                 elif regelrolle == ROLLE_SOVEROM and dagtid:
                     grunn = "noen sover"
                 else:

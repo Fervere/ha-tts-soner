@@ -1420,7 +1420,7 @@ class TtsSonerPanel extends HTMLElement {
       <div class="regel-topp"><b>Gjesterom</b><span class="status ${gjestStille ? "av" : "ok"}">${gjestGrunn}</span></div>
       ${linje([[0, 100]], gjester || soverHer, "natt")}
       ${kilde === "sovn" && harSovn ? "" : `<div class="dagdel">${linje(biter(dagFra, dagTil), gjester, "")}</div>`}
-      <div class="regel-tekst">Som Fellesareal, med samme volum. Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}. ${nattRegel("gjesterom")} Når <b>Sover på gjesterommet</b> er på${soverHer ? " (på nå)" : ""}, følger det soverommets regler.</div>
+      <div class="regel-tekst">Som Fellesareal, med samme volum. Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}. ${nattRegel("gjesterom")} <b>Sover på gjesterommet</b>${soverHer ? " (på nå)" : ""} gjelder bare lys og automasjoner, ikke varslene.</div>
     </div>`);
 
     rader.push(`<div class="regel">
@@ -1519,7 +1519,7 @@ class TtsSonerPanel extends HTMLElement {
         <dt>Fellesareal</dt><dd>Stue, kjøkken, gang og bad. Spiller alltid, om natta med nattvolum etter natteregler.</dd>
         <dt>Soverom</dt><dd>Der dere sover. Natt når noen sover, også på dagtid. Om natta etter natteregler (standard: bare advarsler og alarm).</dd>
         <dt>Barnerom</dt><dd>Spiller bare mellom «Babyrom fra» og «til», og aldri mens «Baby sover» er på.</dd>
-        <dt>Gjesterom</dt><dd>Som fellesareal, men aldri mens «Gjester» er på. Med «Sover på gjesterommet» følger det soverommets regler.</dd>
+        <dt>Gjesterom</dt><dd>Som fellesareal, men aldri mens «Gjester» er på. «Sover på gjesterommet» endrer ikke varslene.</dd>
         <dt>Ekstra</dt><dd>Får alle meldinger med en gang, uansett tid og søvn (f.eks. verkstedet).</dd>
         <dt>Test</dt><dd>Spiller når Testmodus er på (du kan velge flere). Kan også velges rett på Oversikt mens Testmodus er på.</dd>
         <dt>Alarm</dt><dd>Brukes når alarm er satt til «Bare valgte» under Innstillinger.</dd>
@@ -1831,7 +1831,7 @@ actions:
       ["varsler_pa", "Høyttalervarsler", "Av = ingen meldinger på høyttalerne. Push går som vanlig."],
       ["baby_sover", "Baby sover", "Babyrommet spiller ikke, og volumet tas ned. Kan slås av og på fra automasjoner."],
       ["gjester", "Gjester", "Gjesterommet spiller ikke."],
-      ["sover_gjesterom", "Sover på gjesterommet", "Dere sover selv på gjesterommet: det er stille om natta og som felles på dagtid. Effektstyring kan bruke den som sove-signal for ovnen der."],
+      ["sover_gjesterom", "Sover på gjesterommet", "Noen sover på gjesterommet. Bare et signal til lys og automasjoner (og Effektstyring for ovnen der): varslene spilles som før."],
       ["testmodus", "Testmodus", "Alt spilles bare på testhøyttalerne."],
       ["julemodus", "Julemodus", "Meldingene skrives om til noe julete av en språkmodell før de leses opp. Push får originalteksten."],
       ["aktiv_alarm", "Aktiv alarm", "På så lenge en alarm venter på kvittering. Attributtet «alarmer» viser hvilke."],
