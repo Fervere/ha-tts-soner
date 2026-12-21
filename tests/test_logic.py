@@ -315,3 +315,12 @@ def test_info_volum_holdes_under_natt_og_babytak():
     assert _plan(time(23, 0), t).volumer["media_player.kjokken"] == 25
     t = logic.Tilstand(info_volum={"media_player.kjokken": 90}, baby_sover=True)
     assert _plan(time(10, 0), t).volumer["media_player.kjokken"] == 25
+
+
+def test_alarm_etter_reglene_ignorerer_testmodus():
+    """En alarm skal ikke bare gå til testhøyttaleren fordi testmodus ble stående på."""
+    t = logic.Tilstand(testmodus=True)
+    plan = _plan(time(10, 0), t, "alarm", alarm_modus=logic.ALARM_REGLER)
+    assert plan.maal == FELLES + [BABY, GJEST, EKSTRA]
+    assert set(plan.volumer.values()) == {90}
+    assert t.testmodus is True  # Tilstanden er ikke endret.

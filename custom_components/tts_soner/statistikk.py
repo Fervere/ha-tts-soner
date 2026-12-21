@@ -27,12 +27,16 @@ class Avspillinger(_Lagret):
 
     @callback
     def legg_til(self, element: dict[str, Any]) -> None:
-        self.elementer.insert(0, element)
+        elementer = self.elementer
+        elementer.insert(0, element)
+        # Nyeste først, så det gamle ligger bakerst: se bare på slutten i stedet
+        # for å lese tiden på alle (opptil STAT_MAKS) ved hver avspilling.
+        del elementer[STAT_MAKS:]
         grense = dt_util.now() - timedelta(days=self.dager)
-        self.data["elementer"] = [
-            e for e in self.elementer[:STAT_MAKS]
-            if (t := dt_util.parse_datetime(e["tid"])) is None or t >= grense
-        ]
+        while elementer and (
+            (t := dt_util.parse_datetime(elementer[-1]["tid"])) is not None and t < grense
+        ):
+            elementer.pop()
         self.lagre()
 
     @callback

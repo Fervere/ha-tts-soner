@@ -48,7 +48,10 @@ def _svarer(tilstand: State | None) -> bool:
 
 
 class _PlanSensor(TtsSonerEntitet, SensorEntity):
-    """Oppdateres når innstillinger, klokka eller høyttalere endrer seg."""
+    """Oppdateres når innstillinger, klokka eller høyttalere endrer seg.
+
+    Søvnsensorene trenger ingen egen lytter: manageren sier fra (`oppdatert`)
+    ved hver endring i dem."""
 
     def __init__(self, manager: TtsSonerManager, nokkel: str) -> None:
         super().__init__(manager, nokkel)
@@ -60,12 +63,6 @@ class _PlanSensor(TtsSonerEntitet, SensorEntity):
         self.async_on_remove(
             async_track_time_change(self.hass, self._hvert_minutt, second=0)
         )
-        if self.manager.sovn_sensorer:
-            self.async_on_remove(
-                async_track_state_change_event(
-                    self.hass, self.manager.sovn_sensorer, self._sovn_endret
-                )
-            )
         if hoyttalere := self.manager.alle_entiteter():
             self.async_on_remove(
                 async_track_state_change_event(
@@ -76,10 +73,6 @@ class _PlanSensor(TtsSonerEntitet, SensorEntity):
 
     @callback
     def _hvert_minutt(self, _na: datetime) -> None:
-        self._oppdater()
-
-    @callback
-    def _sovn_endret(self, _event: Event) -> None:
         self._oppdater()
 
     @callback
