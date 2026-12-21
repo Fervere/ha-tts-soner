@@ -124,6 +124,7 @@ class AktiveHoyttalere(_PlanSensor):
             "sover": self.manager.sover(),
             "sovende": self.manager.sovende(),
             "i_nattko": len(self.manager.nattko.elementer),
+            "i_gjesterom_ko": len(self.manager.gjesteko.elementer),
             "i_ko": self.manager.antall_i_ko,
             "spiller_na": self.manager.spiller_na,
             "detaljer": [

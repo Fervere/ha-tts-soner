@@ -36,6 +36,9 @@ MODUS_NATT = "Natt"
 MODUS_BABY = "Baby sover"
 MODUS_NORMAL = "Normal"
 
+# Gjesterommet var stille fordi noen sover der. Meldingen spilles der om morgenen.
+GRUNN_SOVER_GJESTEROM = "natt: noen sover på gjesterommet"
+
 # Natteregler: hva hvert rom spiller om natta (info og advarsel; alarm går alltid ut).
 NATT_SPILL = "spill"  # med nattvolum
 NATT_STILLE = "stille"
@@ -334,7 +337,7 @@ def lag_plan(
                     grunn = (f"utenfor babytid "
                              f"({_hhmm(tilstand.baby_fra)}–{_hhmm(tilstand.baby_til)})")
                 elif rolle == ROLLE_GJEST and tilstand.sover_gjesterom:
-                    grunn = "natt: noen sover på gjesterommet"
+                    grunn = GRUNN_SOVER_GJESTEROM
                 elif regelrolle == ROLLE_SOVEROM and dagtid:
                     grunn = "noen sover"
                 else:

@@ -70,7 +70,7 @@
           "gruppe_6": "The group, e.g. a Google Home group. Used when all speakers in it are to play (largest group first). Volume is set on each speaker by its role and restored afterwards.",
           "gruppe_6_medlemmer": "Choose exactly the speakers in the group (as in the Google Home app). One too many or too few and the group may play where it should not, e.g. in the baby room.",
           "babyrom": "The children's room. Plays during baby time, quiet while baby sleeps.",
-          "gjesterom": "Uses the shared volume and also plays at night (with night volume). Never while 'Gjester' is on.",
+          "gjesterom": "Uses the shared volume and also plays at night (with night volume). Never while 'Overnattingsgjester' is on.",
           "ekstra": "E.g. the workshop: gets every message right away, regardless of time and sleep.",
           "sovn_sensorer": "E.g. watch sleep mode, or the iPhone focus name (text like 'Sleep' counts as asleep).",
           "testhoyttalere": "The only speakers that play while test mode is on.",
