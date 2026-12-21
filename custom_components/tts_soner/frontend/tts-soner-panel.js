@@ -90,7 +90,7 @@ const storForbokstav = (t) => (t ? t[0].toUpperCase() + t.slice(1) : t);
 const BRYTERE = [
   ["varsler_pa", "Høyttalervarsler", "mdi:bullhorn"],
   ["baby_sover", "Baby sover", "mdi:baby-face-outline"],
-  ["gjester", "Gjester", "mdi:account-group"],
+  ["gjester", "Overnattingsgjester", "mdi:account-group"],
   ["sover_gjesterom", "Sover på gjesterommet", "mdi:bed-outline"],
   ["testmodus", "Testmodus", "mdi:test-tube"],
   ["julemodus", "Julemodus", "mdi:pine-tree"],
@@ -112,7 +112,7 @@ const VOLUM = [
 const SEKSJON_NAVN = {
   sovn: ["Søvn og nattkø", "mdi:sleep"],
   gruppe: ["Høyttalergrupper", "mdi:speaker-multiple"],
-  automatikk: ["Automatikk: Baby sover, Gjester og bortemodus", "mdi:robot-outline"],
+  automatikk: ["Automatikk: Baby sover, Overnattingsgjester og bortemodus", "mdi:robot-outline"],
   alarm: ["Alarm og kvittering", "mdi:alarm-light-outline"],
   volum: ["Volumgrenser", "mdi:volume-high"],
   natt: ["Natteregler: hva spiller om natta", "mdi:weather-night"],
@@ -1420,7 +1420,7 @@ class TtsSonerPanel extends HTMLElement {
       <div class="regel-topp"><b>Gjesterom</b><span class="status ${gjestStille ? "av" : "ok"}">${gjestGrunn}</span></div>
       ${linje([[0, 100]], gjester || soverHer, "natt")}
       ${kilde === "sovn" && harSovn ? "" : `<div class="dagdel">${linje(biter(dagFra, dagTil), gjester, "")}</div>`}
-      <div class="regel-tekst">Som Fellesareal, med samme volum. Aldri mens <b>Gjester</b> er på${gjester ? " (på nå)" : ""}. ${nattRegel("gjesterom")} Når <b>Sover på gjesterommet</b> er på${soverHer ? " (på nå)" : ""}, følger det soverommets regler.</div>
+      <div class="regel-tekst">Som Fellesareal, med samme volum. Aldri mens <b>Overnattingsgjester</b> er på${gjester ? " (på nå)" : ""}. ${nattRegel("gjesterom")} Når <b>Sover på gjesterommet</b> er på${soverHer ? " (på nå)" : ""}, følger det soverommets regler.</div>
     </div>`);
 
     rader.push(`<div class="regel">
@@ -1519,7 +1519,7 @@ class TtsSonerPanel extends HTMLElement {
         <dt>Fellesareal</dt><dd>Stue, kjøkken, gang og bad. Spiller alltid, om natta med nattvolum etter natteregler.</dd>
         <dt>Soverom</dt><dd>Der dere sover. Natt når noen sover, også på dagtid. Om natta etter natteregler (standard: bare advarsler og alarm).</dd>
         <dt>Barnerom</dt><dd>Spiller bare mellom «Babyrom fra» og «til», og aldri mens «Baby sover» er på.</dd>
-        <dt>Gjesterom</dt><dd>Som fellesareal, men aldri mens «Gjester» er på. Med «Sover på gjesterommet» følger det soverommets regler.</dd>
+        <dt>Gjesterom</dt><dd>Som fellesareal, men aldri mens «Overnattingsgjester» er på. Med «Sover på gjesterommet» følger det soverommets regler.</dd>
         <dt>Ekstra</dt><dd>Får alle meldinger med en gang, uansett tid og søvn (f.eks. verkstedet).</dd>
         <dt>Test</dt><dd>Spiller når Testmodus er på (du kan velge flere). Kan også velges rett på Oversikt mens Testmodus er på.</dd>
         <dt>Alarm</dt><dd>Brukes når alarm er satt til «Bare valgte» under Innstillinger.</dd>
@@ -1722,7 +1722,7 @@ data:
       <ol class="trinn">
         <li><b>En automasjon sender et varsel</b> med <code>tts_soner.varsle</code> (push og/eller høyttalere) eller <code>tts_soner.say</code> (bare høyttalere).</li>
         <li><b>Prioriteten</b> (info, advarsel eller alarm) bestemmer lyd og nivå på mobilen, og om høyttalerne spiller.</li>
-        <li><b>Reglene</b> bestemmer hvilke høyttalere som spiller og hvor høyt: rolle, klokkeslett, dagtid, Baby sover, Gjester og søvn. Kortet «Hvem får en melding nå?» på Oversikt viser resultatet akkurat nå.</li>
+        <li><b>Reglene</b> bestemmer hvilke høyttalere som spiller og hvor høyt: rolle, klokkeslett, dagtid, Baby sover, Overnattingsgjester og søvn. Kortet «Hvem får en melding nå?» på Oversikt viser resultatet akkurat nå.</li>
         <li><b>Sover noen</b>, legges info og advarsler i <b>nattkøen</b> og spilles når dere står opp (eller senest ved «Nattkø senest»). Alarmer spilles alltid med en gang.</li>
         <li><b>Talen lages</b> av hovedstemmen. Feiler den eller er treg, eller meldingen haster, tar reservestemmen over (velges under Innstillinger → Lyd og stemme).</li>
         <li><b>Meldingene står i kø</b> og spilles én etter én, så de ikke snakker i munnen på hverandre. Alt havner i loggen under Varsler, og tidene i Statistikk.</li>
@@ -1830,7 +1830,7 @@ actions:
       ["dagtid", "Dagtid", "På når det er dagtid etter oppsettet ditt (klokke, søvnsensorer eller begge). Fin som betingelse."],
       ["varsler_pa", "Høyttalervarsler", "Av = ingen meldinger på høyttalerne. Push går som vanlig."],
       ["baby_sover", "Baby sover", "Babyrommet spiller ikke, og volumet tas ned. Kan slås av og på fra automasjoner."],
-      ["gjester", "Gjester", "Gjesterommet spiller ikke."],
+      ["gjester", "Overnattingsgjester", "Overnattingsbesøk på gjesterommet: høyttaleren der spiller ikke (unntatt alarm)."],
       ["sover_gjesterom", "Sover på gjesterommet", "Dere sover selv på gjesterommet: det er stille om natta og som felles på dagtid. Effektstyring kan bruke den som sove-signal for ovnen der."],
       ["testmodus", "Testmodus", "Alt spilles bare på testhøyttalerne."],
       ["julemodus", "Julemodus", "Meldingene skrives om til noe julete av en språkmodell før de leses opp. Push får originalteksten."],

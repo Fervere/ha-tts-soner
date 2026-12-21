@@ -715,7 +715,7 @@ async def test_gjester_folger_input_boolean_begge_veier(hass, freezer, chime_kal
 
     hass.services.async_register("input_boolean", "turn_off", _av)
     await _sett_opp(hass, freezer, "10:00:00", gjester_entitet="input_boolean.gjeste_modus")
-    bryter = "switch.tts_soner_gjester"
+    bryter = "switch.tts_soner_overnattingsgjester"
     assert hass.states.get(bryter).state == "on"
     assert "media_player.gjesterom" not in (await _si(hass))["hoyttalere"]
 

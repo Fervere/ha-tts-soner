@@ -22,7 +22,7 @@ KONTROLLER: list[tuple[str, str, str]] = [
     # (felt i Tilstand, navn, ikon)
     ("varsler_pa", "Høyttalervarsler", "mdi:bullhorn"),
     ("baby_sover", "Baby sover", "mdi:baby-face-outline"),
-    ("gjester", "Gjester", "mdi:account-group"),
+    ("gjester", "Overnattingsgjester", "mdi:account-group"),
     ("sover_gjesterom", "Sover på gjesterommet", "mdi:bed-outline"),
     ("testmodus", "Testmodus", "mdi:test-tube"),
     ("julemodus", "Julemodus", "mdi:pine-tree"),

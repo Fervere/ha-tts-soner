@@ -660,7 +660,7 @@ class TtsSonerManager:
         domene = self.gjester_entitet.split(".", 1)[0]
         if domene not in ("input_boolean", "switch"):
             raise HomeAssistantError(
-                f"Gjester følger {self.gjester_entitet}, som ikke kan slås av og på herfra"
+                f"Overnattingsgjester følger {self.gjester_entitet}, som ikke kan slås av og på herfra"
             )
         await self.hass.services.async_call(
             domene, "turn_on" if verdi else "turn_off",
