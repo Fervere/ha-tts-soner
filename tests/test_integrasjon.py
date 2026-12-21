@@ -1372,9 +1372,11 @@ async def test_sover_pa_gjesterommet_bryter(hass, freezer, chime_kall):
     bryter = "switch.tts_soner_sover_pa_gjesterommet"
     assert hass.states.get(bryter).state == "off"
     await hass.services.async_call("switch", "turn_on", {"entity_id": bryter}, blocking=True)
+    assert hass.states.get(bryter).state == "on"
+    # Bryteren gjelder bare lys og automasjoner: varselet spilles som før.
     await _si(hass, "God natt")
     await _vent_paa_ko(hass)
-    assert "media_player.gjesterom" not in _maal(chime_kall[0])
+    assert "media_player.gjesterom" in _maal(chime_kall[0])
     assert "media_player.kjokken" in _maal(chime_kall[0])
 
 
