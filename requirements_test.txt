@@ -1,1 +1,4 @@
 pytest-homeassistant-custom-component
+# habluetooth 10 (20.12.2026) fjernet habluetooth.util.recover_adapter, som
+# test-fixturen i pytest-homeassistant-custom-component patcher. Fjern når den er fikset.
+habluetooth<10
