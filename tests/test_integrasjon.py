@@ -765,6 +765,12 @@ async def test_dagtid_fra_sovnsensorer_og_fokusnavn(hass, freezer, chime_kall):
     await hass.async_block_till_done()
     assert hass.states.get(dagtid).state == "on"
 
+    # «Not sleeping» og «Ikke søvn» er heller ikke søvn.
+    for tekst in ("Not sleeping", "ikke_sover", "Søvn"):
+        hass.states.async_set("sensor.sarah_focus_name", tekst)
+        await hass.async_block_till_done()
+        assert hass.states.get(dagtid).state == ("off" if tekst == "Søvn" else "on"), tekst
+
 
 async def test_dagtid_begge(hass, freezer, chime_kall):
     hass.states.async_set("binary_sensor.kv_klokke", "off")
@@ -1961,3 +1967,28 @@ async def test_provespilling_krever_admin(
     assert not svar["success"]
     assert svar["error"]["code"] == "unauthorized"
     assert chime_kall == []
+
+
+async def test_gjentakelse_av_advarsel_venter_mens_alle_sover(hass, freezer, chime_kall, push_kall):
+    """En advarsel som må kvitteres, havner i nattkøen. Gjentakelsene skal heller
+    ikke spille på sonene om natta, bare push og verkstedet."""
+    await _sett_opp(hass, freezer, "06:00:00")
+    hass.states.async_set("binary_sensor.sover", "on")
+    await hass.async_block_till_done()
+    svar = await _varsle(hass, "Fryseren er varm", prioritet="advarsel",
+                         kvittering=True, alarm_id="fryser", gjenta_hvert=2)
+    await _vent_paa_ko(hass)
+    assert svar["hoyttalere"]["status"] == "nattko"
+    assert [_maal(k) for k in chime_kall] == [[VERKSTED]]
+
+    await _gaa_frem(hass, freezer, 2)
+    assert len(push_kall[KV]) == 2  # Push gjentas som før.
+    assert [_maal(k) for k in chime_kall] == [[VERKSTED], [VERKSTED]]
+
+    # Ingen sover lenger: nattkøen spilles, og gjentakelsene går til sonene igjen.
+    hass.states.async_set("binary_sensor.sover", "off")
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    await _gaa_frem(hass, freezer, 2)
+    assert "media_player.stue" in _maal(chime_kall[-1])
+

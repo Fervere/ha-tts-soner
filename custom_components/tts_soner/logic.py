@@ -8,7 +8,7 @@ from __future__ import annotations
 
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass, field
+from dataclasses import dataclass, field, replace
 from datetime import time
 
 ROLLE_FELLES = "felles"
@@ -408,8 +408,9 @@ def _alarm_plan(
         dagtid = i_tidsrom(na, tilstand.dag_fra, tilstand.dag_til)
 
     if alarm_modus == ALARM_REGLER:
-        # Som en vanlig melding, men med alarmvolum.
-        vanlig = lag_plan(hoyttalere, tilstand, na, PRIORITET_ADVARSEL,
+        # Som en vanlig melding, men med alarmvolum. Testmodus gjelder ikke:
+        # en alarm skal aldri bare gå til testhøyttaleren fordi testen ble stående på.
+        vanlig = lag_plan(hoyttalere, replace(tilstand, testmodus=False), na, PRIORITET_ADVARSEL,
                           tilgjengelig, soner=soner, ekstra=ekstra, dagtid=dagtid)
         volumer: dict[str, float] = {}
         for d in vanlig.detaljer:

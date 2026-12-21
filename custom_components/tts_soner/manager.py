@@ -190,6 +190,16 @@ def mottaker_navn(mottaker: str) -> str:
 AKTIVE_TILSTANDER = {"on", "home", "detected", "occupied", "true", "open", "playing"}
 # Tekst som betyr søvn, f.eks. fokusnavnet fra iPhone («Søvn»/«Sleep»).
 SOVN_ORD = ("søvn", "sover", "sleep", "sleeping", "asleep", "bedtime", "natt")
+# Tekst som sier det motsatte, f.eks. «Not sleeping» eller «Ikke søvn».
+IKKE_SOVN_ORD = ("ikke", "not", "awake", "våken", "no")
+
+
+def _betyr_sovn(tekst: str) -> bool:
+    """Tekst fra en sensor som betyr søvn: «Søvn», men ikke «Not sleeping»."""
+    if not any(o in tekst for o in SOVN_ORD):
+        return False
+    ord_ = set(re.split(r"[\W_]+", tekst))
+    return not ord_ & set(IKKE_SOVN_ORD)
 
 
 def er_aktiv(tilstand: Any) -> bool:
@@ -757,7 +767,7 @@ class TtsSonerManager:
                 continue
             tekst = t.state.strip().lower()
             if tekst == STATE_ON or (
-                e.startswith("sensor.") and any(o in tekst for o in SOVN_ORD)
+                e.startswith("sensor.") and _betyr_sovn(tekst)
             ):
                 ut.append(e)
         return ut
@@ -969,33 +979,16 @@ class TtsSonerManager:
             ekstra = self.skal_spille_ekstra(prioritet, soner)
         ekstra = ekstra and bool(self.hoyttalere.ekstra)
 
-        if (
-            soner
-            and prioritet != PRIORITET_ALARM
-            and not ignorer_sovn
-            and not self.tilstand.testmodus
-            and self.hele_huset_sover()
-        ):
+        if soner and self._sonene_venter(prioritet, ignorer_sovn):
+            # Sover alle, venter sonene til morgenen. Er alle ute, venter de til
+            # noen kommer hjem, og meldingen sendes på push (om den ikke alt er sendt).
             self.nattko.legg_til(melding, prioritet)
+            sover = self.hele_huset_sover()
             svar: dict[str, Any] = {
-                "status": "nattko",
+                "status": "nattko" if sover else "borte",
                 "i_nattko": len(self.nattko.elementer),
             }
-            if ekstra:
-                self._legg_i_ko(_Jobb(melding, prioritet, soner=False, ekstra=True))
-            self.oppdatert()
-            return svar
-
-        if (
-            soner
-            and prioritet != PRIORITET_ALARM
-            and not ignorer_sovn
-            and not self.tilstand.testmodus
-            and self.alle_borte()
-        ):
-            self.nattko.legg_til(melding, prioritet)
-            svar = {"status": "borte", "i_nattko": len(self.nattko.elementer)}
-            if not pushet:
+            if not sover and not pushet:
                 varsel_id = ny_id()
                 svar["push"] = await self._async_push(
                     self.aktive_mottakere(None),
@@ -1026,6 +1019,13 @@ class TtsSonerManager:
         # En alarm legges først i køen, så posisjonen er ikke alltid sist.
         foran = next(i for i, j in enumerate(self._ko) if j is jobb)
         return {"status": "i_ko", "foran_i_ko": foran}
+
+    def _sonene_venter(self, prioritet: str, ignorer_sovn: bool) -> bool:
+        """Skal sonene vente (nattkø) fordi alle sover eller alle er ute?
+        Alarm, ignorer_sovn og testmodus spilles alltid med en gang."""
+        if prioritet == PRIORITET_ALARM or ignorer_sovn or self.tilstand.testmodus:
+            return False
+        return self.hele_huset_sover() or self.alle_borte()
 
     def skal_spille_ekstra(self, prioritet: str, soner: bool) -> bool:
         """Ekstra-høyttalerne: alt, bare det sonene også får, eller advarsel og alarm.
@@ -1192,6 +1192,7 @@ class TtsSonerManager:
                     "soner": soner,
                     "ekstra": ekstra,
                     "alarm_modus": alarm_hoyttalere,
+                    "ignorer_sovn": ignorer_sovn,
                     "mottakere": valgte,
                     "push": push_felt,
                 },
@@ -1375,12 +1376,19 @@ class TtsSonerManager:
     async def _async_gjenta_alarm(self, alarm: dict[str, Any]) -> None:
         """Send push på nytt og spill på høyttalerne, hvis ikke stilnet."""
         await self._async_push(alarm["mottakere"], alarm["push"])
+        prioritet = alarm["push"]["prioritet"]
+        soner = alarm["soner"]
+        if soner and self._sonene_venter(prioritet, alarm.get("ignorer_sovn", False)):
+            # Advarsel eller info som må kvitteres: sover alle eller er alle ute,
+            # venter sonene som for vanlige meldinger. Ellers hadde hver gjentakelse
+            # spilt på soverommet om natta, mens selve varselet lå i nattkøen.
+            soner = False
         jobb = _Jobb(
-            alarm["tale"], alarm["push"]["prioritet"],
-            soner=alarm["soner"], ekstra=alarm.get("ekstra", True),
+            alarm["tale"], prioritet,
+            soner=soner, ekstra=alarm.get("ekstra", True),
             alarm_modus=alarm.get("alarm_modus"), alarm_id=alarm["id"],
         )
-        tale = alarm["soner"] or alarm.get("ekstra", True)
+        tale = soner or (jobb.ekstra and bool(self.hoyttalere.ekstra))
         if not tale or not self._alarm_aktiv(jobb):
             return
         if not self.hass.services.has_service(CHIME_TTS, "say"):
