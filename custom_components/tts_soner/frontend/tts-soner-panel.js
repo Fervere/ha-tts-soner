@@ -1831,7 +1831,7 @@ actions:
       ["varsler_pa", "Høyttalervarsler", "Av = ingen meldinger på høyttalerne. Push går som vanlig."],
       ["baby_sover", "Baby sover", "Babyrommet spiller ikke, og volumet tas ned. Kan slås av og på fra automasjoner."],
       ["gjester", "Overnattingsgjester", "Overnattingsbesøk på gjesterommet: høyttaleren der spiller ikke (unntatt alarm)."],
-      ["sover_gjesterom", "Sover på gjesterommet", "Dere sover selv på gjesterommet: det er stille om natta og som felles på dagtid. Effektstyring kan bruke den som sove-signal for ovnen der."],
+      ["sover_gjesterom", "Sover på gjesterommet", "Dere sover selv på gjesterommet: det er stille om natta og som felles på dagtid. Det rommet gikk glipp av, spilles der om morgenen. Effektstyring kan bruke den som sove-signal for ovnen der."],
       ["testmodus", "Testmodus", "Alt spilles bare på testhøyttalerne."],
       ["julemodus", "Julemodus", "Meldingene skrives om til noe julete av en språkmodell før de leses opp. Push får originalteksten."],
       ["aktiv_alarm", "Aktiv alarm", "På så lenge en alarm venter på kvittering. Attributtet «alarmer» viser hvilke."],

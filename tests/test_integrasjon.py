@@ -1378,6 +1378,47 @@ async def test_sover_pa_gjesterommet_bryter(hass, freezer, chime_kall):
     assert "media_player.kjokken" in _maal(chime_kall[0])
 
 
+async def test_sover_pa_gjesterommet_spiller_natta_der_om_morgenen(hass, freezer, chime_kall):
+    await _sett_opp(hass, freezer, "23:00:00")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.tts_soner_sover_pa_gjesterommet"},
+        blocking=True,
+    )
+    await _si(hass, "Posten har kommet")
+    await _vent_paa_ko(hass)
+    assert "media_player.gjesterom" not in _maal(chime_kall[0])
+    assert hass.states.get("sensor.tts_soner_aktive_hoyttalere").attributes["i_gjesterom_ko"] == 1
+
+    # Fortsatt natt: ingenting skjer.
+    await _gaa_frem(hass, freezer, 30)
+    assert len(chime_kall) == 1
+
+    # Dagtid: bare gjesterommet får meldingen den gikk glipp av.
+    freezer.move_to(datetime.fromisoformat("2026-12-09T07:00:00+01:00"))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert len(chime_kall) == 2
+    assert chime_kall[1].data["message"] == "Posten har kommet"
+    assert _maal(chime_kall[1]) == ["media_player.gjesterom"]
+    assert hass.states.get("sensor.tts_soner_aktive_hoyttalere").attributes["i_gjesterom_ko"] == 0
+
+
+async def test_overnattingsgjester_far_ikke_meldinger_om_morgenen(hass, freezer, chime_kall):
+    await _sett_opp(hass, freezer, "23:00:00")
+    await hass.services.async_call(
+        "switch", "turn_on", {"entity_id": "switch.tts_soner_overnattingsgjester"}, blocking=True,
+    )
+    await _si(hass, "Posten har kommet")
+    await _vent_paa_ko(hass)
+    freezer.move_to(datetime.fromisoformat("2026-12-09T07:00:00+01:00"))
+    async_fire_time_changed(hass, dt_util.utcnow())
+    await hass.async_block_till_done()
+    await _vent_paa_ko(hass)
+    assert len(chime_kall) == 1
+    assert "media_player.gjesterom" not in _maal(chime_kall[0])
+
+
 async def test_delvis_leggetid_soverom_stille_fellesareal_spiller(hass, freezer, chime_kall):
     """Én sover: soverommet er stille, fellesareal spiller. Alle sover: nattkø."""
     await _sett_opp(
