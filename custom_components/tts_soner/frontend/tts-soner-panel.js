@@ -217,6 +217,7 @@ class TtsSonerPanel extends HTMLElement {
     this._apen = new Set();
     // Volum er låst til man trykker på hengelåsen, så det ikke endres ved et uhell.
     this._volumApen = false;
+    this._volumHoldt = {}; // verdier som dras eller lagres: vises til Home Assistant har dem
     this._volumTimer = null;
     // Under Innstillinger er kortene lukket hver gang siden åpnes; disse er åpnet nå.
     this._apneInnst = new Set();
@@ -756,9 +757,14 @@ class TtsSonerPanel extends HTMLElement {
     switch (d.change) {
       case "volum": {
         if (!this._volumApen) break;
+        // Les verdien før siden tegnes på nytt: tegningen kan sette slideren tilbake.
+        const verdi = Number(el.value);
+        this._holdVolum(d.key, verdi);
         this._settVolumApen(true);
         const id = this._entity(d.key);
-        if (id) await this._kall("number", "set_value", { value: Number(el.value) }, { entity_id: id });
+        const ok = id && (await this._kall("number", "set_value", { value: verdi }, { entity_id: id }));
+        // Flyttet igjen mens vi ventet? Da gjelder den nye verdien.
+        if (this._volumHoldt[d.key]?.verdi === verdi) this._holdVolum(d.key, verdi, ok ? 2000 : 0);
         break;
       }
       case "tid": {
@@ -893,6 +899,7 @@ class TtsSonerPanel extends HTMLElement {
       el.style.setProperty("--v", `${el.value}%`);
       const vis = this.shadowRoot.getElementById(`vis-${d.key}`);
       if (vis) vis.textContent = `${el.value} %`;
+      this._holdVolum(d.key, Number(el.value));
     }
   }
 
@@ -1106,6 +1113,16 @@ class TtsSonerPanel extends HTMLElement {
     });
   }
 
+  // Vis verdien brukeren har valgt, ikke den gamle, mens slideren dras og lagres.
+  _holdVolum(key, verdi, ms = 10000) {
+    clearTimeout(this._volumHoldt[key]?.timer);
+    const timer = setTimeout(() => {
+      delete this._volumHoldt[key];
+      this._planlegg();
+    }, ms);
+    this._volumHoldt[key] = { verdi, timer };
+  }
+
   _settVolumApen(apen) {
     clearTimeout(this._volumTimer);
     this._volumApen = apen;
@@ -1303,7 +1320,7 @@ class TtsSonerPanel extends HTMLElement {
       const st = this._state(key);
       if (!st) return "";
       const maks = this._volumMaks(key);
-      const v = Math.min(Math.round(Number(st.state) || 0), maks);
+      const v = Math.min(this._volumHoldt[key]?.verdi ?? Math.round(Number(st.state) || 0), maks);
       return `<div class="volum"><label for="v-${key}">${navn}${under ? ` <small class="dempet">(${under})</small>` : ""}</label>
         <input id="v-${key}" type="range" min="0" max="100" step="5" value="${v}" ${this._volumApen ? "" : "disabled"} style="--v:${v}%;--maks:${maks}%${maks < 100 ? ";--strek:var(--ts-warn)" : ""}" data-change="volum" data-input="volum-vis" data-key="${key}" data-maks="${maks}"${maks < 100 ? ` title="Maks ${maks} % (Innstillinger → Volumgrenser)"` : ""}>
         <span class="verdi"><span id="vis-${key}">${v} %</span>${maks < 100 ? `<small class="maks-tekst">maks ${maks}</small>` : ""}</span></div>`;
